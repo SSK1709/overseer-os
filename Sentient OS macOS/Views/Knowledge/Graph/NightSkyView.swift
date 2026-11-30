@@ -39,13 +39,21 @@ struct NightSkyView: View {
             ZStack {
                 if let graph = model.graph, !graph.nodes.isEmpty {
                     TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive || !entranceReady || !animationsEnabled)) { tl in
+                        let hole = model.singularity(size: geo.size)
                         ZStack {
+                            // Overseer OS: deep space + the black hole, rendered per pixel.
+                            Rectangle().fill(.black)
+                                .colorEffect(ShaderLibrary.overseerSpace(
+                                    .float(animationsEnabled ? tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7200) : 0),
+                                    .float2(hole.center.x, hole.center.y),
+                                    .float(hole.radius),
+                                    .float2(model.camera.pan.x, model.camera.pan.y),
+                                    .float(-0.22)))
                             Canvas { ctx, size in
                                 let t = animationsEnabled ? tl.date.timeIntervalSinceReferenceDate : 0
                                 if isActive && entranceReady { model.tick(now: t, size: size) }
                                 SkyRenderer.draw(ctx, size: size, model: model, t: t)
                             }
-                            // Overseer OS: the center is a black hole drawn by SkyRenderer.drawSingularity.
                         }
                     }
                     if isActive && entranceReady {

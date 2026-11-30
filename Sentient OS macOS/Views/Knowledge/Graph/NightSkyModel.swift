@@ -72,7 +72,6 @@ final class NightSkyModel: ObservableObject {
     /// Overseer OS: the nanite field slowly orbits the singularity (radians; paused on hover/drag).
     private(set) var spin: Double = 0
     private var nextPulseAt: TimeInterval = .infinity
-    let dust = SkyRenderer.makeDust()
 
     private var lastTick: TimeInterval?
     private var dragging = false
@@ -339,13 +338,14 @@ final class NightSkyModel: ObservableObject {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    /// Where the sun's SpinningLogo overlay belongs this frame (screen center, diameter, opacity).
-    /// The canvas draws only the sun's light bed; the actual brand mark floats above it.
-    func sunOverlay(size: CGSize) -> (center: CGPoint, diameter: CGFloat, opacity: Double)? {
-        guard let graph, let sim, let root = graph.rootIndex, camera.initialized else { return nil }
+    /// Where OverseerSpace.metal centers the singularity this frame, and its shadow radius.
+    /// Parked far off-screen until the graph and camera exist.
+    func singularity(size: CGSize) -> (center: CGPoint, radius: CGFloat) {
         let zf = CGFloat(pow(Double(camera.zoom), 0.62))
-        let reveal = min(1, (1 - sim.alpha) * 3 + 0.15)
-        return (toScreen(sim.pos[root], size: size), 30 * zf, reveal)
+        guard let graph, let sim, let root = graph.rootIndex, camera.initialized,
+              sim.pos.indices.contains(root)
+        else { return (CGPoint(x: -1e5, y: -1e5), SkyRenderer.horizonRadius(zf)) }
+        return (toScreen(sim.pos[root], size: size), SkyRenderer.horizonRadius(zf))
     }
 
     // MARK: The back-from-reader highlight
