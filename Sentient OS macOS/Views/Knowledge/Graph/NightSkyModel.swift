@@ -69,6 +69,8 @@ final class NightSkyModel: ObservableObject {
     private var highlightBlend: Double = 0
 
     private(set) var pulses: [SkyPulse] = []
+    /// Overseer OS: the nanite field slowly orbits the singularity (radians; paused on hover/drag).
+    private(set) var spin: Double = 0
     private var nextPulseAt: TimeInterval = .infinity
     let dust = SkyRenderer.makeDust()
 
@@ -151,6 +153,9 @@ final class NightSkyModel: ObservableObject {
         lastTick = now
 
         sim.step(elapsed: dt)
+        if hoverIndex == nil && !dragging {
+            spin = (spin + dt * 2 * .pi / 360).truncatingRemainder(dividingBy: 2 * .pi)   // one orbit / 6 min
+        }
 
         // Ease the ignite blends toward their targets (breathe in ~fast, out soft).
         let rate = 1 - exp(-dt * 9)
@@ -197,7 +202,8 @@ final class NightSkyModel: ObservableObject {
         let scale = min((size.width - 2 * padding) / max(1, maxX - minX + 96),
                         (size.height - 2 * padding) / max(1, maxY - minY + 96))
         camera.zoom = min(1.1, max(minimumZoom, scale))
-        camera.pan = CGPoint(x: -(minX + maxX) / 2 * camera.zoom, y: -(minY + maxY) / 2 * camera.zoom)
+        let mid = rotated(CGPoint(x: (minX + maxX) / 2, y: (minY + maxY) / 2), by: spin)
+        camera.pan = CGPoint(x: -mid.x * camera.zoom, y: -mid.y * camera.zoom)
         camera.initialized = true
         if hoverInfo != nil { clearHover() }
         objectWillChange.send()
@@ -205,14 +211,21 @@ final class NightSkyModel: ObservableObject {
 
     private func redrawIfStatic() { if !animates { objectWillChange.send() } }
 
+    private func rotated(_ w: CGPoint, by a: Double) -> CGPoint {
+        let c = CGFloat(cos(a)), s = CGFloat(sin(a))
+        return CGPoint(x: w.x * c - w.y * s, y: w.x * s + w.y * c)
+    }
+
     func toScreen(_ w: CGPoint, size: CGSize) -> CGPoint {
-        CGPoint(x: size.width / 2 + camera.pan.x + w.x * camera.zoom,
-                y: size.height / 2 + camera.pan.y + w.y * camera.zoom)
+        let r = rotated(w, by: spin)
+        return CGPoint(x: size.width / 2 + camera.pan.x + r.x * camera.zoom,
+                       y: size.height / 2 + camera.pan.y + r.y * camera.zoom)
     }
 
     func toWorld(_ s: CGPoint, size: CGSize) -> CGPoint {
-        CGPoint(x: (s.x - size.width / 2 - camera.pan.x) / camera.zoom,
-                y: (s.y - size.height / 2 - camera.pan.y) / camera.zoom)
+        let local = CGPoint(x: (s.x - size.width / 2 - camera.pan.x) / camera.zoom,
+                            y: (s.y - size.height / 2 - camera.pan.y) / camera.zoom)
+        return rotated(local, by: -spin)
     }
 
     func panBy(dx: CGFloat, dy: CGFloat) {
@@ -228,8 +241,9 @@ final class NightSkyModel: ObservableObject {
         let newZoom = min(max(camera.zoom * factor, minimumZoom), 4.0)
         let w = toWorld(s, size: size)
         camera.zoom = newZoom
-        camera.pan = CGPoint(x: s.x - size.width / 2 - w.x * newZoom,
-                             y: s.y - size.height / 2 - w.y * newZoom)
+        let r = rotated(w, by: spin)
+        camera.pan = CGPoint(x: s.x - size.width / 2 - r.x * newZoom,
+                             y: s.y - size.height / 2 - r.y * newZoom)
         clampPan()
         dismissHover()
         redrawIfStatic()

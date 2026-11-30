@@ -45,13 +45,7 @@ struct NightSkyView: View {
                                 if isActive && entranceReady { model.tick(now: t, size: size) }
                                 SkyRenderer.draw(ctx, size: size, model: model, t: t)
                             }
-                            // The sun IS the brand mark: the notch's SpinningLogo, slow, riding
-                            // the root star's screen position (the canvas draws its light bed).
-                            if let sun = model.sunOverlay(size: geo.size) {
-                                SpinningLogo(size: sun.diameter, fast: false, paused: !isActive || !entranceReady || !animationsEnabled)
-                                    .position(sun.center)
-                                    .opacity(sun.opacity)
-                            }
+                            // Overseer OS: the center is a black hole drawn by SkyRenderer.drawSingularity.
                         }
                     }
                     if isActive && entranceReady {
