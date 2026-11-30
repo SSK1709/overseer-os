@@ -77,9 +77,25 @@ struct SkyRenderer {
     /// The singularity's shadow radius on screen (OverseerSpace.metal renders the hole around it).
     static func horizonRadius(_ zf: CGFloat) -> CGFloat { 34 * zf }
 
-    /// How far (screen px) threads must keep clear of the singularity's center — they end where
-    /// the accretion disk's light takes over.
+    /// How far (screen px) labels and hit-testing keep clear of the singularity's center.
     private static func sunClearance(_ zf: CGFloat) -> CGFloat { horizonRadius(zf) * 2.2 }
+
+    /// Threads into the singularity run to the shadow's edge and fade out over this distance
+    /// from the center, so they sink into the disk's light instead of stopping short.
+    private static func threadFadeStart(_ zf: CGFloat) -> CGFloat { horizonRadius(zf) * 3.2 }
+
+    /// Shading for a root thread: `outerColor` at the note, dissolving to nothing at `inner`
+    /// (the shadow's edge) over the last stretch inside the accretion disk.
+    private static func sinkingShading(from outer: CGPoint, to inner: CGPoint, outerColor: Color,
+                                       innerColor: Color, fadeLength: CGFloat) -> GraphicsContext.Shading {
+        let len = max((outer - inner).length, 1)
+        let solid = max(0, min(1, 1 - fadeLength / len))      // where the fade begins, from `outer`
+        return .linearGradient(Gradient(stops: [
+            .init(color: outerColor, location: 0),
+            .init(color: innerColor, location: solid),
+            .init(color: innerColor.opacity(0), location: 1)]),
+            startPoint: outer, endPoint: inner)
+    }
 
     /// Move `p` toward `q` by `d` screen px (stops root-incident threads at the sun's rim).
     private static func pulledIn(_ p: CGPoint, toward q: CGPoint, by d: CGFloat) -> CGPoint {
@@ -118,23 +134,32 @@ struct SkyRenderer {
         guard reveal > 0.01 else { return }
         let dim = 1 - 0.55 * model.focusBlend
         let root = graph.rootIndex
-        let clear = sunClearance(zf)
+        let horizon = horizonRadius(zf)
+        let fadeLength = threadFadeStart(zf) - horizon
 
-        /// Endpoints with the root's end pulled back to the sun's rim (never through the logo).
-        func endpoints(_ e: SkyEdge) -> (CGPoint, CGPoint)? {
+        /// Endpoints with the root's end pulled back to the shadow's edge. `sinks` = the second
+        /// point is the root end (endpoints are swapped so the note always comes first).
+        func endpoints(_ e: SkyEdge) -> (CGPoint, CGPoint, sinks: Bool)? {
             var a = model.toScreen(sim.pos[e.a], size: size)
             var b = model.toScreen(sim.pos[e.b], size: size)
-            if e.a == root { a = pulledIn(a, toward: b, by: clear) }
-            if e.b == root { b = pulledIn(b, toward: a, by: clear) }
-            return (b - a).length > 2 ? (a, b) : nil
+            var sinks = false
+            if e.a == root { a = pulledIn(a, toward: b, by: horizon); swap(&a, &b); sinks = true }
+            else if e.b == root { b = pulledIn(b, toward: a, by: horizon); sinks = true }
+            return (b - a).length > 2 ? (a, b, sinks) : nil
         }
 
-        // Resting threads batch into two paths (one stroke call each).
+        // Resting threads batch into two paths (one stroke call each); threads into the
+        // singularity are stroked one by one so they can fade into it.
         var same = Path()
         var cross = Path()
         for e in graph.edges {
-            guard let (a, b) = endpoints(e) else { continue }
-            if e.sameDomain { same.move(to: a); same.addLine(to: b) }
+            guard let (a, b, sinks) = endpoints(e) else { continue }
+            if sinks {
+                let c = Color.white.opacity((e.sameDomain ? 0.075 : 0.05) * reveal * dim)
+                var p = Path(); p.move(to: a); p.addLine(to: b)
+                ctx.stroke(p, with: sinkingShading(from: a, to: b, outerColor: c, innerColor: c,
+                                                   fadeLength: fadeLength), lineWidth: 0.8)
+            } else if e.sameDomain { same.move(to: a); same.addLine(to: b) }
             else { cross.move(to: a); cross.addLine(to: b) }
         }
         ctx.stroke(same, with: .color(.white.opacity(0.075 * reveal * dim)), lineWidth: 0.8)
@@ -144,14 +169,22 @@ struct SkyRenderer {
         func ignite(_ center: Int, intensity: Double) {
             guard intensity > 0.02 else { return }
             for e in graph.edges where e.a == center || e.b == center {
-                guard let (pa, pb) = endpoints(e) else { continue }
+                guard let (pa, pb, sinks) = endpoints(e) else { continue }
                 var p = Path()
                 p.move(to: pa)
                 p.addLine(to: pb)
-                let shading = GraphicsContext.Shading.linearGradient(
-                    Gradient(colors: [domainColor(graph.nodes[e.a].domain, alpha: 0.9 * intensity),
-                                      domainColor(graph.nodes[e.b].domain, alpha: 0.9 * intensity)]),
-                    startPoint: pa, endPoint: pb)
+                let shading: GraphicsContext.Shading
+                if sinks {
+                    let note = e.a == root ? e.b : e.a
+                    let c = domainColor(graph.nodes[note].domain, alpha: 0.9 * intensity)
+                    shading = sinkingShading(from: pa, to: pb, outerColor: c, innerColor: c,
+                                             fadeLength: fadeLength)
+                } else {
+                    shading = .linearGradient(
+                        Gradient(colors: [domainColor(graph.nodes[e.a].domain, alpha: 0.9 * intensity),
+                                          domainColor(graph.nodes[e.b].domain, alpha: 0.9 * intensity)]),
+                        startPoint: pa, endPoint: pb)
+                }
                 var wide = ctx
                 wide.opacity = 0.28 * intensity
                 wide.stroke(p, with: shading, lineWidth: 4.5)
@@ -173,11 +206,19 @@ struct SkyRenderer {
             guard graph.edges.indices.contains(pulse.edge) else { continue }
             let e = graph.edges[pulse.edge]
             let progress = max(0, min(1, (t - pulse.start) / pulse.duration))
-            let envelope = sin(.pi * progress) * reveal
-            guard envelope > 0.01 else { continue }
+            var envelope = sin(.pi * progress) * reveal
             let a = model.toScreen(sim.pos[e.a], size: size)
             let b = model.toScreen(sim.pos[e.b], size: size)
             let head = CGPoint(x: a.x + (b.x - a.x) * progress, y: a.y + (b.y - a.y) * progress)
+            if let root = graph.rootIndex, e.a == root || e.b == root {
+                // A pulse into (or out of) the singularity dissolves inside the disk.
+                let zf = CGFloat(pow(Double(model.camera.zoom), 0.62))
+                let hole = model.toScreen(sim.pos[root], size: size)
+                let d = (head - hole).length
+                let h = horizonRadius(zf)
+                envelope *= Double(max(0, min(1, (d - h) / (threadFadeStart(zf) - h))))
+            }
+            guard envelope > 0.01 else { continue }
             let tailP = max(0, progress - 0.13)
             let tail = CGPoint(x: a.x + (b.x - a.x) * tailP, y: a.y + (b.y - a.y) * tailP)
             var trail = Path()
