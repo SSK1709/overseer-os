@@ -75,7 +75,7 @@ struct SkyRenderer {
     }
 
     /// The singularity's shadow radius on screen (OverseerSpace.metal renders the hole around it).
-    static func horizonRadius(_ zf: CGFloat) -> CGFloat { 15 * zf }
+    static func horizonRadius(_ zf: CGFloat) -> CGFloat { 34 * zf }
 
     /// How far (screen px) threads must keep clear of the singularity's center — they end where
     /// the accretion disk's light takes over.

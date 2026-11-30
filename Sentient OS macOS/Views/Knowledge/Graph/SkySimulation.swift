@@ -29,6 +29,8 @@ enum SkyTuning {
     static let springCrossK: CGFloat = 0.0065  //  so bridges don't yank clusters together
     static let anchorPull: CGFloat = 0.020     // gravity toward the constellation's ring anchor
     static let centerPull: CGFloat = 0.0010    // faint pull keeping strays in the frame
+    static let singularityKeepOut: CGFloat = 165   // notes stay outside the accretion disk
+    static let singularityPush: CGFloat = 0.08
     static let damping: CGFloat = 0.80         // heavy friction — overshoot dies, no boing
     static let maxSpeed: CGFloat = 14          // terminal velocity: stars GLIDE in, never slingshot
     static let alphaDecay: Double = 0.986      // per substep — the entrance settles in ~3–4s
@@ -151,6 +153,12 @@ final class SkySimulation {
             let pull = SkyTuning.anchorPull * (n.domain >= 0 ? 1 : 0.5)
             force[i] += (anchorPoint(n.domain) - pos[i]) * pull
             force[i] += pos[i] * -SkyTuning.centerPull
+            // Keep the black hole's disk clear: a soft wall around the pinned root.
+            let r = pos[i].length
+            if !n.isRoot, r < SkyTuning.singularityKeepOut {
+                let dir = r > 0.01 ? pos[i] * (1 / r) : CGPoint(x: 0.6, y: 0.8)
+                force[i] += dir * ((SkyTuning.singularityKeepOut - r) * SkyTuning.singularityPush)
+            }
         }
         // Integrate. The root sun is pinned; a dragged star obeys the cursor.
         let heat = CGFloat(0.2 + 0.8 * alpha)

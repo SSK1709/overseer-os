@@ -138,12 +138,19 @@ float4 diskSample(float3 hit, float3 dir, float time) {
 
     // Turbulence carried round at the local Keplerian rate; two phases cross-fade so the
     // shear never winds up into aliasing.
-    const float window = 30.0, speed = 2.0;
-    float omega = v / rc;
+    // Visible spin: the inner edge turns in ~5 s, the outer edge more slowly (softened from
+    // Keplerian so the cross-fade window never shears the gas into hairlines).
+    const float window = 8.0;
+    float omega = 1.25 * pow(kDiskIn / rc, 0.75);
     float ang = atan2(hit.z, hit.x);
     float p1 = fract(time / window), p2 = fract(time / window + 0.5);
-    float tex = mix(diskTexture(rc, ang - omega * speed * p1 * window),
-                    diskTexture(rc, ang - omega * speed * p2 * window + 1.7),
+    // The whole disk turns continuously at the outer rate; only the faster inner shear goes
+    // through the cross-fade, so the pattern never visibly resets.
+    const float rigid = 0.55;
+    float base = ang - rigid * time;
+    float shear = omega - rigid;
+    float tex = mix(diskTexture(rc, base - shear * p1 * window),
+                    diskTexture(rc, base - shear * p2 * window + 1.7),
                     abs(2.0 * p1 - 1.0));
 
     float edge = smoothstep(kDiskIn * 0.92, kDiskIn * 1.06, rc) * (1.0 - smoothstep(kDiskOut * 0.55, kDiskOut, rc));
@@ -170,9 +177,14 @@ using namespace overseer;
 
     float3 col;
     if (b > R) {
-        // Weak field: the image sits farther out than the source by 2/b radians.
-        float shift = min(2.0 / b * scale, rpx * 0.9);
-        col = sky(position - o / rpx * shift, pan);
+        // Weak field: the image sits farther out than the source by α = 2/b + 15π/(16b²)
+        // (Schwarzschild to second order), b being the true 3D impact parameter. Matching the
+        // integrator here keeps the two regions seamless.
+        float theta = atan(rpx / scale);
+        float bt = D * sin(theta);
+        float alpha = 2.0 / bt + 2.9452 / (bt * bt);
+        float srcR = tan(max(theta - alpha, 0.0)) * scale;
+        col = sky(hole + o / rpx * srcR, pan);
     } else {
         float cr = cos(roll), sr = sin(roll);
         float2 u = float2(cr * o.x + sr * o.y, -sr * o.x + cr * o.y) / scale;
@@ -184,12 +196,13 @@ using namespace overseer;
         float3 dir = normalize(fwd + right * u.x - up * u.y);
 
         // Enter the integration sphere along the straight ray, pre-bent by the deflection the
-        // far field would already have applied: (1/b)(1 − L/R).
+        // far field would already have applied.
         float tca = dot(-cam, dir);
         float3 closest = cam + dir * tca;
         float bimp = max(length(closest), 0.05);
         float L = sqrt(max(R * R - bimp * bimp, 0.0));
-        float bend = (1.0 - L / R) / bimp;
+        // Same force law the integrator uses (1.5·h²/r⁴), integrated from the sphere to infinity.
+        float bend = (1.0 - L * (2.0 * L * L + 3.0 * bimp * bimp) / (2.0 * R * R * R)) / bimp;
         float3 pos = cam + dir * (tca - L);
         float3 v = normalize(dir - closest / bimp * bend);
 
