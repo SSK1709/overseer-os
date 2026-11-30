@@ -35,11 +35,9 @@ final class UpdateController: NSObject, SPUUpdaterDelegate {
     /// Development products must never join the published app's update channel. Do not turn
     /// Sparkle preferences off: Debug and Release share those defaults on a developer's Mac.
     static var appUpdatesEnabled: Bool {
-        #if DEBUG
+        // LOCAL FORK: auto-update permanently off so the official release can't overwrite this build.
+        // Merge upstream releases manually (git fetch upstream && git merge upstream/main).
         false
-        #else
-        true
-        #endif
     }
 
     /// Sparkle's "install + relaunch now" trigger for a silently-staged update, stashed until the
