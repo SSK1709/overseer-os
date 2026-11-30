@@ -114,6 +114,26 @@ final class WakeHelperClient {
         // Recover if a prior app process exited after cleanup but before unregistering. Only
         // an explicit setup action may lift that hold; passive health checks cannot do so.
         _ = await call(quiet: true) { $0.cancelRemoval(withReply: $1) }
+        let health = await probeAfterSetup()
+        guard health == .unavailable, !removing, !Task.isCancelled else { return health }
+        // Overseer OS: launchd pins an approved helper to the exact signature it was approved
+        // under. After this build's signing identity changes (e.g. ad-hoc → Apple Development)
+        // the old pin makes every launch fail with EX_CONFIG while the status still reads
+        // "enabled". Re-registering once re-pins it to this build.
+        Log("WakeHelper unreachable while enabled; re-registering to refresh its signature pin")
+        invalidateConnection()
+        _ = await unregister()
+        guard !removing, !Task.isCancelled else { return .unavailable }
+        let again = await register()
+        if again == .requiresApproval {
+            openLoginItemsSettings()
+            return .requiresApproval
+        }
+        guard again == .enabled else { return .unavailable }
+        return await probeAfterSetup()
+    }
+
+    private func probeAfterSetup() async -> DaemonHealth {
         // launchd can need a moment after approval. Do not promise readiness until XPC answers.
         for attempt in 0..<3 {
             // Explicit setup retries may bypass the passive health backoff. ServiceRegistration
