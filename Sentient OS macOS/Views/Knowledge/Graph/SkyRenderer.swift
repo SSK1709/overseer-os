@@ -259,9 +259,9 @@ struct SkyRenderer {
     /// keeps mid notes modest so the richest ones clearly stand out.
     static func presence(_ n: SkyNode) -> Double { pow(n.richness, 1.4) }
 
-    /// Sparse notes are pinpricks; the richest notes are about six times wider.
+    /// Sparse notes are small but clearly visible; the richest are about three times wider.
     static func starRadius(_ n: SkyNode, zf: CGFloat) -> CGFloat {
-        let world: CGFloat = n.isRoot ? 9 : (1.3 + 6.7 * CGFloat(presence(n)))
+        let world: CGFloat = n.isRoot ? 9 : (2.6 + 5.4 * CGFloat(presence(n)))
         return world * zf
     }
 
@@ -269,6 +269,13 @@ struct SkyRenderer {
                                   graph: SkyGraph, sim: SkySimulation, t: TimeInterval, zf: CGFloat,
                                   starReveal: Double, focusSet: Set<Int>) {
         let margin: CGFloat = 80
+        // Each constellation's richest note is its lead star, drawn with diffraction spikes.
+        var leaders: [Int: Int] = [:]                  // domain → node index
+        for (i, n) in graph.nodes.enumerated() where !n.isRoot && n.domain >= 0 {
+            if let j = leaders[n.domain], graph.nodes[j].richness >= n.richness { continue }
+            leaders[n.domain] = i
+        }
+        let leaderSet = Set(leaders.values)
         for (i, n) in graph.nodes.enumerated() {
             let p = model.toScreen(sim.pos[i], size: size)
             guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
@@ -290,7 +297,7 @@ struct SkyRenderer {
             var light = ctx
             light.blendMode = .plusLighter
             let haloR = r * (4.5 + 2.5 * s) * (1 + 0.9 * g)
-            let ha = (0.04 + 0.56 * s) * bright * (1 + 1.6 * g)
+            let ha = (0.14 + 0.46 * s) * bright * (1 + 1.6 * g)
             light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
                 .init(color: naniteColor(n.domain, richness: s, alpha: ha), location: 0),
                 .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.45), location: 0.08),
@@ -307,13 +314,44 @@ struct SkyRenderer {
                     center: p, startRadius: 0, endRadius: aR))
             }
 
+            if leaderSet.contains(i) {
+                drawSpikes(light, at: p, r: r, domain: n.domain, s: s,
+                           alpha: (0.6 + 0.3 * s) * bright * (1 + 0.8 * g),
+                           breathe: 1 + 0.06 * sin(t * 0.7 + n.twinklePhase), glow: g)
+            }
+
             let coreR = r * 0.9 * (1 + 0.3 * g)
-            let ca = min(1, (0.15 + 0.85 * bright) * (0.32 + 0.68 * s) + 0.3 * g)
+            let ca = min(1, (0.15 + 0.85 * bright) * (0.6 + 0.4 * s) + 0.3 * g)
             light.fill(circle(p, coreR), with: .radialGradient(Gradient(stops: [
                 .init(color: .white.opacity(ca), location: 0),
                 .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35),
                 .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)]),
                 center: p, startRadius: 0, endRadius: coreR))
+        }
+    }
+
+    /// Diffraction spikes: four long rays plus four short diagonals, each a thin tapered sliver
+    /// of light that fades to nothing, so the lead star reads as a star, not a drawn icon.
+    private static func drawSpikes(_ light: GraphicsContext, at p: CGPoint, r: CGFloat, domain: Int,
+                                   s: Double, alpha: Double, breathe: Double, glow g: Double) {
+        let base = r * CGFloat((7 + 3 * s) * breathe * (1 + 0.5 * g))
+        let rays: [(angle: Double, length: CGFloat, width: CGFloat, a: Double)] =
+            [0, 90, 180, 270].map { ($0, base, r * 0.32, alpha) } +
+            [45, 135, 225, 315].map { ($0, base * 0.45, r * 0.22, alpha * 0.55) }
+        for ray in rays {
+            let th = ray.angle * .pi / 180
+            let dir = CGPoint(x: cos(th), y: sin(th))
+            let perp = CGPoint(x: -dir.y, y: dir.x)
+            let tip = CGPoint(x: p.x + dir.x * ray.length, y: p.y + dir.y * ray.length)
+            var path = Path()
+            path.move(to: CGPoint(x: p.x + perp.x * ray.width, y: p.y + perp.y * ray.width))
+            path.addLine(to: tip)
+            path.addLine(to: CGPoint(x: p.x - perp.x * ray.width, y: p.y - perp.y * ray.width))
+            path.closeSubpath()
+            light.fill(path, with: .linearGradient(Gradient(stops: [
+                .init(color: coreColor(domain, richness: s, alpha: ray.a), location: 0),
+                .init(color: naniteColor(domain, richness: s, alpha: ray.a * 0.35), location: 0.3),
+                .init(color: .clear, location: 1)]), startPoint: p, endPoint: tip))
         }
     }
 
