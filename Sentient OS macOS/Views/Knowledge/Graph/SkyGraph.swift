@@ -26,6 +26,10 @@ struct SkyNode: Identifiable {
     let preview: String          // first readable body line (cleaned) — the hover card's one-liner
     let twinklePhase: Double     // stable per-note personality (hashed from the path, so a star
     let twinkleSpeed: Double     //  twinkles the same way every night)
+    var wordCount: Int = 0       // words in the body (frontmatter excluded)
+    /// 0…1 — how much this note holds: log-scaled words vs the vault's largest note, blended
+    /// 65/35 with its connection count. Drives a nanite's size, glow and color saturation.
+    var richness: Double = 0
 
     var id: URL { url }
 }
@@ -69,10 +73,12 @@ struct SkyGraph {
         var pairs = Set<EdgePair>()
         var previews = [String](repeating: "", count: notes.count)
         var recent = [Bool](repeating: false, count: notes.count)
+        var words = [Int](repeating: 0, count: notes.count)
         let recencyFloor = Date().addingTimeInterval(-36 * 3600)
         for (i, n) in notes.enumerated() {
             let body = KnowledgeVault.read(n.url).markdown
             previews[i] = previewLine(from: body)
+            words[i] = wordCount(of: body)
             for m in body.matches(of: #/\[\[([^\]]+)\]\]/#) {
                 var target = String(m.output.1)
                 if let bar = target.firstIndex(of: "|") { target = String(target[..<bar]) }    // [[X|alias]]
@@ -102,7 +108,8 @@ struct SkyGraph {
                            recentlyChanged: recent[i],
                            preview: previews[i],
                            twinklePhase: Double(h % 6283) / 1000.0,
-                           twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1)
+                           twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1,
+                           wordCount: words[i])
         }
         return finish(nodes: nodes, pairs: pairs, domains: domains)
     }
@@ -132,6 +139,24 @@ struct SkyGraph {
         return ""
     }
 
+    /// Words a reader would count: whitespace-separated runs holding at least one letter or digit
+    /// (so bullets, table rules and lone markdown symbols don't inflate a note).
+    static func wordCount(of body: String) -> Int {
+        var count = 0
+        var inWord = false, hasAlnum = false
+        for ch in body.unicodeScalars {
+            if CharacterSet.whitespacesAndNewlines.contains(ch) {
+                if inWord && hasAlnum { count += 1 }
+                inWord = false; hasAlnum = false
+            } else {
+                inWord = true
+                if CharacterSet.alphanumerics.contains(ch) { hasAlnum = true }
+            }
+        }
+        if inWord && hasAlnum { count += 1 }
+        return count
+    }
+
     /// FNV-1a — stable across launches (String.hashValue is not), so twinkle personality sticks.
     private static func stableHash(_ s: String) -> UInt64 {
         var h: UInt64 = 0xcbf29ce484222325
@@ -153,6 +178,16 @@ struct SkyGraph {
             adjacency[p.b].append(p.a)
             return SkyEdge(a: p.a, b: p.b,
                            sameDomain: nodes[p.a].domain == nodes[p.b].domain && nodes[p.a].domain >= 0)
+        }
+        // Richness. The README (the singularity) is left out of both maxima so a long overview
+        // doesn't shrink every other note.
+        let stars = nodes.filter { !$0.isRoot }
+        let maxWords = Double(max(stars.map(\.wordCount).max() ?? 1, 1))
+        let maxDeg = Double(max(stars.map(\.degree).max() ?? 1, 1))
+        for i in nodes.indices {
+            let w = log1p(Double(nodes[i].wordCount)) / log1p(maxWords)
+            let d = log1p(Double(nodes[i].degree)) / log1p(maxDeg)
+            nodes[i].richness = min(1, max(0, 0.65 * w + 0.35 * d))
         }
         return SkyGraph(nodes: nodes,
                         edges: edges,
@@ -232,7 +267,8 @@ struct SkyGraph {
             let hash = stableHash(title)
             nodes.append(SkyNode(url: url, title: title, domain: domain, degree: 0, isRoot: root,
                 recentlyChanged: ["Northstar pilot", "Friday rollout"].contains(title), preview: preview,
-                twinklePhase: Double(hash % 6283) / 1000, twinkleSpeed: 1.1 + Double((hash >> 16) % 1000) / 1000 * 2.1))
+                twinklePhase: Double(hash % 6283) / 1000, twinkleSpeed: 1.1 + Double((hash >> 16) % 1000) / 1000 * 2.1,
+                wordCount: wordCount(of: preview) * (1 + Int(hash % 40))))
             indices[title] = index
             return index
         }
@@ -287,7 +323,8 @@ struct SkyGraph {
                                  recentlyChanged: recent,
                                  preview: "A short line of what this note remembers about your life.",
                                  twinklePhase: Double(h % 6283) / 1000.0,
-                                 twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1))
+                                 twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1,
+                                 wordCount: 20 + Int((h >> 32) % 2000)))
             return nodes.count - 1
         }
 

@@ -37,11 +37,29 @@ struct SkyRenderer {
         return Color(red: c.r, green: c.g, blue: c.b, opacity: alpha)
     }
 
-    /// A star's core: mostly white, kissed by its constellation hue.
-    private static func coreColor(_ d: Int, alpha: Double) -> Color {
-        guard d >= 0 else { return Color(red: 1, green: 0.96, blue: 0.9, opacity: alpha) }
+    /// A nanite's light color for a given richness (0…1). Sparse notes sit almost at white; rich
+    /// notes go past the palette's pastel toward a fully saturated version of their hue.
+    private static func naniteRGB(_ d: Int, richness s: Double) -> (r: Double, g: Double, b: Double) {
+        guard d >= 0 else { return (1, 0.93, 0.85) }
         let c = palette[d % palette.count]
-        return Color(red: 0.78 + 0.22 * c.r, green: 0.78 + 0.22 * c.g, blue: 0.78 + 0.22 * c.b, opacity: alpha)
+        let luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        let boost = 1 + 0.9 * s                        // stretch chroma away from gray
+        func sat(_ v: Double) -> Double { min(1, max(0, luma + (v - luma) * boost)) }
+        let k = 0.06 + 0.94 * pow(s, 0.85)             // 0 → white, 1 → saturated hue
+        func mix(_ v: Double) -> Double { 1 + (sat(v) - 1) * k }
+        return (mix(c.r), mix(c.g), mix(c.b))
+    }
+
+    private static func naniteColor(_ d: Int, richness: Double, alpha: Double) -> Color {
+        let c = naniteRGB(d, richness: richness)
+        return Color(red: c.r, green: c.g, blue: c.b, opacity: alpha)
+    }
+
+    /// A star's core: white-hot, kissed by its (richness-saturated) hue.
+    private static func coreColor(_ d: Int, richness: Double, alpha: Double) -> Color {
+        let c = naniteRGB(d, richness: richness)
+        let w = 0.70 - 0.25 * richness
+        return Color(red: w + (1 - w) * c.r, green: w + (1 - w) * c.g, blue: w + (1 - w) * c.b, opacity: alpha)
     }
 
     // MARK: The frame
@@ -237,9 +255,14 @@ struct SkyRenderer {
 
     // MARK: Stars
 
-    static func starRadius(_ n: SkyNode, maxDegree: Int, zf: CGFloat) -> CGFloat {
-        let degN = sqrt(Double(n.degree) / Double(max(maxDegree, 1)))
-        let world: CGFloat = n.isRoot ? 9 : (2.3 + 3.3 * CGFloat(degN))
+    /// Visual weight from richness. Log-scaled word counts bunch up near the top (in a vault
+    /// whose notes run 130–5,000 words even the smallest scores ~0.55), so the look is driven
+    /// by a squared curve: sparse notes drop toward 0, the richest stay at 1.
+    static func presence(_ n: SkyNode) -> Double { n.richness * n.richness }
+
+    /// Sparse notes are pinpricks; the richest notes are about four times wider.
+    static func starRadius(_ n: SkyNode, zf: CGFloat) -> CGFloat {
+        let world: CGFloat = n.isRoot ? 9 : (1.6 + 5.0 * CGFloat(presence(n)))
         return world * zf
     }
 
@@ -256,11 +279,11 @@ struct SkyRenderer {
             let dim = (focusSet.isEmpty || focusSet.contains(i)) ? 1.0 : 1.0 - 0.62 * model.focusBlend
             let twinkle = 0.94 + 0.06 * sin(t * n.twinkleSpeed + n.twinklePhase)
             let bright = twinkle * dim * starReveal
-            let r = starRadius(n, maxDegree: graph.maxDegree, zf: zf)
+            let r = starRadius(n, zf: zf)
 
             if n.isRoot { continue }      // the singularity is rendered by OverseerSpace.metal
 
-            let degN = sqrt(Double(n.degree) / Double(max(graph.maxDegree, 1)))
+            let s = presence(n)
 
             // Nanites read as points of light, not shapes: a Gaussian-like bloom in the
             // constellation hue around a white-hot core. Additive blending, so overlapping light
@@ -268,12 +291,12 @@ struct SkyRenderer {
             var light = ctx
             light.blendMode = .plusLighter
             let haloR = r * 5.5 * (1 + 0.9 * g)
-            let ha = (0.22 + 0.12 * degN) * bright * (1 + 1.6 * g)
+            let ha = (0.07 + 0.38 * s) * bright * (1 + 1.6 * g)
             light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
-                .init(color: domainColor(n.domain, alpha: ha), location: 0),
-                .init(color: domainColor(n.domain, alpha: ha * 0.45), location: 0.08),
-                .init(color: domainColor(n.domain, alpha: ha * 0.14), location: 0.25),
-                .init(color: domainColor(n.domain, alpha: ha * 0.04), location: 0.5),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha), location: 0),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.45), location: 0.08),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.14), location: 0.25),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.04), location: 0.5),
                 .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: haloR))
 
             // "Changed last night" — a slow dawn-cyan breath around the star.
@@ -286,11 +309,11 @@ struct SkyRenderer {
             }
 
             let coreR = r * 0.9 * (1 + 0.3 * g)
-            let ca = min(1, 0.15 + 0.85 * bright + 0.3 * g)
+            let ca = min(1, (0.15 + 0.85 * bright) * (0.45 + 0.55 * s) + 0.3 * g)
             light.fill(circle(p, coreR), with: .radialGradient(Gradient(stops: [
                 .init(color: .white.opacity(ca), location: 0),
-                .init(color: coreColor(n.domain, alpha: ca * 0.85), location: 0.35),
-                .init(color: coreColor(n.domain, alpha: 0), location: 1)]),
+                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35),
+                .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)]),
                 center: p, startRadius: 0, endRadius: coreR))
         }
     }
@@ -341,8 +364,7 @@ struct SkyRenderer {
         }
         var candidates: [Candidate] = []
         for (i, n) in graph.nodes.enumerated() {
-            let degN = sqrt(Double(n.degree) / Double(max(graph.maxDegree, 1)))
-            let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * degN
+            let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
             let g = model.glow.indices.contains(i) ? model.glow[i] : 0
             var a = max(0, min(1, (zoom - threshold) / 0.4))
             if i == model.focusIndex || i == model.highlightIndex || focusSet.contains(i) {
@@ -354,8 +376,8 @@ struct SkyRenderer {
             guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
             else { continue }
             // The root's label clears the SpinningLogo's ring, not just its (smaller) hit radius.
-            let r = n.isRoot ? sunClearance(zf) : starRadius(n, maxDegree: graph.maxDegree, zf: zf)
-            let priority: Double = i == model.focusIndex ? 3 : (i == model.highlightIndex ? 2 : degN)
+            let r = n.isRoot ? sunClearance(zf) : starRadius(n, zf: zf)
+            let priority: Double = i == model.focusIndex ? 3 : (i == model.highlightIndex ? 2 : n.richness)
             candidates.append(Candidate(i: i, anchor: CGPoint(x: p.x, y: p.y + r + 12),
                                         alpha: a, priority: priority))
         }
