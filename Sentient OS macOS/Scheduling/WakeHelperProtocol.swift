@@ -42,11 +42,11 @@ import Foundation
 /// Shared constants — the names here MUST match the LaunchDaemon plist we install in the bundle.
 nonisolated enum WakeHelperConfig {
     /// Mach service name (must equal the plist's `MachServices` key).
-    /// Overseer OS: a name of its own, so this fork's helper never collides with (and gets
-    /// rejected by) an official Sentient OS helper that is still registered on the same Mac.
-    static let machServiceName = "jesai.Sentient-OS-macOS.WakeHelper.Overseer"
+    /// Overseer OS: this fork has its own bundle ID (com.overseeros.app) and helper name, so it
+    /// never collides with an official Sentient OS install on the same Mac.
+    static let machServiceName = "com.overseeros.app.WakeHelper"
     /// LaunchDaemon plist filename in Contents/Library/LaunchDaemons/.
-    static let daemonPlistName = "jesai.Sentient-OS-macOS.WakeHelper.Overseer.plist"
+    static let daemonPlistName = "com.overseeros.app.WakeHelper.plist"
     /// CLI flag that puts the shared binary into root helper mode.
     static let helperFlag = "--wake-helper-managed"
     // Keep the old entry point working until the newly approved daemon can retire it.
