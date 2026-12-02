@@ -290,6 +290,7 @@ struct SkyRenderer {
             if n.isRoot { continue }      // the singularity is rendered by OverseerSpace.metal
 
             let s = presence(n)
+            let boost = leaderSet.contains(i) ? 1.0 : 1.5   // every node but the lead stars, +50%
 
             // Nanites read as points of light, not shapes: a Gaussian-like bloom in the
             // constellation hue around a white-hot core. Additive blending, so overlapping light
@@ -297,7 +298,7 @@ struct SkyRenderer {
             var light = ctx
             light.blendMode = .plusLighter
             let haloR = r * (4.5 + 2.5 * s) * (1 + 0.9 * g)
-            let ha = (0.14 + 0.46 * s) * bright * (1 + 1.6 * g)
+            let ha = (0.14 + 0.46 * s) * bright * boost * (1 + 1.6 * g)
             light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
                 .init(color: naniteColor(n.domain, richness: s, alpha: ha), location: 0),
                 .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.45), location: 0.08),
@@ -321,7 +322,7 @@ struct SkyRenderer {
             }
 
             let coreR = r * 0.9 * (1 + 0.3 * g)
-            let ca = min(1, (0.15 + 0.85 * bright) * (0.6 + 0.4 * s) + 0.3 * g)
+            let ca = min(1, (0.15 + 0.85 * bright) * (0.6 + 0.4 * s) * boost + 0.3 * g)
             light.fill(circle(p, coreR), with: .radialGradient(Gradient(stops: [
                 .init(color: .white.opacity(ca), location: 0),
                 .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35),
