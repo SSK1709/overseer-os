@@ -43,9 +43,9 @@ struct SkyRenderer {
         guard d >= 0 else { return (1, 0.93, 0.85) }
         let c = palette[d % palette.count]
         let luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-        let boost = 1 + 0.9 * s                        // stretch chroma away from gray
+        let boost = 1 + 1.4 * s                        // stretch chroma away from gray
         func sat(_ v: Double) -> Double { min(1, max(0, luma + (v - luma) * boost)) }
-        let k = 0.06 + 0.94 * pow(s, 0.85)             // 0 → white, 1 → saturated hue
+        let k = 0.03 + 0.97 * pow(s, 0.8)             // 0 → white, 1 → saturated hue
         func mix(_ v: Double) -> Double { 1 + (sat(v) - 1) * k }
         return (mix(c.r), mix(c.g), mix(c.b))
     }
@@ -255,14 +255,13 @@ struct SkyRenderer {
 
     // MARK: Stars
 
-    /// Visual weight from richness. Log-scaled word counts bunch up near the top (in a vault
-    /// whose notes run 130–5,000 words even the smallest scores ~0.55), so the look is driven
-    /// by a squared curve: sparse notes drop toward 0, the richest stay at 1.
-    static func presence(_ n: SkyNode) -> Double { n.richness * n.richness }
+    /// Visual weight from richness (already stretched to the vault's range). A gentle curve
+    /// keeps mid notes modest so the richest ones clearly stand out.
+    static func presence(_ n: SkyNode) -> Double { pow(n.richness, 1.4) }
 
-    /// Sparse notes are pinpricks; the richest notes are about four times wider.
+    /// Sparse notes are pinpricks; the richest notes are about six times wider.
     static func starRadius(_ n: SkyNode, zf: CGFloat) -> CGFloat {
-        let world: CGFloat = n.isRoot ? 9 : (1.6 + 5.0 * CGFloat(presence(n)))
+        let world: CGFloat = n.isRoot ? 9 : (1.3 + 6.7 * CGFloat(presence(n)))
         return world * zf
     }
 
@@ -290,8 +289,8 @@ struct SkyRenderer {
             // sums the way it does on a camera sensor.
             var light = ctx
             light.blendMode = .plusLighter
-            let haloR = r * 5.5 * (1 + 0.9 * g)
-            let ha = (0.07 + 0.38 * s) * bright * (1 + 1.6 * g)
+            let haloR = r * (4.5 + 2.5 * s) * (1 + 0.9 * g)
+            let ha = (0.04 + 0.56 * s) * bright * (1 + 1.6 * g)
             light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
                 .init(color: naniteColor(n.domain, richness: s, alpha: ha), location: 0),
                 .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.45), location: 0.08),
@@ -309,7 +308,7 @@ struct SkyRenderer {
             }
 
             let coreR = r * 0.9 * (1 + 0.3 * g)
-            let ca = min(1, (0.15 + 0.85 * bright) * (0.45 + 0.55 * s) + 0.3 * g)
+            let ca = min(1, (0.15 + 0.85 * bright) * (0.32 + 0.68 * s) + 0.3 * g)
             light.fill(circle(p, coreR), with: .radialGradient(Gradient(stops: [
                 .init(color: .white.opacity(ca), location: 0),
                 .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35),

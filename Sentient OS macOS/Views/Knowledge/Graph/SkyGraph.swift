@@ -184,10 +184,19 @@ struct SkyGraph {
         let stars = nodes.filter { !$0.isRoot }
         let maxWords = Double(max(stars.map(\.wordCount).max() ?? 1, 1))
         let maxDeg = Double(max(stars.map(\.degree).max() ?? 1, 1))
+        var raw = [Double](repeating: 0, count: nodes.count)
         for i in nodes.indices {
             let w = log1p(Double(nodes[i].wordCount)) / log1p(maxWords)
             let d = log1p(Double(nodes[i].degree)) / log1p(maxDeg)
-            nodes[i].richness = min(1, max(0, 0.65 * w + 0.35 * d))
+            raw[i] = 0.65 * w + 0.35 * d
+        }
+        // Stretch to the vault's own range: log scores bunch up (most notes land 0.6–0.8), so the
+        // least-rich note becomes 0 and the richest 1. A near-uniform vault keeps raw scores.
+        let starRaw = nodes.indices.filter { !nodes[$0].isRoot }.map { raw[$0] }
+        let lo = starRaw.min() ?? 0, hi = starRaw.max() ?? 1
+        for i in nodes.indices {
+            let v = hi - lo > 0.05 ? (raw[i] - lo) / (hi - lo) : raw[i]
+            nodes[i].richness = min(1, max(0, v))
         }
         return SkyGraph(nodes: nodes,
                         edges: edges,
