@@ -27,11 +27,17 @@ struct SkyCamera {
     var initialized = false
 }
 
-/// One photon traveling along one thread — the rare "synapse fires" moment.
+/// One shot of light travelling from one body to another along their thread. `ambient` is the rare
+/// idle "synapse fires" moment; `neural` relays from body to body while Sidekick thinks or works;
+/// `inflow` flows toward the black hole while the knowledge base is being updated.
 struct SkyPulse {
-    let edge: Int
+    enum Kind { case ambient, neural, inflow }
+    let from: Int
+    let to: Int
     let start: TimeInterval
     let duration: TimeInterval
+    var kind: Kind = .ambient
+    var hops = 0
 }
 
 /// What the hover card shows (published only when the hovered star changes).
@@ -115,6 +121,25 @@ final class NightSkyModel: ObservableObject {
     private var spinRate: Double = 1
     private var presenceClock: Double = 0
     private var nextPulseAt: TimeInterval = .infinity
+    private var nextNeuralAt: TimeInterval = 0
+    private var nextInflowAt: TimeInterval = 0
+    /// Who relays to whom: the threads, plus the black hole linked to every solar system's star
+    /// (so the hole takes part even when the Overview links to nothing).
+    private var relayNeighbors: [[Int]] = []
+    /// The next body on the way to the black hole (a breadth-first tree from it), -1 for the hole.
+    private var inflowParent: [Int] = []
+
+    // Presence moments: the hole's heartbeat while Sidekick waits, and rings of light on a finish.
+    private var lastPresence: OverseerPresence = .idle
+    private var beatWeight: Double = 0
+    private var beatClock: Double = 0
+    /// 0…1, the heartbeat now (StarchartSpace.metal brightens and swells the hole with it).
+    private(set) var holeBeat: Double = 0
+    private struct Wave { let start: TimeInterval; let color: SIMD3<Double>; let reach: Double; let strength: Double }
+    private var waves: [Wave] = []
+    /// For the shader: two rings (radius in shadow radii, strength; radius < 0 = none) and their colour.
+    private(set) var waveUniform: SIMD4<Double> = [-1, 0, -1, 0]
+    private(set) var waveColor: SIMD3<Double> = [1, 1, 1]
 
     // Motion rates: the orbits hold still while the pointer rests on a body.
     private var galaxyRate: Double = 1
@@ -175,6 +200,8 @@ final class NightSkyModel: ObservableObject {
         }
         graph = g
         glow = [Double](repeating: 0, count: g.nodes.count)
+        pulses = []
+        buildRelays()
         clearFocus()
         // Keep the open solar system open when its folder still exists.
         if focusedSystem != nil {
@@ -202,6 +229,8 @@ final class NightSkyModel: ObservableObject {
         nextPulseAt = .infinity
         lastTick = nil
         galaxyRate = 1; planetRate = 1
+        relayNeighbors = []; inflowParent = []
+        waves = []; waveUniform = [-1, 0, -1, 0]
         graph = nil
     }
 
@@ -236,15 +265,22 @@ final class NightSkyModel: ObservableObject {
             }
             focusBlend = hoverIndex == nil ? spotlightBlend : 1
             if hoverIndex == nil { focusIndex = nil; focusNeighbors = [] }
-            pulses = []; lastTick = nil
-            let look = OverseerPresence.current().look       // static: the state's look, no motion
+            pulses = []; lastTick = nil; waves = []; waveUniform = [-1, 0, -1, 0]; holeBeat = 0
+            let presence = OverseerPresence.current()
+            if presence != lastPresence {
+                if presence == .waiting { sound(.nextNode) }
+                lastPresence = presence
+            }
+            let look = presence.look                          // static: the state's look, no motion
             diskEnergy = look.energy; haloColor = look.halo; haloStrength = look.haloStrength
             chimeForAttentionIfDue()
             return
         }
         let dt = lastTick.map { min(max(now - $0, 0), 1.0 / 20) } ?? 1.0 / 60
         lastTick = now
-        easePresence(dt: dt)
+        let presence = OverseerPresence.current()
+        easePresence(dt: dt, look: presence.look)
+        reactToPresence(presence, now: now, dt: dt)
 
         // The orbits ease to a stop while the pointer rests on a body or a link is being drawn.
         let hold = hoverIndex != nil || linkDrag != nil
@@ -291,22 +327,13 @@ final class NightSkyModel: ObservableObject {
             if highlightBlend <= 0 { highlightBlend = 0; highlightIndex = nil }
         }
 
-        // Photon pulses: rare, deliberate, and only once the chart has settled.
-        if orbits.alpha < 0.25, !graph.edges.isEmpty {
-            if nextPulseAt == .infinity { nextPulseAt = now + Double.random(in: 2.0...4.0) }
-            if now >= nextPulseAt {
-                pulses.append(SkyPulse(edge: Int.random(in: 0..<graph.edges.count), start: now, duration: 1.35))
-                nextPulseAt = now + Double.random(in: 4.5...8.5)
-            }
-        }
-        pulses.removeAll { now - $0.start > $0.duration }
+        if orbits.alpha < 0.25 { advancePulses(now: now, presence: presence, graph: graph, orbits: orbits) }
         chimeForAttentionIfDue()
     }
 
     /// Ease the black hole toward the presence's look (~0.4 s), advance the disk clock at the
     /// eased spin rate, and apply the halo's slow pulse.
-    private func easePresence(dt: Double) {
-        let look = OverseerPresence.current().look
+    private func easePresence(dt: Double, look: OverseerPresence.Look) {
         let k = 1 - exp(-dt * 2.5)
         diskEnergy += (look.energy - diskEnergy) * k
         spinRate += (look.spin - spinRate) * k
@@ -316,6 +343,157 @@ final class NightSkyModel: ObservableObject {
         let pulse = look.pulseHz > 0 ? 0.7 + 0.3 * sin(2 * .pi * look.pulseHz * presenceClock) : 1
         haloStrength = haloBase * pulse
         diskPhase = (diskPhase + dt * spinRate).truncatingRemainder(dividingBy: 7200)
+    }
+
+    // MARK: Presence moments
+
+    /// Waiting: the hole beats (and chimes once, like a note that needs the user), with a soft amber
+    /// ring on each beat. Done / failed: two green or red rings emanate from the centre.
+    private func reactToPresence(_ presence: OverseerPresence, now: TimeInterval, dt: Double) {
+        if presence != lastPresence {
+            switch presence {
+            case .waiting: sound(.nextNode)
+            case .done: emitWaves(now: now, color: [0.45, 1, 0.62])
+            case .failed: emitWaves(now: now, color: [1, 0.33, 0.28])
+            default: break
+            }
+            lastPresence = presence
+        }
+        let waiting = presence == .waiting
+        beatWeight += ((waiting ? 1 : 0) - beatWeight) * (1 - exp(-dt * 3))
+        let period = 1.4
+        if waiting {
+            let before = beatClock
+            beatClock += dt
+            if floor(before / period) != floor(beatClock / period) {
+                waves.append(Wave(start: now, color: [1, 0.86, 0.55], reach: 5.5, strength: 0.8))
+            }
+        } else {
+            beatClock = 0
+        }
+        let phase = (beatClock / period).truncatingRemainder(dividingBy: 1)
+        holeBeat = beatWeight * exp(-phase * 5) * (1 - exp(-phase * 40))      // a quick swell, slow fall
+
+        // Advance the rings: out from the shadow, easing, fading as they go.
+        let outer = Double((orbits?.outerRadius ?? 470) / StarchartGeometry.shadowRadius)
+        waves.removeAll { now - $0.start > 2.4 }
+        var rings: [(Double, Double)] = []
+        for w in waves.suffix(2) {
+            let p = (now - w.start) / (w.reach < 4 ? 1.2 : 2.2)
+            guard p >= 0, p <= 1 else { continue }
+            let reach = min(w.reach, outer * 0.95)
+            rings.append((1 + (reach - 1) * (1 - pow(1 - p, 2.2)), w.strength * pow(1 - p, 1.4) * min(1, p * 12)))
+            waveColor = w.color
+        }
+        waveUniform = [rings.count > 0 ? rings[0].0 : -1, rings.count > 0 ? rings[0].1 : 0,
+                       rings.count > 1 ? rings[1].0 : -1, rings.count > 1 ? rings[1].1 : 0]
+    }
+
+    private func emitWaves(now: TimeInterval, color: SIMD3<Double>) {
+        let outer = Double((orbits?.outerRadius ?? 470) / StarchartGeometry.shadowRadius)
+        waves = [Wave(start: now, color: color, reach: outer, strength: 0.9),
+                 Wave(start: now + 0.4, color: color, reach: outer, strength: 0.6)]
+    }
+
+    // MARK: Light along the threads
+
+    private func buildRelays() {
+        guard let graph, let orbits else { relayNeighbors = []; inflowParent = []; return }
+        var neighbors = graph.adjacency.map { Array(Set($0)) }
+        if let root = graph.rootIndex {
+            for sys in orbits.systems where !neighbors[root].contains(sys.star) {
+                neighbors[root].append(sys.star)
+                neighbors[sys.star].append(root)
+            }
+        }
+        relayNeighbors = neighbors
+        // Breadth-first from the hole; anything unreachable goes via its own star, else straight in.
+        var parent = [Int](repeating: -2, count: graph.nodes.count)
+        if let root = graph.rootIndex {
+            parent[root] = -1
+            var queue = [root], head = 0
+            while head < queue.count {
+                let n = queue[head]; head += 1
+                for m in neighbors[n] where parent[m] == -2 { parent[m] = n; queue.append(m) }
+            }
+            for i in parent.indices where parent[i] == -2 {
+                let star = system(of: i).map { orbits.systems[$0].star }
+                parent[i] = (star != nil && star != i && parent[star!] != -2) ? star! : root
+            }
+        }
+        inflowParent = parent
+    }
+
+    private func pulseDuration(_ a: Int, _ b: Int, orbits: StarchartOrbits, speed: CGFloat) -> TimeInterval {
+        let d = (orbits.pos[a] - orbits.pos[b]).length
+        return TimeInterval(min(max(d / speed, 0.28), 1.4))
+    }
+
+    /// Ambient synapses at rest; a relaying neural network while Sidekick thinks or works; beams
+    /// flowing down the threads into the black hole while the knowledge base updates.
+    private func advancePulses(now: TimeInterval, presence: OverseerPresence, graph: SkyGraph, orbits: StarchartOrbits) {
+        let neuralTarget = presence == .acting ? 90 : (presence == .thinking ? 45 : 0)
+        let updating = presence == .updating
+
+        // Finished pulses relay onward.
+        var next: [SkyPulse] = []
+        for p in pulses where now - p.start > p.duration {
+            switch p.kind {
+            case .neural where neuralTarget > 0 && p.hops < 7 && relayNeighbors.indices.contains(p.to):
+                var options = relayNeighbors[p.to].filter { $0 != p.from }
+                if options.isEmpty { options = relayNeighbors[p.to] }
+                let branches = Double.random(in: 0...1) < 0.22 ? 2 : (Double.random(in: 0...1) < 0.85 ? 1 : 0)
+                for target in options.shuffled().prefix(branches) {
+                    next.append(SkyPulse(from: p.to, to: target, start: now,
+                                         duration: pulseDuration(p.to, target, orbits: orbits, speed: 340),
+                                         kind: .neural, hops: p.hops + 1))
+                }
+            case .inflow where inflowParent.indices.contains(p.to) && inflowParent[p.to] >= 0:
+                let parent = inflowParent[p.to]
+                next.append(SkyPulse(from: p.to, to: parent, start: now,
+                                     duration: pulseDuration(p.to, parent, orbits: orbits, speed: 260), kind: .inflow))
+            default: break
+            }
+        }
+        pulses.removeAll { now - $0.start > $0.duration }
+        if neuralTarget == 0 { pulses.removeAll { $0.kind == .neural && $0.start > now } }
+        pulses.append(contentsOf: next)
+
+        // New neural shots, from anywhere (the hole included), up to the state's level.
+        if neuralTarget > 0, now >= nextNeuralAt, !relayNeighbors.isEmpty {
+            let live = pulses.filter { $0.kind == .neural }.count
+            if live < neuralTarget {
+                let from = graph.rootIndex.flatMap { Double.random(in: 0...1) < 0.15 ? $0 : nil }
+                    ?? Int.random(in: 0..<relayNeighbors.count)
+                if let to = relayNeighbors[from].randomElement() {
+                    pulses.append(SkyPulse(from: from, to: to, start: now,
+                                           duration: pulseDuration(from, to, orbits: orbits, speed: 340), kind: .neural))
+                }
+            }
+            nextNeuralAt = now + Double.random(in: 0.008...0.035)
+        }
+
+        // Updating: every body sends light toward the hole, a wave of them every 1.4 s.
+        if updating, now >= nextInflowAt, inflowParent.count == graph.nodes.count {
+            let senders = graph.nodes.indices.filter { inflowParent[$0] >= 0 }.shuffled().prefix(40)
+            for i in senders {
+                let parent = inflowParent[i]
+                pulses.append(SkyPulse(from: i, to: parent, start: now + Double.random(in: 0...0.9),
+                                       duration: pulseDuration(i, parent, orbits: orbits, speed: 260), kind: .inflow))
+            }
+            nextInflowAt = now + 1.4
+        }
+
+        // At rest: the rare synapse.
+        if neuralTarget == 0, !updating, !graph.edges.isEmpty {
+            if nextPulseAt == .infinity { nextPulseAt = now + Double.random(in: 2.0...4.0) }
+            if now >= nextPulseAt {
+                let e = graph.edges[Int.random(in: 0..<graph.edges.count)]
+                pulses.append(SkyPulse(from: e.a, to: e.b, start: now, duration: 1.35))
+                nextPulseAt = now + Double.random(in: 4.5...8.5)
+            }
+        }
+        if pulses.count > 220 { pulses.removeFirst(pulses.count - 220) }
     }
 
     // MARK: Solar systems (zoom in, follow, zoom out)
@@ -579,7 +757,8 @@ final class NightSkyModel: ObservableObject {
     func singularity(size: CGSize) -> (center: CGPoint, radius: CGFloat, outer: CGFloat) {
         let outer = (orbits?.outerRadius ?? 470) * CGFloat(0.25 + 0.75 * (orbits?.reveal ?? 1))
         guard camera.initialized else { return (CGPoint(x: -1e5, y: -1e5), 1, 2) }
-        return (toScreen(.zero, size: size), StarchartGeometry.shadowRadius * camera.zoom, outer * camera.zoom)
+        let swell = 1 + 0.08 * CGFloat(holeBeat)
+        return (toScreen(.zero, size: size), StarchartGeometry.shadowRadius * camera.zoom * swell, outer * camera.zoom)
     }
 
     // MARK: The back-from-reader highlight
@@ -769,6 +948,7 @@ final class NightSkyModel: ObservableObject {
         let g = graph
         m.graph = g
         m.orbits = StarchartOrbits(graph: g, entrance: false)
+        m.buildRelays()
         m.glow = [Double](repeating: 0, count: g.nodes.count)
         if let h = hovering, g.nodes.indices.contains(h) {
             m.hoverIndex = h

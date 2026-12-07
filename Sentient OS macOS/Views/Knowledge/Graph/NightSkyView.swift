@@ -74,7 +74,10 @@ struct NightSkyView: View {
                                     .float(model.diskEnergy),          // the presence signal
                                     .float3(model.haloColor.x, model.haloColor.y, model.haloColor.z),
                                     .float(model.haloStrength),
-                                    .float(model.systemBlend)))
+                                    .float(model.systemBlend),
+                                    .float(model.holeBeat),            // Sidekick is waiting
+                                    .float4(model.waveUniform.x, model.waveUniform.y, model.waveUniform.z, model.waveUniform.w),
+                                    .float3(model.waveColor.x, model.waveColor.y, model.waveColor.z)))
                             Canvas { ctx, size in
                                 let t = animationsEnabled ? tl.date.timeIntervalSinceReferenceDate : 0
                                 if isActive && entranceReady { model.tick(now: t, size: size) }

@@ -23,7 +23,7 @@ import Foundation
 import CoreGraphics
 
 /// The disk's shape, shared by the layout, the camera and StarchartSpace.metal.
-enum StarchartGeometry {
+nonisolated enum StarchartGeometry {
     static let shadowRadius: CGFloat = 56          // the hole's shadow (world units)
     static let roll: CGFloat = -0.18               // the disk ellipse's on-screen tilt (rad)
     static let squash: CGFloat = 0.78              // minor/major axis ratio: nearly face-on

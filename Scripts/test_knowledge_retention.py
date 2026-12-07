@@ -27,7 +27,8 @@ final class Chronicle: @unchecked Sendable {
     func events(since: Date) -> [Event] { [] }
     static func relativePath(of url: URL, root: URL) -> String? { nil }
 }
-extension OverseerPresence { static func current() -> OverseerPresence { .idle } }
+nonisolated(unsafe) var testPresence: OverseerPresence = .idle
+extension OverseerPresence { static func current() -> OverseerPresence { testPresence } }
 @MainActor final class StarchartSound {
     static let shared = StarchartSound()
     enum Cue { case zoomEnter, enter, exit, zoomIn, zoomOut, nextNode, select, deselect, hover }
@@ -190,6 +191,40 @@ import Foundation
         example.tick(now: 5_000, size: systemSize)
         check(example.orbits!.pos == settledPositions && example.pulses.isEmpty,
               "static Starchart holds still without ambient animation")
+
+        // Presence: Sidekick's states drive light along the threads and moments at the hole.
+        let live = NightSkyModel.preview()
+        var clock = 1_000.0
+        func run(_ presence: OverseerPresence, seconds: Double) {
+            testPresence = presence
+            for _ in 0..<Int(seconds * 60) { live.tick(now: clock, size: viewport); clock += 1.0 / 60 }
+        }
+        run(.idle, seconds: 0.2)
+        run(.acting, seconds: 2)
+        let liveRoot = live.graph!.rootIndex!
+        check(live.pulses.filter { $0.kind == .neural }.count > 20, "working fills the threads with relaying light")
+        run(.acting, seconds: 4)
+        check(live.pulses.contains { $0.kind == .neural && $0.hops > 0 }, "neural shots pass on from body to body")
+        var touchedHole = false
+        for _ in 0..<240 { run(.acting, seconds: 1.0 / 60); if live.pulses.contains(where: { $0.from == liveRoot || $0.to == liveRoot }) { touchedHole = true } }
+        check(touchedHole, "the black hole takes part in the relay")
+        run(.updating, seconds: 3)
+        let inflow = live.pulses.filter { $0.kind == .inflow }
+        check(!inflow.isEmpty && live.pulses.allSatisfy { $0.kind != .neural || $0.start <= clock },
+              "updating sends light toward the hole, and the relay stops starting")
+        var reachedHole = false
+        for _ in 0..<300 { run(.updating, seconds: 1.0 / 60); if live.pulses.contains(where: { $0.kind == .inflow && $0.to == liveRoot }) { reachedHole = true } }
+        check(reachedHole, "inflow light arrives at the black hole")
+        run(.waiting, seconds: 1.45)
+        check(live.holeBeat > 0.2 && live.waveUniform.x > 0, "waiting makes the hole beat with a ring")
+        run(.done, seconds: 0.5)
+        check(live.waveUniform.x > 1 && live.waveColor.y > live.waveColor.x, "done sends green rings out from the centre")
+        run(.idle, seconds: 3)
+        run(.failed, seconds: 0.5)
+        check(live.waveUniform.x > 1 && live.waveColor.x > live.waveColor.y, "failing sends red rings out")
+        run(.idle, seconds: 3)
+        check(live.waveUniform.x < 0 && live.holeBeat < 0.01, "the moments end at rest")
+        testPresence = .idle
 
         // Start an older real graph refresh, then publish an authoritative absent snapshot.
         // The detached reader may finish before or after the second load; both orderings

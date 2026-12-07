@@ -102,6 +102,7 @@ expanding amber ring and a warm glow; their hover card says so. KnowledgeView pa
 | Leaving it | `UIStarchartExitRedux`; the music fades out (opening a note leaves quietly: its own sound already played) |
 | Zooming into / out of a solar system | `UIStarchartGalaxyZoomInRedux` / `UIStarchartGalaxyZoomOutRedux` |
 | A note needs you (it pulses) | `UIStarchartNextNodeRedux`, once after the entrance when any note is waiting, and when a new one appears |
+| Sidekick needs you (the hole beats) | `UIStarchartNextNodeRedux`, once when it starts waiting |
 | Selecting a body, or opening one | `UIStarchartPlanetTeleportRedux` |
 | Deselecting (or clearing the selection) | `UIStarchartPlanetDeselect` |
 | Hovering a planet, star or rogue planet | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
@@ -119,9 +120,11 @@ camera moves at once instead of flying).
 
 ## Presence (the black hole shows what Sidekick is doing)
 
-The singularity wears the app's presence signal: a coloured halo, disk brightness and spin for
-thinking, working, waiting for the user, done, failed and knowledge updates, and the HUD names the
-state. See `Overseer/Documentation - Overseer (Actions).md` (Presence).
+The black hole and the threads wear the app's presence signal: a coloured inner disk, brightness
+and spin, a neural relay of light along every thread while Sidekick thinks or works, a heartbeat
+and the "a note needs you" chime while it waits for the user, green or red rings emanating from the
+centre on a finish or failure, and light flowing down the threads into the hole while the
+knowledge base updates. The HUD names the state. See `Overseer/Documentation - Overseer (Actions).md` (Presence).
 
 ## The command surface (acting from the sky)
 

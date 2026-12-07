@@ -331,39 +331,62 @@ struct SkyRenderer {
         }
     }
 
-    // MARK: Photon pulses (one synapse firing at a time)
+    // MARK: Light along the threads (synapses, the neural relay, the inflow)
 
     private static func drawPulses(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
                                    graph: SkyGraph, sim: StarchartOrbits, t: TimeInterval, reveal: Double) {
+        guard !model.pulses.isEmpty else { return }
+        var light = ctx
+        light.blendMode = .plusLighter
+        let horizon = horizonRadius(zoom: model.camera.zoom)
+        let root = graph.rootIndex
         for pulse in model.pulses {
-            guard graph.edges.indices.contains(pulse.edge) else { continue }
-            let e = graph.edges[pulse.edge]
-            let progress = max(0, min(1, (t - pulse.start) / pulse.duration))
-            var envelope = sin(.pi * progress) * reveal
-            let a = model.toScreen(sim.pos[e.a], size: size)
-            let b = model.toScreen(sim.pos[e.b], size: size)
-            let head = CGPoint(x: a.x + (b.x - a.x) * progress, y: a.y + (b.y - a.y) * progress)
-            if let root = graph.rootIndex, e.a == root || e.b == root {
-                // A pulse into (or out of) the singularity dissolves inside the disk.
-                let hole = model.toScreen(sim.pos[root], size: size)
-                let d = (head - hole).length
-                let h = horizonRadius(zoom: model.camera.zoom)
-                envelope *= Double(max(0, min(1, (d - h) / (threadFadeStart(zoom: model.camera.zoom) - h))))
+            guard sim.pos.indices.contains(pulse.from), sim.pos.indices.contains(pulse.to) else { continue }
+            let raw = (t - pulse.start) / pulse.duration
+            guard raw >= 0, raw <= 1 else { continue }
+            let progress = pulse.kind == .ambient ? raw : raw * raw * (3 - 2 * raw)
+            var a = model.toScreen(sim.pos[pulse.from], size: size)
+            var b = model.toScreen(sim.pos[pulse.to], size: size)
+            // The hole's end of a thread is its shadow's rim: light leaves it or sinks into it there.
+            if pulse.from == root { a = pulledIn(a, toward: b, by: horizon) }
+            if pulse.to == root { b = pulledIn(b, toward: a, by: horizon) }
+            let vis = min(systemVisibility(pulse.from, model: model), systemVisibility(pulse.to, model: model))
+            let envelope: Double
+            let color: (r: Double, g: Double, b: Double)
+            let tailLength: Double
+            let width: CGFloat
+            let headR: CGFloat
+            switch pulse.kind {
+            case .ambient:
+                envelope = sin(.pi * progress) * reveal * vis
+                color = (1, 1, 1); tailLength = 0.13; width = 1.2; headR = 4.5
+            case .neural:
+                envelope = min(1, raw * 8) * min(1, (1 - raw) * 6) * reveal * vis
+                color = (model.haloColor.x * 0.5 + 0.5, model.haloColor.y * 0.5 + 0.5, model.haloColor.z * 0.5 + 0.5)
+                tailLength = 0.35; width = 1.9; headR = 5.5
+            case .inflow:
+                // Brightens as it nears the hole, then sinks into the rim.
+                envelope = min(1, raw * 6) * (pulse.to == root ? min(1, (1 - raw) * 4) : 1) * reveal * vis
+                color = (0.80, 0.66, 1.0); tailLength = 0.4; width = 1.6; headR = 4.2
             }
             guard envelope > 0.01 else { continue }
-            let tailP = max(0, progress - 0.13)
+            let head = CGPoint(x: a.x + (b.x - a.x) * progress, y: a.y + (b.y - a.y) * progress)
+            let tailP = max(0, progress - tailLength)
             let tail = CGPoint(x: a.x + (b.x - a.x) * tailP, y: a.y + (b.y - a.y) * tailP)
+            let c = Color(red: color.r, green: color.g, blue: color.b)
             var trail = Path()
             trail.move(to: tail)
             trail.addLine(to: head)
-            ctx.stroke(trail,
-                       with: .linearGradient(Gradient(colors: [.clear, .white.opacity(0.55 * envelope)]),
-                                             startPoint: tail, endPoint: head),
-                       lineWidth: 1.2)
-            let r = 4.5 * max(model.camera.zoom, 0.6)
-            ctx.fill(Path(ellipseIn: CGRect(x: head.x - r, y: head.y - r, width: r * 2, height: r * 2)),
-                     with: .radialGradient(Gradient(colors: [.white.opacity(0.9 * envelope), .clear]),
-                                           center: head, startRadius: 0, endRadius: r))
+            if pulse.kind != .ambient {          // the thread itself glows faintly under a shot
+                var thread = Path(); thread.move(to: a); thread.addLine(to: b)
+                light.stroke(thread, with: .color(c.opacity(0.12 * envelope)), lineWidth: 1.1)
+            }
+            light.stroke(trail, with: .linearGradient(Gradient(colors: [.clear, c.opacity(0.75 * envelope)]),
+                                                      startPoint: tail, endPoint: head),
+                         lineWidth: width)
+            let r = headR * max(model.camera.zoom, 0.6)
+            light.fill(circle(head, r), with: .radialGradient(Gradient(colors: [c.opacity(0.95 * envelope), .clear]),
+                                                              center: head, startRadius: 0, endRadius: r))
         }
     }
 

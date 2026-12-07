@@ -78,15 +78,15 @@ the text (`Palette/OverseerPalette.swift`, rows drawn by `NotchPaletteList` in `
 `OverseerPresence` is one state for the whole app, resolved from Sidekick's notch phase and run
 (`CommandCoordinator`, registered in `start()`) and the knowledge processor:
 
-| State | When | The black hole |
+| State | When | The Starchart |
 |---|---|---|
-| idle | nothing happening | resting disk, no halo |
-| attentive | Sidekick's field is open | faint white halo |
-| thinking | a request is starting | cool blue halo, slow pulse, disk turns faster |
-| acting | a request is running (notch shown or not) | blue-white halo, brighter disk, fastest spin |
-| waiting | Sidekick asked something | amber halo, slow pulse, disk slows |
-| done / failed | the brief finish flourish | green flare / red ring, then back to rest |
-| updating | the knowledge base is being built or updated | violet halo, gentle pulse |
+| idle | nothing happening | resting disk, the odd synapse along a thread |
+| attentive | Sidekick's field is open | faint white tint at the hole |
+| thinking | a request is starting | cyan inner disk, faster spin, a neural relay: shots of light run along every thread (the hole included) and pass on from body to body |
+| acting | a request is running (notch shown or not) | the same, brighter and about twice as busy |
+| waiting | Sidekick asked something | amber inner disk; the hole beats (swells, its rim flares) with an amber ring going out on each beat, and the "a note needs you" chime plays once |
+| done / failed | the brief finish flourish | two green / red rings emanate from the centre across the disk |
+| updating | the knowledge base is being built or updated | violet inner disk; waves of light flow from every body down the threads into the hole |
 
 The most specific state wins (finish, then question, then work, then the open field, then knowledge
 updates). The Starchart's HUD names the state under its title in the halo's colour.
@@ -94,8 +94,14 @@ updates). The Starchart's HUD names the state under its title in the halo's colo
 It is never published per frame. `NightSkyModel.easePresence` reads `OverseerPresence.current()`
 inside the frame tick and eases (about 0.4 s) toward the state's look: `diskEnergy` scales the disk's
 light, `spinRate` advances `diskPhase` (the shader's disk clock, so speed changes never jump), and
-`haloColor` and `haloStrength` (pulse included) draw a ring of light just outside the shadow in
-`OverseerSpace.metal`. Under Reduce Motion the look applies directly, without spin or pulse.
+`haloColor` and `haloStrength` (pulse included) recolour the hot inner disk and the shadow's rim
+in `StarchartSpace.metal` (after exposure, so the colour shows on the near-white disk).
+`reactToPresence` turns state changes into moments: the heartbeat (`holeBeat`), the rings
+(`waveUniform`, `waveColor`) and the chime. `advancePulses` runs the light along the threads:
+neural shots relay to a random neighbour on arrival (sometimes branching, up to 7 hops; the hole is
+linked to every star for this), and inflow shots follow a breadth-first tree toward the hole (a body
+with no path goes via its star, else straight in). Under Reduce Motion the look applies directly,
+without spin, pulses, beats or rings.
 
 ## Files
 

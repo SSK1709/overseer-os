@@ -209,10 +209,14 @@ using namespace starchart;
 /// radius in its own plane (points) · pan: camera pan (points, for parallax) · roll: the disk's
 /// on-screen tilt (rad) · squash: minor/major axis ratio of the disk ellipse · energy, halo,
 /// haloStrength: the presence signal (Overseer/OverseerPresence.swift) · veil: 0…1 dims the
-/// vortex while a solar system is open, so its planets stay readable.
+/// vortex while a solar system is open, so its planets stay readable · beat: 0…1, the hole's
+/// heartbeat while Sidekick waits for the user · waves: two rings of light travelling out from the
+/// shadow (radius in shadow radii, strength; radius < 0 = off) in waveColor (finish, fail, waiting).
 [[ stitchable ]] half4 starchartSpace(float2 position, half4 color, float time, float2 hole,
                                       float shadowR, float outerR, float2 pan, float roll, float squash,
-                                      float energy, float3 halo, float haloStrength, float veil) {
+                                      float energy, float3 halo, float haloStrength, float veil,
+                                      float beat, float4 waves, float3 waveColor) {
+    energy *= 1.0 + 0.35 * beat;
     float2 o = position - hole;
     float rpx = max(length(o), 1e-3);
 
@@ -249,18 +253,19 @@ using namespace starchart;
         front = clamp(near * leftBias * smoothstep(0.3, 0.8, wisp.a) * smoothstep(0.55, 0.9, rs), 0.0, 0.9);
         col += shadow * front * wisp.rgb / max(wisp.a, 1e-3) * 0.8;
     }
-    col += rimColor * rim * 1.6 * energy * (1.0 - front * 0.6) * (1.0 - 0.4 * veil);
+    rimColor = mix(rimColor, halo, clamp(haloStrength * 1.4, 0.0, 0.8));
+    col += rimColor * rim * (1.6 + 2.2 * beat) * energy * (1.0 - front * 0.6) * (1.0 - 0.4 * veil);
 
     // Soft inner bloom just outside the shadow.
     float bloom = exp(-max(rs - 1.0, 0.0) * 2.2) * (1.0 - shadow);
     col += float3(1.0, 0.72, 0.48) * 0.10 * bloom * energy * (1.0 - 0.5 * veil);
 
     // The presence halo: a ring of coloured light just outside the shadow, never inside it.
+    float outside = smoothstep(0.92, 1.08, rs);
+    float haloRing = exp(-pow((rs - 1.25) / 0.5, 2.0));
+    float haloWide = exp(-max(rs - 1.0, 0.0) / 1.6);
     if (haloStrength > 0.001) {
-        float outside = smoothstep(0.92, 1.08, rs);
-        float ring = exp(-pow((rs - 1.18) / 0.42, 2.0));
-        float wide = exp(-max(rs - 1.0, 0.0) / 2.0);
-        col += halo * haloStrength * outside * (0.6 * ring + 0.1 * wide);
+        col += halo * haloStrength * outside * (0.6 * haloRing + 0.1 * haloWide);
     }
 
     // Filmic exposure on luminance (keeps the colour instead of clipping it to white).
@@ -268,6 +273,32 @@ using namespace starchart;
     float mapped = 1.0 - exp(-lum * 1.5);
     col = col * (mapped / lum);
     col = mix(col, float3(mapped), smoothstep(0.75, 1.0, mapped) * 0.5);
+    col = min(col, float3(1.0));
+
+    // The halo also recolours the hot inner disk after exposure: the region next to the shadow is
+    // near white, so added light alone would not show the state's colour there.
+    if (haloStrength > 0.001) {
+        float l = dot(col, float3(0.2126, 0.7152, 0.0722));
+        float hl = max(dot(halo, float3(0.2126, 0.7152, 0.0722)), 0.05);
+        float3 tinted = min(halo * (l / hl) * 1.05, float3(1.0));
+        float amount = clamp(haloStrength * 1.9 * outside * (0.75 * haloRing + 0.45 * haloWide), 0.0, 0.85);
+        col = mix(col, tinted, amount);
+    }
+
+    // Rings of light emanating from the centre across the disk (in its plane, so they follow its tilt).
+    float rn = length(d);
+    for (int k = 0; k < 2; k++) {
+        float wr = k == 0 ? waves.x : waves.z;
+        float ws = k == 0 ? waves.y : waves.w;
+        if (wr < 0.0 || ws <= 0.001) continue;
+        float width = 0.16 + 0.07 * wr;
+        float ring = exp(-pow((rn - wr) / width, 2.0));
+        float trail = smoothstep(wr, wr * 0.55, rn) * step(1.0, rn) * 0.18;
+        float k2 = clamp(ws * (ring + trail), 0.0, 0.92) * (1.0 - shadow);
+        float l = dot(col, float3(0.2126, 0.7152, 0.0722));
+        col = mix(col, min(waveColor * (0.55 + 0.7 * l), float3(1.0)), k2);    // recolour, so it shows on the hot disk too
+        col += waveColor * 0.25 * k2;
+    }
     col = min(col, float3(1.0));
     return half4(half3(col), 1.0h);
 }
