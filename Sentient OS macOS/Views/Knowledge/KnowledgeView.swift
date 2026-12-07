@@ -336,7 +336,10 @@ struct KnowledgeView: View {
     }
 
     private func enterSky() {
-        if cameFromSky, let sel = selection { skyModel.highlight(sel) }   // "you were just here"
+        if cameFromSky, let sel = selection {
+            skyModel.highlight(sel)          // "you were just here"
+            skyModel.releaseSpotlight()      // a Sidekick spotlight fades with it, not 30 s later
+        }
         withAnimation(.easeInOut(duration: 0.3)) { mode = .sky }
     }
 
@@ -376,14 +379,15 @@ struct KnowledgeView: View {
         OverseerStage.shared.consume(request)
         if !editing { await loadVault() }
         if request.review { if !editing { showAIReview = true }; return }
-        skyModel.spotlight(request.urls)
         if let url = request.open {
+            skyModel.spotlight(request.urls)
             // History: the reader (and its History button, which owns the sheet) appears first. If an
             // unsaved-edits prompt is holding the navigation, the sheet is not forced open.
             if request.history { await presentHistory(url) }
             else if mode == .sky { openFromSky(url) } else { requestOpen(url) }
         } else {
-            requestMode(.sky)
+            requestMode(.sky)                    // first: entering the sky releases older spotlights
+            skyModel.spotlight(request.urls)
         }
     }
 

@@ -179,8 +179,12 @@ final class NightSkyModel: ObservableObject {
         // Ease the ignite blends toward their targets (breathe in ~fast, out soft).
         let rate = 1 - exp(-dt * 9)
         if !spotlightSet.isEmpty {
-            spotlightBlend += ((spotlightActive ? 1 : 0) - spotlightBlend) * (1 - exp(-dt * 3))
-            if !spotlightActive && spotlightBlend < 0.02 { spotlightSet = []; spotlightBlend = 0 }
+            if spotlightActive {
+                spotlightBlend += (1 - spotlightBlend) * (1 - exp(-dt * 3))     // ease in
+            } else {
+                spotlightBlend -= dt / 2.6                                      // fade like the return highlight
+                if spotlightBlend <= 0 { spotlightBlend = 0; spotlightSet = [] }
+            }
         }
         for i in glow.indices {
             var target: Double = 0
@@ -461,6 +465,14 @@ final class NightSkyModel: ObservableObject {
         spotlightURLs = urls
         spotlightUntil = Date().addingTimeInterval(Self.spotlightHold)
         resolveSpotlight()
+        redrawIfStatic()
+    }
+
+    /// Start the spotlight's fade now (the user came back from reading one of its notes), the same
+    /// way the "you were just here" highlight fades.
+    func releaseSpotlight() {
+        guard let until = spotlightUntil, until > Date() else { return }
+        spotlightUntil = Date()
         redrawIfStatic()
     }
 

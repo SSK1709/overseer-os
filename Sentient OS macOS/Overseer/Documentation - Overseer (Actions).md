@@ -10,7 +10,7 @@ editing vault files with the shell.
 
 | Tool | Risk | What it does |
 |---|---|---|
-| `overseer_show_notes` | interface | Opens Knowledge on the Constellation View with up to 12 notes lit and labelled for about 30 seconds; optionally opens one in the reader. |
+| `overseer_show_notes` | interface | Opens Knowledge on the Constellation View with up to 12 notes lit and labelled for about 30 seconds; optionally opens one in the reader. Coming back from that note starts the fade at once, over 2.6 s like the "you were just here" highlight. |
 | `overseer_open_history` | interface | Opens a note in the reader with its History window showing, for the user to browse and restore from. If unsaved edits hold the navigation, the window is not forced open. |
 | `overseer_open_review` | interface | Opens Knowledge's Review sheet: the nightly update's unreviewed changes, for the user to keep or revert. Never decides for them. |
 | `overseer_knowledge_changes` | read | Chronicle change events from the last N hours (default 24), grouped by note, each with who caused it. |
