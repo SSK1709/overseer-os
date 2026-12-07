@@ -21,6 +21,7 @@ final class OverseerStage: OverseerInterface {
         let urls: [URL]
         let open: URL?
         var history = false     // also present `open`'s History sheet
+        var review = false      // present the Review sheet (AI changes)
     }
 
     /// The newest unconsumed request; KnowledgeView applies it once its notes are loaded.
@@ -42,6 +43,11 @@ final class OverseerStage: OverseerInterface {
 
     func showHistory(url: URL) {
         spotlight = Spotlight(urls: [url], open: url, history: true)
+        HomeWindowOpening.open(.knowledge)
+    }
+
+    func showReview() {
+        spotlight = Spotlight(urls: [], open: nil, review: true)
         HomeWindowOpening.open(.knowledge)
     }
 

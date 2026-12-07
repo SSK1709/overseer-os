@@ -27,6 +27,8 @@ protocol OverseerInterface: AnyObject, Sendable {
     func spotlight(urls: [URL], open: URL?)
     /// Open this note in the reader with its History sheet showing.
     func showHistory(url: URL)
+    /// Open Knowledge's Review sheet: AI changes waiting for Keep or Revert.
+    func showReview()
     /// An action changed the knowledge base: refresh what is on screen and schedule a mirror push.
     func vaultChanged()
 }

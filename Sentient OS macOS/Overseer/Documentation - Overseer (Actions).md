@@ -12,6 +12,7 @@ editing vault files with the shell.
 |---|---|---|
 | `overseer_show_notes` | interface | Opens Knowledge on the Constellation View with up to 12 notes lit and labelled for about 30 seconds; optionally opens one in the reader. |
 | `overseer_open_history` | interface | Opens a note in the reader with its History window showing, for the user to browse and restore from. If unsaved edits hold the navigation, the window is not forced open. |
+| `overseer_open_review` | interface | Opens Knowledge's Review sheet: the nightly update's unreviewed changes, for the user to keep or revert. Never decides for them. |
 | `overseer_knowledge_changes` | read | Chronicle change events from the last N hours (default 24), grouped by note, each with who caused it. |
 | `overseer_note_history` | read | A note's recorded versions, newest first; with `version`, that version's text. |
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
@@ -44,6 +45,7 @@ next to the proactive-card context: **SENTIENT STATE (background context only)**
 - `knowledge_window` (only while Knowledge is the current page): `view` (`reader` or
   `constellation`), `on_screen`, `open_note` and whether an edit may be unsaved (reader), or
   `star_under_pointer` and `selected_stars` (Constellation View, at most 20).
+- `ai_changes_awaiting_review`: how many nightly-update changes the user has not kept or reverted.
 - `changed_last_24h`: how many notes the Chronicle saw change and the 8 most recent, each with its
   kinds of change and who made them.
 
@@ -60,7 +62,7 @@ read off the main thread just before the prompt is built (`CommandRunModel`).
 |---|---|
 | `Actions/OverseerAction.swift` | The vocabulary: `OverseerRisk`, `OverseerAction`, `OverseerInterface`, `OverseerActionContext`, argument checking (`OverseerArguments`), note resolution (`OverseerNotes`), errors. |
 | `Actions/OverseerActionRegistry.swift` | The list, the agent instructions, the MCP schemas and `invoke`. |
-| `Actions/KnowledgeActions.swift` | The six actions above. |
+| `Actions/KnowledgeActions.swift` | The seven actions above. |
 | `KnowledgeEdits.swift` | Recorded, undoable note edits shared by actions (reason `agent`) and the Constellation View's command surface (reason `editor`): `link`, `undo`, `note(for:)`. |
 | `OverseerContext.swift` | The context assembler: the SENTIENT STATE block. |
 | `OverseerStage.swift` | The live `OverseerInterface`, plus `knowledgeFocus` and `OverseerContext.capture()`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |

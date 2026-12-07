@@ -40,6 +40,9 @@ struct KnowledgeView: View {
     @State private var sidebarVisible = true
     @State private var showAIConnections = false
     @State private var showNoteHistory = false
+    /// AI changes (nightly updates) awaiting Keep or Revert, and the Review sheet.
+    @State private var pendingReviews = 0
+    @State private var showAIReview = false
     @Environment(AppState.self) private var appState: AppState?
     /// The last link made in the Constellation View, with its Undo (the command surface).
     @State private var linkNotice: LinkNotice?
@@ -270,6 +273,7 @@ struct KnowledgeView: View {
         let v = KnowledgeVault.load()
         vault = v
         loaded = true
+        pendingReviews = await Task.detached(priority: .utility) { Chronicle.shared.pendingReviews().count }.value
         let enabled = await MirrorClient.shared.isEnabled
         guard !Task.isCancelled else { return }
         mirrorEnabled = enabled
@@ -371,6 +375,7 @@ struct KnowledgeView: View {
         guard isPresented, loaded, let request = OverseerStage.shared.spotlight else { return }
         OverseerStage.shared.consume(request)
         if !editing { await loadVault() }
+        if request.review { if !editing { showAIReview = true }; return }
         skyModel.spotlight(request.urls)
         if let url = request.open {
             // History: the reader (and its History button, which owns the sheet) appears first. If an
@@ -795,6 +800,13 @@ struct KnowledgeView: View {
                     .help(canGoBack ? "Previous note" : "Back to the constellation")
             }
             Spacer(minLength: 20)
+            if pendingReviews > 0 && !editing {
+                Button { showAIReview = true } label: {
+                    Label("Review \(pendingReviews) AI change\(pendingReviews == 1 ? "" : "s")", systemImage: "checklist")
+                }
+                .labelStyle(.titleAndIcon)
+                .help("See what the nightly update changed in your notes, and keep or revert each change")
+            }
             Button { showAIConnections = true } label: {
                 Label("Use with your AIs", systemImage: "link")
             }
@@ -802,6 +814,12 @@ struct KnowledgeView: View {
             .help("Optionally connect this knowledge base to ChatGPT, Claude, or another AI.")
             .accessibilityIdentifier("knowledge.connectAIs")
             .popover(isPresented: $showAIConnections, arrowEdge: .bottom) { ShareKnowledgePopover() }
+            .sheet(isPresented: $showAIReview) {
+                AIReviewView(root: vault?.root ?? VaultGenerator.vaultRoot) { filesChanged in
+                    if filesChanged { VaultActivity.shared.markChanged() }
+                    Task { await loadVault() }
+                }
+            }
             SkyDoor(icon: mode == .sky ? "doc.plaintext" : "sparkles",
                     label: mode == .sky ? "Reader View" : "Constellation View") {
                 requestMode(mode == .sky ? .reader : .sky)

@@ -21,7 +21,9 @@ import Foundation
     var changes = 0
     func spotlight(urls: [URL], open: URL?) { shown.append((urls, open)) }
     var histories: [URL] = []
+    var reviews = 0
     func showHistory(url: URL) { histories.append(url) }
+    func showReview() { reviews += 1 }
     func vaultChanged() { changes += 1 }
 }
 
@@ -63,7 +65,7 @@ import Foundation
 
         // Registry shape: every action listed with a risk-labelled schema.
         let schemas = OverseerActionRegistry.schemas
-        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 6, "schema count")
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 7, "schema count")
         check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
         check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
         for schema in schemas {
@@ -106,6 +108,9 @@ import Foundation
         check(await fails("overseer_open_history", ["note": "Notes"], context) { if case .ambiguous = $0 { true } else { false } }, "ambiguous history")
         check(await fails("overseer_open_history", ["note": "Atlas", "version": 1], context) { if case .arguments = $0 { true } else { false } }, "history extra key")
         check(ui.histories.count == 1, "failed calls opened history")
+        let review = try await call("overseer_open_review", [:], context)
+        check(review["displayed"] as? Bool == true && review["awaiting_review"] as? Int == 0 && ui.reviews == 1, "open review \(review)")
+        check(await fails("overseer_open_review", ["x": 1], context) { if case .arguments = $0 { true } else { false } }, "review extra key")
 
         // Link: appends once, recorded as agent, idempotent, refuses self links and busy editor.
         let linked = try await call("overseer_link_notes", ["from": "Mira", "to": "Projects/Atlas.md"], context)

@@ -56,7 +56,16 @@ nonisolated final class Chronicle: @unchecked Sendable {
     private static let logger = Logger(subsystem: "com.overseeros.app", category: "Chronicle")
     private static let schemaVersion = 1
 
-    init(directory: URL) { self.directory = directory }
+    /// How a revert removes a note the AI created: the Trash in the app; tests pass a plain delete
+    /// so nothing reaches the user's real Trash.
+    private let discard: @Sendable (URL) throws -> Void
+
+    init(directory: URL, discard: @escaping @Sendable (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }) {
+        self.directory = directory
+        self.discard = discard
+    }
 
     private var databaseURL: URL { directory.appendingPathComponent("Chronicle.sqlite") }
     private var objectsURL: URL { directory.appendingPathComponent("objects", isDirectory: true) }
@@ -204,6 +213,111 @@ nonisolated final class Chronicle: @unchecked Sendable {
         return String(full.dropFirst(base.count + 1))
     }
 
+    // MARK: Review (AI changes awaiting the user's decision)
+
+    /// One note the AI changed and the user has not yet accepted or reverted. It describes the
+    /// newest unreviewed AI change to that note; `earlierUpdates` more are folded into it.
+    struct ReviewItem: Sendable, Identifiable, Hashable {
+        enum Kind: String, Sendable { case created, edited, deleted }
+        let path: String
+        let kind: Kind
+        let snapshot: Int64          // the AI snapshot that made this change
+        let at: Date
+        let beforeHash: String?      // the note just before that update (nil: it did not exist)
+        let afterHash: String?       // what the update left (nil: it deleted the note)
+        let earlierUpdates: Int
+        var id: String { path }
+    }
+
+    enum Decision: String, Sendable { case accepted, reverted }
+
+    enum RevertOutcome: Sendable, Equatable { case reverted, changedSince, unavailable }
+
+    /// How far back unreviewed AI changes are offered. Older ones count as accepted.
+    static let reviewWindow: TimeInterval = 14 * 86_400
+
+    /// Unreviewed AI changes (nightly updates), newest first.
+    func pendingReviews(now: Date = Date()) -> [ReviewItem] {
+        lock.lock(); defer { lock.unlock() }
+        guard let db = try? openIfPresent() else { return [] }
+        return (try? lockedPendingReviews(db, now: now)) ?? []
+    }
+
+    private func lockedPendingReviews(_ db: ChronicleDatabase, now: Date) throws -> [ReviewItem] {
+        var latest: [String: (snapshot: Int64, at: Double)] = [:]
+        var counts: [String: Int] = [:]
+        try db.query("""
+            SELECT DISTINCT e.path, e.snapshot, s.at FROM events e JOIN snapshots s ON s.id = e.snapshot
+            WHERE s.reason = 'ai' AND e.kind IN ('created', 'edited', 'deleted') AND s.at >= ?
+              AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.path = e.path AND r.through >= e.snapshot)
+            ORDER BY e.snapshot ASC
+            """, [.real(now.timeIntervalSince1970 - Self.reviewWindow)]) { row in
+            let path = row.text(0)
+            latest[path] = (row.int(1), row.real(2))
+            counts[path, default: 0] += 1
+        }
+        var items: [ReviewItem] = []
+        for (path, change) in latest {
+            func hash(in snapshot: String) throws -> String? {
+                var found: String?
+                try db.query("SELECT hash FROM entries WHERE path = ? AND snapshot = (\(snapshot))",
+                             [.text(path), .int(change.snapshot)]) { found = $0.text(0) }
+                return found
+            }
+            var previous: Int64?
+            try db.query("SELECT MAX(id) FROM snapshots WHERE id < ?", [.int(change.snapshot)]) {
+                if !$0.isNull(0) { previous = $0.int(0) }
+            }
+            guard previous != nil else { continue }               // its "before" was pruned
+            let before = try hash(in: "SELECT MAX(id) FROM snapshots WHERE id < ?")
+            let after = try hash(in: "?")
+            guard before != after else { continue }
+            let kind: ReviewItem.Kind = before == nil ? .created : (after == nil ? .deleted : .edited)
+            items.append(ReviewItem(path: path, kind: kind, snapshot: change.snapshot,
+                                    at: Date(timeIntervalSince1970: change.at), beforeHash: before, afterHash: after,
+                                    earlierUpdates: (counts[path] ?? 1) - 1))
+        }
+        return items.sorted { $0.at != $1.at ? $0.at > $1.at : $0.path < $1.path }
+    }
+
+    /// Keep the AI's change: it leaves the review queue (with every earlier update to that note).
+    func accept(_ item: ReviewItem, now: Date = Date()) {
+        lock.lock(); defer { lock.unlock() }
+        guard let db = try? open() else { return }
+        do { try record(db, item, .accepted, now: now) }
+        catch { Self.logger.error("accept failed: \(String(describing: error), privacy: .public)") }
+    }
+
+    /// Undo the AI's newest change to the note: put back the text it replaced, bring back a note it
+    /// deleted, or move a note it created to the Trash. Refused if the note changed since the
+    /// update, so nothing the user wrote afterwards is lost. Recorded like a History restore.
+    func revert(_ item: ReviewItem, root: URL, now: Date = Date()) throws -> RevertOutcome {
+        lock.lock(); defer { lock.unlock() }
+        let url = root.appendingPathComponent(item.path)
+        let current = (try? Data(contentsOf: url)).map(Self.digest)
+        guard current == item.afterHash else { return .changedSince }
+        var before: String?
+        if let hash = item.beforeHash {
+            guard let data = try? Data(contentsOf: objectURL(hash)), Self.digest(data) == hash else { return .unavailable }
+            before = String(decoding: data, as: UTF8.self)
+        }
+        lockedSnapshot(root: root, reason: .outside, now: now)
+        if let before {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try before.write(to: url, atomically: true, encoding: .utf8)
+        } else {
+            try discard(url)
+        }
+        lockedSnapshot(root: root, reason: .restore, now: now)
+        if let db = try? open() { try? record(db, item, .reverted, now: now) }
+        return .reverted
+    }
+
+    private func record(_ db: ChronicleDatabase, _ item: ReviewItem, _ decision: Decision, now: Date) throws {
+        try db.query("INSERT OR REPLACE INTO reviews (path, through, decision, at) VALUES (?, ?, ?, ?)",
+                     [.text(item.path), .int(item.snapshot), .text(decision.rawValue), .real(now.timeIntervalSince1970)])
+    }
+
     // MARK: Retention
 
     /// Keep every snapshot from the last 30 days, the last one of each day for a year, and change
@@ -227,6 +341,7 @@ nonisolated final class Chronicle: @unchecked Sendable {
                         SELECT MAX(id) FROM snapshots WHERE at < ? GROUP BY CAST(at / 86400 AS INTEGER))
                     """, [.real(t - 30 * day), .real(t - 30 * day)])
                 try db.query("DELETE FROM events WHERE at < ?", [.real(t - 730 * day)])
+                try db.query("DELETE FROM reviews WHERE at < ?", [.real(t - 730 * day)])
                 try db.query("INSERT OR REPLACE INTO meta (key, value) VALUES ('lastPrune', ?)", [.text(String(t))])
             }
             var referenced = Set<String>()
@@ -321,6 +436,8 @@ nonisolated final class Chronicle: @unchecked Sendable {
             CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
                 kind TEXT NOT NULL, path TEXT NOT NULL, detail TEXT, snapshot INTEGER);
             CREATE INDEX IF NOT EXISTS events_at ON events (at);
+            CREATE TABLE IF NOT EXISTS reviews (path TEXT NOT NULL, through INTEGER NOT NULL,
+                decision TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (path, through)) WITHOUT ROWID;
             PRAGMA user_version = \(Self.schemaVersion);
             """)
         database = db

@@ -35,11 +35,12 @@ logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`)
 
 | File | Job |
 |---|---|
-| `Chronicle.swift` | The store: `snapshot`, `recordChange`, `versions(of:)`, `content(hash:)`, `events(since:)`, `earliestSnapshot`, `restore`, `pruneIfDue`, `close`, `wipe`. Thread-safe behind one lock. Knows nothing about the app. |
+| `Chronicle.swift` | The store: `snapshot`, `recordChange`, `pendingReviews`, `accept`, `revert`, `versions(of:)`, `content(hash:)`, `events(since:)`, `earliestSnapshot`, `restore`, `pruneIfDue`, `close`, `wipe`. Thread-safe behind one lock. Knows nothing about the app. |
 | `ChronicleDatabase.swift` | Minimal SQLite3 wrapper (WAL): statements, binds, rows, transactions. |
 | `ChronicleRecorder.swift` | App wiring: the shared instance (`Application Support/SentientOS/Chronicle/`), launch baseline, editor debounce, reset. |
 | `WikiLinks.swift` | The one `[[wikilink]]` extractor, shared with `SkyGraph`. |
-| `LineDiff.swift` | Line diff with folded unchanged runs, for the History view. |
+| `LineDiff.swift` | Line diff with folded unchanged runs, for the History and Review views. |
+| `../Views/Knowledge/AIReviewView.swift` | The Review sheet: AI changes awaiting Keep or Revert. |
 | `../Views/Knowledge/NoteHistoryView.swift` | The reader's History sheet: versions, changes in each, Restore. |
 
 ## Where it shows
@@ -51,6 +52,28 @@ logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`)
   events in the last 36 hours. Before the earliest snapshot, the file date still fills the gap, so the
   shimmer is never worse than before; once history covers the window, a rewrite that touches dates but
   not text no longer lights the sky.
+
+## Review: AI changes wait for the user
+
+Every note a nightly update (`ai` snapshot) created, changed or deleted waits in a review queue
+until the user keeps or reverts it. Knowledge shows **Review N AI changes** in its header (both
+views) when anything is waiting; it opens `Views/Knowledge/AIReviewView.swift`: the changed notes
+(New / Updated / Deleted), the lines changed, and **Keep** or **Revert** (**Bring Back** for a
+deleted note), plus **Keep All**.
+
+- `pendingReviews()` lists, per note, the newest unreviewed `ai` change in the last 14 days
+  (`reviewWindow`; older ones count as kept). Its "before" is the snapshot just before that update,
+  which is the `outside` snapshot the swap records first, so the user's own edits are part of it.
+  Earlier unreviewed updates to the same note are folded in (`earlierUpdates`) and leave the queue
+  with it.
+- `accept` records the decision in the `reviews` table (path, through snapshot).
+- `revert` puts back the "before" text, brings back a deleted note, or moves a created note to the
+  Trash. It refuses (`changedSince`) if the note differs from what the update left, so nothing
+  written afterwards is lost; History is the tool for that case. A revert is recorded as `outside`
+  then `restore`, so it is itself undoable from History.
+- Edits by the user, Sidekick or other apps never enter the queue.
+- Sidekick sees the waiting count (`ai_changes_awaiting_review` in its SENTIENT STATE context) and
+  can open the sheet with `overseer_open_review`; it never keeps or reverts for the user.
 
 ## Retention
 
@@ -75,5 +98,5 @@ python3 Scripts/test_chronicle.py
 
 Compiles the production Chronicle files with Swift 6 strict concurrency and runs them against a
 temporary vault: baseline, dedupe, hidden-file exclusion, created/edited/deleted and link events,
-version order and content, restore keeping the replaced text, retention keeping the newest snapshot
+version order and content, restore keeping the replaced text, the review queue (kinds, revert of edits, deletions and creations, refusal over a later edit, keep, folding, the window), retention keeping the newest snapshot
 and collecting unreferenced content, wipe, paths, link parsing and the diff.

@@ -11,7 +11,7 @@
 import Foundation
 
 nonisolated enum KnowledgeActions {
-    static let all: [OverseerAction] = [showNotes, openHistory, changes, noteHistory, restoreNote, linkNotes]
+    static let all: [OverseerAction] = [showNotes, openHistory, openReview, changes, noteHistory, restoreNote, linkNotes]
 
     private static var noteProperty: [String: Any] { ["type": "string", "minLength": 1, "maxLength": 500,
         "description": "A vault-relative path such as \"Projects/Atlas.md\", or a note's exact title."] }
@@ -51,6 +51,19 @@ nonisolated enum KnowledgeActions {
             await context.ui.showHistory(url: note.url)
             return try OverseerJSON.encode(["displayed": true, "note": note.path,
                                             "versions": context.chronicle.versions(of: note.path).count])
+        })
+
+    static let openReview = OverseerAction(
+        name: "overseer_open_review", risk: .interface,
+        summary: "Open Sentient's Review window: every note the nightly update created, changed or deleted that the user has not reviewed, with the changes and Keep / Revert buttons for the user to press. Use when the user wants to review or check what the AI changed. Changes nothing on disk; never keep or revert on the user's behalf.",
+        properties: { [:] },
+        required: [],
+        perform: { data, context in
+            _ = try OverseerArguments(data, allowed: [])
+            let pending = context.chronicle.pendingReviews()
+            await context.ui.showReview()
+            return try OverseerJSON.encode(["displayed": true, "awaiting_review": pending.count,
+                                            "notes": pending.prefix(20).map { ["path": $0.path, "change": $0.kind.rawValue] }])
         })
 
     // MARK: Read the Chronicle

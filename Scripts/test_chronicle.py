@@ -102,6 +102,56 @@ import Foundation
         check(!fm.fileExists(atPath: store.path), "wipe left files")
         check(chronicle.snapshot(root: vault, reason: .outside) != nil, "store unusable after wipe")
 
+        // Review: AI changes wait for Keep or Revert; user changes never do.
+        let r0 = Date()
+        let review = Chronicle(directory: base.appendingPathComponent("Review", isDirectory: true),
+                               discard: { try FileManager.default.removeItem(at: $0) })   // never the real Trash
+        let rv = base.appendingPathComponent("ReviewVault", isDirectory: true)
+        try write("# Plan\n\nv1\n", "plan.md", in: rv)
+        try write("# Old\n", "old.md", in: rv)
+        try write("# Mine\n", "mine.md", in: rv)
+        review.snapshot(root: rv, reason: .outside, now: r0)
+        check(review.pendingReviews(now: r0).isEmpty, "baseline queued")
+        // A nightly swap: outside snapshot (with a user edit), then the AI's changes.
+        try write("# Mine\n\nuser edit\n", "mine.md", in: rv)
+        review.snapshot(root: rv, reason: .outside, now: r0.addingTimeInterval(10))
+        check(review.pendingReviews(now: r0).isEmpty, "user edit queued")
+        try write("# Plan\n\nv2 by AI\n", "plan.md", in: rv)
+        try write("# New\n", "Topics/new.md", in: rv)
+        try fm.removeItem(at: rv.appendingPathComponent("old.md"))
+        review.snapshot(root: rv, reason: .ai, now: r0.addingTimeInterval(20))
+        var pending = review.pendingReviews(now: r0.addingTimeInterval(30))
+        check(Set(pending.map(\.path)) == ["plan.md", "Topics/new.md", "old.md"], "pending \(pending.map(\.path))")
+        func item(_ path: String) -> Chronicle.ReviewItem { pending.first { $0.path == path }! }
+        check(item("plan.md").kind == .edited && item("Topics/new.md").kind == .created && item("old.md").kind == .deleted, "kinds")
+        check(review.content(hash: item("plan.md").beforeHash!) == "# Plan\n\nv1\n", "before text")
+        // Revert an edit: the pre-update text is back, and the AI's text stays in History.
+        check(try review.revert(item("plan.md"), root: rv, now: r0.addingTimeInterval(40)) == .reverted, "revert edit")
+        check(try String(contentsOf: rv.appendingPathComponent("plan.md"), encoding: .utf8) == "# Plan\n\nv1\n", "reverted text")
+        check(review.versions(of: "plan.md")[0].reason == .restore && review.versions(of: "plan.md").contains { $0.reason == .ai }, "revert history")
+        // Revert a deletion brings it back; revert a creation moves it to the Trash.
+        check(try review.revert(item("old.md"), root: rv) == .reverted, "revert delete")
+        check(try String(contentsOf: rv.appendingPathComponent("old.md"), encoding: .utf8) == "# Old\n", "brought back")
+        check(try review.revert(item("Topics/new.md"), root: rv) == .reverted, "revert create")
+        check(!fm.fileExists(atPath: rv.appendingPathComponent("Topics/new.md").path), "created note not trashed")
+        check(review.pendingReviews(now: r0.addingTimeInterval(50)).isEmpty, "decided items still pending")
+        // A second update; the note is edited afterwards, so Revert refuses and Keep clears it.
+        try write("# Plan\n\nv3 by AI\n", "plan.md", in: rv)
+        review.snapshot(root: rv, reason: .ai, now: r0.addingTimeInterval(60))
+        try write("# Plan\n\nv3 by AI\nand my note\n", "plan.md", in: rv)
+        pending = review.pendingReviews(now: r0.addingTimeInterval(70))
+        check(pending.count == 1 && pending[0].earlierUpdates == 0, "second update \(pending)")
+        check(try review.revert(pending[0], root: rv) == .changedSince, "revert over user edit")
+        check((try String(contentsOf: rv.appendingPathComponent("plan.md"), encoding: .utf8)).hasSuffix("and my note\n"), "user edit lost")
+        review.accept(pending[0])
+        check(review.pendingReviews(now: r0.addingTimeInterval(80)).isEmpty, "accept")
+        // Two unreviewed updates fold into one item; changes older than the window drop out.
+        try write("# Plan\n\nv4\n", "plan.md", in: rv); review.snapshot(root: rv, reason: .ai, now: r0.addingTimeInterval(90))
+        try write("# Plan\n\nv5\n", "plan.md", in: rv); review.snapshot(root: rv, reason: .ai, now: r0.addingTimeInterval(100))
+        pending = review.pendingReviews(now: r0.addingTimeInterval(110))
+        check(pending.count == 1 && pending[0].earlierUpdates == 1 && review.content(hash: pending[0].beforeHash!) == "# Plan\n\nv4\n", "folded")
+        check(review.pendingReviews(now: r0.addingTimeInterval(Chronicle.reviewWindow + 200)).isEmpty, "window")
+
         // Paths, links, diff.
         check(Chronicle.relativePath(of: vault.appendingPathComponent("x/y.md"), root: vault) == "x/y.md", "relative path")
         check(Chronicle.relativePath(of: URL(fileURLWithPath: "/elsewhere/y.md"), root: vault) == nil, "outside path")

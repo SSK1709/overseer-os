@@ -22,6 +22,8 @@ nonisolated enum OverseerActionRegistry {
     - overseer_knowledge_changes: what changed recently and who changed it. Use it for questions like
       "what did you learn overnight" or "what changed in my notes".
     - overseer_note_history: a note's recorded versions for you to read; pass version to read an old one.
+    - overseer_open_review: open the Review window listing the nightly update's unreviewed changes, for
+      the user to keep or revert. Use it for "what did the AI change", "review last night's changes".
     - overseer_open_history: open a note's History window for the user. Use it when the user wants to
       see or browse a note's history themselves ("show me the history of X").
     - overseer_show_notes: open Knowledge with the notes lit in the Constellation View. Use it only when
