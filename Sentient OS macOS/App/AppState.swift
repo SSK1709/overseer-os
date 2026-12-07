@@ -186,6 +186,7 @@ final class AppState {
     /// Home starts monitoring only persisted analysis intent. Scheduling is explicitly chosen
     /// later; entering Home never installs wake, enables login, or requests notification access.
     private func startAfterHome() {
+        ChronicleRecorder.recordLaunchBaseline()   // knowledge history: catch edits made while closed
         CodexSetup.shared.startKeepingCurrent { [weak self] in
             self?.commandCoordinator.run.isRunning ?? true
         }

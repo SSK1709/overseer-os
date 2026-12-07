@@ -72,6 +72,7 @@ enum FactoryReset {
         await processing.reset()
         await CycleStore.shared.wipeEverything()
         Diagnostics.removeForCleanup(VaultGenerator.vaultRoot, phase: .reset, reason: "vault")
+        ChronicleRecorder.eraseForReset()              // the vault's history goes with it
         ProactiveCycle.resetAll()
         Diagnostics.removeForCleanup(OutlookCalendarToolPolicy.pendingDirectory, phase: .reset, reason: "pending_actions")
         LifetimeStats.reset()

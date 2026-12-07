@@ -163,12 +163,17 @@ actor VaultGenerator {
         if let expectedFingerprint, vaultFingerprint(root) != expectedFingerprint {
             throw VaultCloud.CloudError.vaultChanged
         }
+        // History: record any change made since the last snapshot, so the AI's version below
+        // is diffed against exactly what it replaced. Never throws; never blocks the swap.
+        Chronicle.shared.snapshot(root: root, reason: .outside)
         if fm.fileExists(atPath: root.path) {
             _ = try fm.replaceItemAt(root, withItemAt: staging)
         } else {
             try fm.createDirectory(at: root.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.moveItem(at: staging, to: root)
         }
+        Chronicle.shared.snapshot(root: root, reason: .ai)
+        Chronicle.shared.pruneIfDue()
     }
 
     /// A stable content fingerprint of the vault — SHA-256 over each `.md` file's `relpath|size|mtime`,

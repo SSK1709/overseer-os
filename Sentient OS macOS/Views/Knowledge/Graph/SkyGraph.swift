@@ -75,19 +75,24 @@ struct SkyGraph {
         var recent = [Bool](repeating: false, count: notes.count)
         var words = [Int](repeating: 0, count: notes.count)
         let recencyFloor = Date().addingTimeInterval(-36 * 3600)
+        // "Changed recently" comes from the Chronicle where it has records: real content changes,
+        // so a rewrite that touches every file's date but not its text doesn't count. Before
+        // recording began, the file date is the only evidence, so it still fills that gap.
+        let recordedSince = Chronicle.shared.earliestSnapshot() ?? .distantFuture
+        let recordedChanges = Set(Chronicle.shared.events(since: recencyFloor)
+            .filter { $0.kind == .created || $0.kind == .edited }.map(\.path))
         for (i, n) in notes.enumerated() {
             let body = KnowledgeVault.read(n.url).markdown
             previews[i] = previewLine(from: body)
             words[i] = wordCount(of: body)
-            for m in body.matches(of: #/\[\[([^\]]+)\]\]/#) {
-                var target = String(m.output.1)
-                if let bar = target.firstIndex(of: "|") { target = String(target[..<bar]) }    // [[X|alias]]
-                if let hash = target.firstIndex(of: "#") { target = String(target[..<hash]) }  // [[X#heading]]
+            for target in WikiLinks.targets(in: body) {
                 guard let dest = vault.resolve(target), let j = urlIndex[dest], j != i else { continue }
                 pairs.insert(EdgePair(a: min(i, j), b: max(i, j)))
             }
-            if let mtime = try? n.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
-                recent[i] = mtime > recencyFloor
+            if let path = Chronicle.relativePath(of: n.url, root: vault.root), recordedChanges.contains(path) {
+                recent[i] = true
+            } else if let mtime = try? n.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
+                recent[i] = mtime > recencyFloor && mtime < recordedSince
             }
         }
         // Bulk-change guard: a first build (or a stage-then-swap that touched every mtime) would

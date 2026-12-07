@@ -39,6 +39,7 @@ struct KnowledgeView: View {
     @State private var search = ""
     @State private var sidebarVisible = true
     @State private var showAIConnections = false
+    @State private var showNoteHistory = false
 
     // Navigation history (back / forward), so a wikilink jump can be undone.
     @State private var history: [URL] = []
@@ -676,7 +677,7 @@ struct KnowledgeView: View {
             }
             if mode == .reader, selection != nil {
                 editToolbarItem
-                if !editing { deleteToolbarButton }
+                if !editing { historyToolbarButton; deleteToolbarButton }
                 revealToolbarButton
             }
         }
@@ -697,6 +698,25 @@ struct KnowledgeView: View {
             }
             .labelStyle(.iconOnly)
             .help("Move to Trash")
+        }
+    }
+
+    /// The open note's recorded versions (Chronicle), with diff and Restore. Reading mode only.
+    @ViewBuilder
+    private var historyToolbarButton: some View {
+        if let url = selection {
+            Button { showNoteHistory = true } label: {
+                Label("History", systemImage: "clock.arrow.circlepath")
+            }
+            .labelStyle(.iconOnly)
+            .help("Show this note's history")
+            .sheet(isPresented: $showNoteHistory) {
+                NoteHistoryView(url: url, root: vault?.root ?? VaultGenerator.vaultRoot,
+                                title: note?.title ?? url.deletingPathExtension().lastPathComponent) {
+                    note = KnowledgeVault.read(url)        // show the restored text
+                    VaultActivity.shared.markChanged()     // mirror sync, like any edit
+                }
+            }
         }
     }
 

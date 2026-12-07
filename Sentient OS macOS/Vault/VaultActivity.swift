@@ -51,6 +51,7 @@ final class VaultActivity {
     /// the last change. Safe to call when the mirror is off (the push is a no-op and the state
     /// settles to `.synced`; the Knowledge header only shows the line when the mirror is on anyway).
     func markChanged() {
+        ChronicleRecorder.vaultEdited()            // history snapshot (debounced, off main)
         vaultDirty = true
         syncState = .pending
         syncTask?.cancel()

@@ -202,6 +202,7 @@ enum Uninstall {
             defer { lease?.unlock() }
             try await OpenAIComputerUse.stopOwnedHelper()
             conversation.closeForUninstall()
+            Chronicle.shared.close()                   // knowledge history lives in app support too
             try removeSupportFiles(at: URL.sentientSupport)
         } catch {
             Diagnostics.report(.cleanupFailed, phase: .uninstall, reason: "runtime", error: error)
