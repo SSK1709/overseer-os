@@ -17,6 +17,15 @@
 import SwiftUI
 import AppKit
 
+/// What the Constellation View can do beyond opening a note (the command surface). Nil in
+/// embedded examples and previews, which then stay look-only.
+struct SkyCommands {
+    var history: (URL) -> Void
+    /// Link every source note to the target note.
+    var link: (_ sources: [URL], _ target: URL) -> Void
+    var ask: ([URL]) -> Void
+}
+
 struct NightSkyView: View {
     let vault: KnowledgeVault?
     var vaultLoaded = true       // false only while KnowledgeView's vault scan is still in flight
@@ -28,6 +37,7 @@ struct NightSkyView: View {
     var takesKeyboardFocus = true
     var onOpen: (URL) -> Void
     var onExit: () -> Void
+    var commands: SkyCommands? = nil
     private struct LoadKey: Equatable {
         let root: URL?
         let ready: Bool
@@ -57,9 +67,11 @@ struct NightSkyView: View {
                         }
                     }
                     if isActive && entranceReady {
-                        SkyEventCatcher(model: model, takesKeyboardFocus: takesKeyboardFocus, onOpen: onOpen, onExit: onExit)
+                        SkyEventCatcher(model: model, takesKeyboardFocus: takesKeyboardFocus, onOpen: onOpen, onExit: onExit,
+                                        commands: commands)
                     }
                     if showsHUD { hud(graph: graph) }
+                    if showsHUD, let commands, isActive && entranceReady { commandBar(commands) }
                     if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
                         SkyHoverCard(info: model.hoverInfo!, width: card.width)
                             .position(x: card.midX, y: card.midY)
@@ -72,6 +84,7 @@ struct NightSkyView: View {
                 }
             }
             .animation(.easeOut(duration: 0.16), value: model.hoverInfo)
+            .animation(.easeOut(duration: 0.2), value: model.selection)
         }
         .background(Theme.bg)
         .onChange(of: animationsEnabled, initial: true) { _, enabled in model.animates = enabled }
@@ -103,15 +116,54 @@ struct NightSkyView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .padding(.bottom, 16).padding(.leading, 22)
 
-            HStack(spacing: 8) {
-                Image(systemName: "shield").font(.system(size: 11)).foregroundStyle(Theme.Ink.label)
-                Text("Private by design.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.Ink.label)
+            if model.selection.isEmpty || commands == nil {
+                HStack(spacing: 8) {
+                    Image(systemName: "shield").font(.system(size: 11)).foregroundStyle(Theme.Ink.label)
+                    Text("Private by design.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.Ink.label)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 16)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, 16)
+
+            if commands != nil && model.selection.isEmpty {
+                MonoCaps("⌘-click to select · ⌥-drag to link · right-click for more",
+                         size: 8.5, tracking: 1.5, color: Theme.Ink.label.opacity(0.8))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.bottom, 17).padding(.trailing, 22)
+            }
         }
         .allowsHitTesting(false)
+    }
+
+    /// Shown while stars are selected: what is picked, and what can be done with it.
+    @ViewBuilder
+    private func commandBar(_ commands: SkyCommands) -> some View {
+        if !model.selection.isEmpty {
+            let titles = model.selection.map(model.nodeTitle)
+            HStack(spacing: 12) {
+                Text(titles.count == 1 ? titles[0] : "\(titles.count) stars selected")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.Ink.statusInk)
+                    .lineLimit(1)
+                    .help(titles.joined(separator: ", "))
+                Button { commands.ask(model.selection) } label: { Label("Ask Sidekick", systemImage: "sparkles") }
+                if titles.count == 1, let url = model.selection.first {
+                    Button { onOpen(url) } label: { Label("Open", systemImage: "doc.plaintext") }
+                    Button { commands.history(url) } label: { Label("History", systemImage: "clock.arrow.circlepath") }
+                }
+                Button { model.clearSelection() } label: { Label("Clear", systemImage: "xmark") }
+            }
+            .buttonStyle(.borderless)
+            .labelStyle(.titleAndIcon)
+            .font(.system(size: 12))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Theme.Ink.cardBG.opacity(0.94), in: Capsule(style: .continuous))
+            .overlay(Capsule(style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 12)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
     }
 
     private var emptyState: some View {
@@ -228,6 +280,7 @@ private struct SkyEventCatcher: NSViewRepresentable {
     let takesKeyboardFocus: Bool
     let onOpen: (URL) -> Void
     let onExit: () -> Void
+    let commands: SkyCommands?
 
     func makeNSView(context: Context) -> SkyEventNSView {
         let view = SkyEventNSView()
@@ -240,11 +293,13 @@ private struct SkyEventCatcher: NSViewRepresentable {
         v.takesKeyboardFocus = takesKeyboardFocus
         v.onOpen = onOpen
         v.onExit = onExit
+        v.commands = commands
     }
 
     static func dismantleNSView(_ view: SkyEventNSView, coordinator: ()) {
         view.model?.endDrag(); view.model?.clearHover()
-        view.model = nil; view.onOpen = nil; view.onExit = nil
+        _ = view.model?.endLinkDrag()
+        view.model = nil; view.onOpen = nil; view.onExit = nil; view.commands = nil
         if view.window?.firstResponder === view { view.window?.makeFirstResponder(nil) }
     }
 }
@@ -254,9 +309,12 @@ private final class SkyEventNSView: NSView {
     var takesKeyboardFocus = true
     var onOpen: ((URL) -> Void)?
     var onExit: (() -> Void)?
+    var commands: SkyCommands?
 
-    private enum DragMode { case none, star(Int), pan }
+    private enum DragMode { case none, star(Int), pan, link }
     private var dragMode: DragMode = .none
+    private var toggleOnClick = false
+    private var menuActions: [SkyMenuAction] = []
     private var downPoint: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
     private var moved = false
@@ -302,9 +360,16 @@ private final class SkyEventNSView: NSView {
         downPoint = p
         lastDragPoint = p
         moved = false
+        let flags = event.modifierFlags
+        toggleOnClick = commands != nil && (flags.contains(.command) || flags.contains(.shift))
         if let i = model?.hitTest(p, size: bounds.size) {
-            dragMode = .star(i)
-            model?.beginDrag(i)
+            if commands != nil && flags.contains(.option) {
+                dragMode = .link
+                model?.beginLinkDrag(i, at: p)
+            } else {
+                dragMode = .star(i)
+                model?.beginDrag(i)
+            }
         } else {
             dragMode = .pan
         }
@@ -318,6 +383,8 @@ private final class SkyEventNSView: NSView {
             model?.dragStar(to: p, size: bounds.size)
         case .pan:
             model?.panBy(dx: p.x - lastDragPoint.x, dy: p.y - lastDragPoint.y)
+        case .link:
+            model?.updateLinkDrag(p, size: bounds.size)
         case .none:
             break
         }
@@ -325,11 +392,66 @@ private final class SkyEventNSView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if case .star(let i) = dragMode {
+        switch dragMode {
+        case .star(let i):
             model?.endDrag()
-            if !moved, let url = model?.nodeURL(i) { onOpen?(url) }
+            if !moved {
+                if toggleOnClick { model?.toggleSelection(i) }
+                else if let url = model?.nodeURL(i) { onOpen?(url) }
+            }
+        case .link:
+            if let pair = model?.endLinkDrag() { commands?.link([pair.from], pair.to) }
+        case .pan:
+            if !moved && !toggleOnClick { model?.clearSelection() }   // a click on empty sky deselects
+        case .none:
+            break
         }
         dragMode = .none
+    }
+
+    // MARK: Right-click: what can be done with this star (and the selection)
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let model, let commands else { return super.rightMouseDown(with: event) }
+        let p = convert(event.locationInWindow, from: nil)
+        let menu = NSMenu()
+        menuActions = []
+        func add(_ title: String, _ symbol: String, _ run: @escaping () -> Void) {
+            let action = SkyMenuAction(run)
+            menuActions.append(action)
+            let item = NSMenuItem(title: title, action: #selector(SkyMenuAction.fire), keyEquivalent: "")
+            item.target = action
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        let selection = model.selection
+        if let i = model.hitTest(p, size: bounds.size), let url = model.nodeURL(i), !(model.graph?.nodes[i].isRoot ?? true) {
+            let title = model.nodeTitle(url)
+            add("Open “\(title)”", "doc.plaintext") { [weak self] in self?.onOpen?(url) }
+            add("Show History", "clock.arrow.circlepath") { commands.history(url) }
+            menu.addItem(.separator())
+            add(model.isSelected(i) ? "Deselect" : "Select", model.isSelected(i) ? "circle.slash" : "circle.dashed") { [weak model] in
+                model?.toggleSelection(i)
+            }
+            let others = selection.filter { $0 != url }
+            if !others.isEmpty {
+                let what = others.count == 1 ? "“\(model.nodeTitle(others[0]))”" : "\(others.count) selected stars"
+                add("Link \(what) to “\(title)”", "link") { commands.link(others, url) }
+            }
+            let askAbout = model.isSelected(i) && selection.count > 1 ? selection : [url]
+            add(askAbout.count > 1 ? "Ask Sidekick about \(askAbout.count) stars…" : "Ask Sidekick about “\(title)”…", "sparkles") {
+                commands.ask(askAbout)
+            }
+        } else if !selection.isEmpty {
+            add("Ask Sidekick about \(selection.count == 1 ? "“\(model.nodeTitle(selection[0]))”" : "\(selection.count) stars")…", "sparkles") {
+                commands.ask(selection)
+            }
+            add("Clear Selection", "xmark") { [weak model] in model?.clearSelection() }
+        } else {
+            return
+        }
+        model.clearHover()
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 
     // MARK: Scroll + pinch (trackpad pans, wheel/⌘-scroll/pinch zoom — Figma manners)
@@ -352,8 +474,16 @@ private final class SkyEventNSView: NSView {
     // MARK: Keys (Esc returns to the reader; everything else is quietly ignored — no beeps)
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onExit?() }
+        guard event.keyCode == 53 else { return }
+        if let model, !model.selection.isEmpty { model.clearSelection() } else { onExit?() }
     }
+}
+
+/// A context-menu item's action (NSMenuItem needs an Objective-C target).
+private final class SkyMenuAction: NSObject {
+    private let run: () -> Void
+    init(_ run: @escaping () -> Void) { self.run = run }
+    @objc func fire() { run() }
 }
 
 // MARK: - Previews (SkyRenderer's eyes — the mock galaxy is seeded, so renders are stable)

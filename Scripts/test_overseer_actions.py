@@ -184,6 +184,37 @@ import Foundation
         let block = tagged.promptBlock(root: vault, chronicle: empty)
         check(block.contains("\\u003Cb\\u003E.md") && !block.contains("<b>") && block.contains("background context only"), "escaping")
 
+        // Command surface edits: a user link (editor), its undo, and undo refused after a later edit.
+        let atlasNote = KnowledgeEdits.note(for: vault.appendingPathComponent("Projects/Atlas.md"), root: vault)!
+        let notesNote = KnowledgeEdits.note(for: vault.appendingPathComponent("Notes.md"), root: vault)!
+        check(KnowledgeEdits.note(for: URL(fileURLWithPath: "/etc/hosts"), root: vault) == nil, "outside note")
+        check(KnowledgeEdits.note(for: vault.appendingPathComponent("Missing.md"), root: vault) == nil, "missing note")
+        let before = try String(contentsOf: notesNote.url, encoding: .utf8)
+        let userLink = try KnowledgeEdits.link(from: notesNote, to: atlasNote, root: vault, chronicle: chronicle, reason: .editor)
+        check(userLink.linked && userLink.previous == before && userLink.written.hasSuffix("Related: [[Atlas]]\n"), "user link")
+        check(chronicle.versions(of: "Notes.md")[0].reason == .editor, "user link attributed to the editor")
+        check(try KnowledgeEdits.undo(userLink, root: vault, chronicle: chronicle, reason: .editor), "undo")
+        check(try String(contentsOf: notesNote.url, encoding: .utf8) == before, "undo text")
+        check(try !KnowledgeEdits.undo(userLink, root: vault, chronicle: chronicle, reason: .editor), "double undo")
+        let second = try KnowledgeEdits.link(from: notesNote, to: atlasNote, root: vault, chronicle: chronicle, reason: .editor)
+        try write(second.written + "More typed later.\n", "Notes.md", in: vault)
+        check(try !KnowledgeEdits.undo(second, root: vault, chronicle: chronicle, reason: .editor), "undo over a later edit")
+        check((try String(contentsOf: notesNote.url, encoding: .utf8)).hasSuffix("More typed later.\n"), "later edit kept")
+        let noop = try KnowledgeEdits.link(from: notesNote, to: atlasNote, root: vault, chronicle: chronicle, reason: .editor)
+        check(!noop.linked && noop.previous == noop.written, "no-op link")
+        check(try !KnowledgeEdits.undo(noop, root: vault, chronicle: chronicle, reason: .editor), "undo of a no-op")
+
+        // Selected stars reach the context in the Constellation View only, bounded.
+        let picked = (0..<25).map { vault.appendingPathComponent("p\($0).md") }
+        let selectedState = OverseerContext(knowledge: .init(mode: .constellation, note: nil, editing: false, pointedAt: nil,
+                                                             selected: picked)).stateJSON(root: vault, chronicle: empty)
+        let selectedWindow = selectedState["knowledge_window"] as? [String: Any] ?? [:]
+        check((selectedWindow["selected_stars"] as? [String])?.count == OverseerContext.maxSelected
+              && selectedWindow["selected_stars_omitted"] as? Int == 5, "selected bound \(selectedWindow)")
+        let readerSelected = OverseerContext(knowledge: .init(mode: .reader, note: nil, editing: false, pointedAt: nil,
+                                                              selected: picked)).stateJSON(root: vault, chronicle: empty)
+        check((readerSelected["knowledge_window"] as? [String: Any])?["selected_stars"] == nil, "reader selection leaked")
+
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -197,6 +228,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
+                    str(APP / "Overseer/KnowledgeEdits.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),
                     str(APP / "Chronicle/WikiLinks.swift"),
                     "-o", str(executable)], check=True)

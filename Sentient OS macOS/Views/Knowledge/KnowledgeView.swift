@@ -40,6 +40,14 @@ struct KnowledgeView: View {
     @State private var sidebarVisible = true
     @State private var showAIConnections = false
     @State private var showNoteHistory = false
+    @Environment(AppState.self) private var appState: AppState?
+    /// The last link made in the Constellation View, with its Undo (the command surface).
+    @State private var linkNotice: LinkNotice?
+    private struct LinkNotice: Identifiable {
+        let id = UUID()
+        let text: String
+        let links: [KnowledgeEdits.Link]
+    }
 
     // Navigation history (back / forward), so a wikilink jump can be undone.
     @State private var history: [URL] = []
@@ -164,8 +172,97 @@ struct KnowledgeView: View {
         NightSkyView(vault: vault, vaultLoaded: loaded, model: skyModel,
                      entranceReady: entranceReady, isActive: isPresented,
                      onOpen: { openFromSky($0) },
-                     onExit: { requestMode(.reader) })
+                     onExit: { requestMode(.reader) },
+                     commands: SkyCommands(history: { url in Task { await presentHistory(url) } },
+                                           link: { sources, target in Task { await linkFromSky(sources, to: target) } },
+                                           ask: { askSidekick(about: $0) }))
+            .overlay(alignment: .top) { linkNoticeView }
+    }
 
+    // MARK: The command surface (Constellation View actions)
+
+    @ViewBuilder
+    private var linkNoticeView: some View {
+        if let notice = linkNotice {
+            HStack(spacing: 12) {
+                Image(systemName: "link").foregroundStyle(Theme.dawnCyan)
+                Text(notice.text).font(.system(size: 12)).foregroundStyle(Theme.Ink.statusInk).lineLimit(1)
+                if notice.links.contains(where: \.linked) {
+                    Button("Undo") { Task { await undoLinks(notice) } }.buttonStyle(.borderless)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Theme.Ink.cardBG.opacity(0.94), in: Capsule(style: .continuous))
+            .overlay(Capsule(style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+            .padding(.top, 14)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+            .task(id: notice.id) {
+                try? await Task.sleep(for: .seconds(8))
+                if linkNotice?.id == notice.id { withAnimation { linkNotice = nil } }
+            }
+        }
+    }
+
+    /// ⌥-drag or "Link … to" from the sky: one recorded, undoable edit per source note.
+    private func linkFromSky(_ sources: [URL], to target: URL) async {
+        let root = vault?.root ?? VaultGenerator.vaultRoot
+        guard let to = KnowledgeEdits.note(for: target, root: root) else { return }
+        let froms = sources.compactMap { KnowledgeEdits.note(for: $0, root: root) }.filter { $0 != to }
+        guard !froms.isEmpty else { return }
+        let outcome: (links: [KnowledgeEdits.Link], failure: String?) = await Task.detached(priority: .userInitiated) {
+            var links: [KnowledgeEdits.Link] = []
+            for from in froms {
+                do { links.append(try KnowledgeEdits.link(from: from, to: to, root: root, chronicle: .shared, reason: .editor)) }
+                catch { return (links, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription) }
+            }
+            return (links, nil)
+        }.value
+        let made = outcome.links.filter(\.linked)
+        let text: String
+        if let failure = outcome.failure { text = "Couldn’t link: \(failure)" }
+        else if made.isEmpty { text = froms.count == 1 ? "“\(froms[0].title)” already links to “\(to.title)”" : "They already link to “\(to.title)”" }
+        else if made.count == 1 { text = "Linked “\(made[0].from.title)” → “\(to.title)”" }
+        else { text = "Linked \(made.count) notes → “\(to.title)”" }
+        withAnimation { linkNotice = LinkNotice(text: text, links: outcome.links) }
+        if !made.isEmpty {
+            VaultActivity.shared.markChanged()
+            await loadVault()
+        }
+    }
+
+    private func undoLinks(_ notice: LinkNotice) async {
+        let root = vault?.root ?? VaultGenerator.vaultRoot
+        let links = notice.links.filter(\.linked)
+        let undone: Int = await Task.detached(priority: .userInitiated) {
+            links.reversed().reduce(0) { count, link in
+                count + (((try? KnowledgeEdits.undo(link, root: root, chronicle: .shared, reason: .editor)) ?? false) ? 1 : 0)
+            }
+        }.value
+        let text = undone == links.count ? "Link undone" : (undone == 0 ? "Couldn’t undo: the note changed since" : "Undid \(undone) of \(links.count) links")
+        withAnimation { linkNotice = LinkNotice(text: text, links: []) }
+        if undone > 0 {
+            VaultActivity.shared.markChanged()
+            await loadVault()
+        }
+    }
+
+    /// Open the note in the reader and bring up its History sheet (owned by the reader's button).
+    private func presentHistory(_ url: URL) async {
+        if mode == .sky { openFromSky(url) } else { requestOpen(url) }
+        try? await Task.sleep(for: .milliseconds(400))
+        if isPresented, mode == .reader, selection == url, !editing { showNoteHistory = true }
+    }
+
+    /// Open Sidekick's field with the stars named; the selection also reaches its context.
+    private func askSidekick(about urls: [URL]) {
+        guard let coordinator = appState?.commandCoordinator, !urls.isEmpty else { return }
+        skyModel.select(urls)
+        let titles = urls.prefix(6).map { "“\(skyModel.nodeTitle($0))”" }
+        let named = titles.joined(separator: ", ") + (urls.count > 6 ? " and \(urls.count - 6) more" : "")
+        if coordinator.notchDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            coordinator.notchDraft = "About \(named): "
+        }
+        coordinator.openNotchFromHome()
     }
 
     private func loadVault() async {
@@ -193,7 +290,8 @@ struct KnowledgeView: View {
     private var overseerFocus: OverseerContext.Knowledge? {
         guard isPresented else { return nil }
         return .init(mode: mode == .sky ? .constellation : .reader, note: mode == .reader ? selection : nil,
-                     editing: editing, pointedAt: skyModel.hoverInfo?.url)
+                     editing: editing, pointedAt: skyModel.hoverInfo?.url,
+                     selected: mode == .sky ? skyModel.selection : [])
     }
 
     private func deactivate() {
@@ -275,13 +373,10 @@ struct KnowledgeView: View {
         if !editing { await loadVault() }
         skyModel.spotlight(request.urls)
         if let url = request.open {
-            if mode == .sky { openFromSky(url) } else { requestOpen(url) }
-            if request.history {
-                // Let the reader (and its History button, which owns the sheet) appear first. If an
-                // unsaved-edits prompt is holding the navigation, the sheet is not forced open.
-                try? await Task.sleep(for: .milliseconds(400))
-                if isPresented, mode == .reader, selection == url, !editing { showNoteHistory = true }
-            }
+            // History: the reader (and its History button, which owns the sheet) appears first. If an
+            // unsaved-edits prompt is holding the navigation, the sheet is not forced open.
+            if request.history { await presentHistory(url) }
+            else if mode == .sky { openFromSky(url) } else { requestOpen(url) }
         } else {
             requestMode(.sky)
         }

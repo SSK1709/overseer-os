@@ -43,6 +43,8 @@ struct SkyHoverInfo: Equatable {
 final class NightSkyModel: ObservableObject {
     @Published private(set) var graph: SkyGraph?
     @Published private(set) var hoverInfo: SkyHoverInfo?
+    /// Stars the user picked (⌘- or ⇧-click), in the order picked. Kept by URL across reloads.
+    @Published private(set) var selection: [URL] = []
 
     private(set) var sim: SkySimulation?
     var camera = SkyCamera()
@@ -74,6 +76,11 @@ final class NightSkyModel: ObservableObject {
     private(set) var spotlightSet: Set<Int> = []
     private var spotlightBlend: Double = 0
     private static let spotlightHold: TimeInterval = 30
+
+    // Selection (indices of `selection` in the current graph) and the ⌥-drag link gesture.
+    private(set) var selectedSet: Set<Int> = []
+    struct LinkDrag { let from: Int; var pointer: CGPoint; var target: Int? }
+    private(set) var linkDrag: LinkDrag?
 
     private(set) var pulses: [SkyPulse] = []
     /// Overseer OS: the nanite field slowly orbits the singularity (radians; paused on hover/drag).
@@ -117,6 +124,7 @@ final class NightSkyModel: ObservableObject {
         clearFocus()
         resolvePendingHighlight()
         resolveSpotlight()
+        resolveSelection()
     }
 
     private func clearVault() {
@@ -129,6 +137,7 @@ final class NightSkyModel: ObservableObject {
         highlightIndex = nil
         highlightBlend = 0
         spotlightURLs = []; spotlightSet = []; spotlightUntil = nil; spotlightBlend = 0
+        selection = []; selectedSet = []; linkDrag = nil
         pulses = []
         nextPulseAt = .infinity
         lastTick = nil
@@ -379,6 +388,68 @@ final class NightSkyModel: ObservableObject {
         guard let i = graph.nodes.firstIndex(where: { $0.url == url }) else { return }
         highlightIndex = i
         highlightBlend = 1.0
+    }
+
+    // MARK: Selection (the command surface)
+
+    func toggleSelection(_ i: Int) {
+        guard let url = nodeURL(i), graph?.nodes[i].isRoot == false else { return }
+        if let at = selection.firstIndex(of: url) { selection.remove(at: at) } else { selection.append(url) }
+        resolveSelection()
+        redrawIfStatic()
+    }
+
+    /// Select exactly these notes (those not in the sky are kept for the next load).
+    func select(_ urls: [URL]) {
+        selection = urls
+        resolveSelection()
+        redrawIfStatic()
+    }
+
+    func clearSelection() {
+        guard !selection.isEmpty else { return }
+        selection = []; selectedSet = []
+        redrawIfStatic()
+    }
+
+    func isSelected(_ i: Int) -> Bool { selectedSet.contains(i) }
+
+    func nodeTitle(_ url: URL) -> String {
+        graph?.nodes.first { $0.url == url }?.title ?? url.deletingPathExtension().lastPathComponent
+    }
+
+    private func resolveSelection() {
+        guard let graph else { selectedSet = []; return }
+        let index = Dictionary(graph.nodes.indices.map { (graph.nodes[$0].url, $0) }, uniquingKeysWith: { a, _ in a })
+        let kept = selection.filter { index[$0] != nil }
+        if kept != selection { selection = kept }
+        selectedSet = Set(kept.compactMap { index[$0] })
+    }
+
+    // MARK: ⌥-drag to link
+
+    func beginLinkDrag(_ i: Int, at s: CGPoint) {
+        guard graph?.nodes.indices.contains(i) == true, graph?.nodes[i].isRoot == false else { return }
+        dismissHover()
+        linkDrag = LinkDrag(from: i, pointer: s, target: nil)
+        redrawIfStatic()
+    }
+
+    func updateLinkDrag(_ s: CGPoint, size: CGSize) {
+        guard var drag = linkDrag else { return }
+        drag.pointer = s
+        let hit = hitTest(s, size: size)
+        drag.target = (hit != drag.from && hit.map { graph?.nodes[$0].isRoot == false } == true) ? hit : nil
+        linkDrag = drag
+        redrawIfStatic()
+    }
+
+    /// Ends the gesture; returns (from, to) when it ended on another star.
+    func endLinkDrag() -> (from: URL, to: URL)? {
+        defer { linkDrag = nil; redrawIfStatic() }
+        guard let drag = linkDrag, let target = drag.target,
+              let from = nodeURL(drag.from), let to = nodeURL(target) else { return nil }
+        return (from, to)
     }
 
     // MARK: The Overseer spotlight

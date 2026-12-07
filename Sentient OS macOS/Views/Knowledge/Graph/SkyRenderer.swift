@@ -88,8 +88,43 @@ struct SkyRenderer {
         drawPulses(ctx, size: size, model: model, graph: graph, sim: sim, t: t, reveal: threadReveal)
         drawStars(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf,
                   starReveal: starReveal, focusSet: focusSet)
+        drawCommandLayer(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf)
         drawTitles(ctx, size: size, model: model, graph: graph, sim: sim, zf: zf,
                    reveal: starReveal, focusSet: focusSet)
+    }
+
+    /// The command surface: a slowly turning ring around each selected star, and the thread being
+    /// drawn while the user ⌥-drags from one star toward another.
+    private static func drawCommandLayer(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
+                                         graph: SkyGraph, sim: SkySimulation, t: TimeInterval, zf: CGFloat) {
+        let ring = Color(red: 0.55, green: 0.92, blue: 1.0)
+        func ringPath(_ i: Int, scale: CGFloat) -> (Path, CGPoint) {
+            let p = model.toScreen(sim.pos[i], size: size)
+            let r = max(starRadius(graph.nodes[i], zf: zf) * scale, 9)
+            return (Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)), p)
+        }
+        for i in model.selectedSet where graph.nodes.indices.contains(i) {
+            let (path, _) = ringPath(i, scale: 2.4)
+            var glow = ctx
+            glow.blendMode = .plusLighter
+            glow.stroke(path, with: .color(ring.opacity(0.22)), lineWidth: 5)
+            ctx.stroke(path, with: .color(ring.opacity(0.9)),
+                       style: StrokeStyle(lineWidth: 1.2, dash: [5, 3.5], dashPhase: CGFloat(t * 6)))
+        }
+        guard let drag = model.linkDrag, graph.nodes.indices.contains(drag.from) else { return }
+        let start = model.toScreen(sim.pos[drag.from], size: size)
+        var end = drag.pointer
+        if let target = drag.target, graph.nodes.indices.contains(target) {
+            let (path, p) = ringPath(target, scale: 2.8)
+            end = p
+            ctx.stroke(path, with: .color(ring.opacity(0.95)), lineWidth: 1.6)
+        }
+        var thread = Path(); thread.move(to: start); thread.addLine(to: end)
+        var glow = ctx
+        glow.blendMode = .plusLighter
+        glow.stroke(thread, with: .color(ring.opacity(0.25)), lineWidth: 6)
+        ctx.stroke(thread, with: .color(ring.opacity(drag.target == nil ? 0.6 : 0.95)),
+                   style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: drag.target == nil ? [6, 5] : []))
     }
 
     /// The singularity's shadow radius on screen (OverseerSpace.metal renders the hole around it).
@@ -405,17 +440,19 @@ struct SkyRenderer {
             let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
             let g = model.glow.indices.contains(i) ? model.glow[i] : 0
             var a = max(0, min(1, (zoom - threshold) / 0.4))
-            if i == model.focusIndex || i == model.highlightIndex || focusSet.contains(i) {
+            if model.isSelected(i) || model.linkDrag?.target == i || model.linkDrag?.from == i {
+                a = max(a, 0.95)                           // what the user picked is always named
+            } else if i == model.focusIndex || i == model.highlightIndex || focusSet.contains(i) {
                 a = max(a, g * 0.92)                       // the ignited neighborhood gets named too
             }
-            if !focusSet.isEmpty && !focusSet.contains(i) { a *= 1 - 0.62 * model.focusBlend }
+            if !focusSet.isEmpty && !focusSet.contains(i) && !model.isSelected(i) { a *= 1 - 0.62 * model.focusBlend }
             guard a > 0.03 else { continue }
             let p = model.toScreen(sim.pos[i], size: size)
             guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
             else { continue }
             // The root's label clears the SpinningLogo's ring, not just its (smaller) hit radius.
             let r = n.isRoot ? sunClearance(zf) : starRadius(n, zf: zf)
-            let priority: Double = i == model.focusIndex ? 3 : (i == model.highlightIndex ? 2 : n.richness)
+            let priority: Double = i == model.focusIndex ? 3 : (model.isSelected(i) ? 2.5 : (i == model.highlightIndex ? 2 : n.richness))
             candidates.append(Candidate(i: i, anchor: CGPoint(x: p.x, y: p.y + r + 12),
                                         alpha: a, priority: priority))
         }

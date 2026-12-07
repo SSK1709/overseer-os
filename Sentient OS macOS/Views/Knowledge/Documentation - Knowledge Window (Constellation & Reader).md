@@ -83,6 +83,30 @@ camera keeps the sample inside compact viewports; hover-card positions are clamp
 Ambient animation can pause independently of input: pan, zoom, hover and dragging still work under
 Reduce Motion. Normal Knowledge view defaults retain the existing HUD, camera and interaction policy.
 
+## The command surface (acting from the sky)
+
+The Constellation View is also a place to act, not only to look. `NightSkyView` takes an optional
+`SkyCommands` (history, link, ask); KnowledgeView supplies it, and embedded examples and previews
+pass nil and stay look-only.
+
+- **Select:** ⌘- or ⇧-click toggles a star. Selected stars wear a turning dashed ring and are always
+  named. A plain click on empty sky, Esc, or Clear deselects. Selection is kept by URL across reloads
+  (`NightSkyModel.selection`).
+- **Link:** ⌥-drag from one star to another draws a thread; releasing on a star appends
+  `Related: [[Target]]` to the first note. A bar at the top says what happened and offers **Undo**
+  for 8 seconds. Undo only puts the note back if nothing changed it since.
+- **Right-click a star:** Open, Show History, Select/Deselect, Link the selected stars to this one,
+  Ask Sidekick about it (or about the whole selection). Right-click on empty sky with a selection:
+  Ask Sidekick, Clear Selection.
+- **Selection bar** (bottom, while stars are selected): Ask Sidekick, Open and History for a single
+  star, Clear.
+- **Ask Sidekick** selects those stars, opens Sidekick's field with "About “A”, “B”: " (only if
+  the field is empty), and the selection reaches Sidekick's SENTIENT STATE context as
+  `selected_stars`.
+
+Links go through `KnowledgeEdits` (Overseer/), the same code Sidekick's `overseer_link_notes` uses,
+recorded in the Chronicle with reason `editor`, so each one is also in the note's History.
+
 ## Design notes: the "Starlight" scheme
 
 OLED-black reading pane against a moonlit-slate sidebar (`Theme.panel`, a cool graphite; the earlier

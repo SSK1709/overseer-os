@@ -43,7 +43,7 @@ next to the proactive-card context: **SENTIENT STATE (background context only)**
 
 - `knowledge_window` (only while Knowledge is the current page): `view` (`reader` or
   `constellation`), `on_screen`, `open_note` and whether an edit may be unsaved (reader), or
-  `star_under_pointer` (Constellation View).
+  `star_under_pointer` and `selected_stars` (Constellation View, at most 20).
 - `changed_last_24h`: how many notes the Chronicle saw change and the 8 most recent, each with its
   kinds of change and who made them.
 
@@ -61,6 +61,7 @@ read off the main thread just before the prompt is built (`CommandRunModel`).
 | `Actions/OverseerAction.swift` | The vocabulary: `OverseerRisk`, `OverseerAction`, `OverseerInterface`, `OverseerActionContext`, argument checking (`OverseerArguments`), note resolution (`OverseerNotes`), errors. |
 | `Actions/OverseerActionRegistry.swift` | The list, the agent instructions, the MCP schemas and `invoke`. |
 | `Actions/KnowledgeActions.swift` | The six actions above. |
+| `KnowledgeEdits.swift` | Recorded, undoable note edits shared by actions (reason `agent`) and the Constellation View's command surface (reason `editor`): `link`, `undo`, `note(for:)`. |
 | `OverseerContext.swift` | The context assembler: the SENTIENT STATE block. |
 | `OverseerStage.swift` | The live `OverseerInterface`, plus `knowledgeFocus` and `OverseerContext.capture()`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |
 
@@ -85,5 +86,5 @@ python3 Scripts/test_overseer_actions.py
 
 Compiles the registry, the actions and the Chronicle with Swift 6 strict concurrency and runs them
 against a temporary vault with a fake interface. It covers schemas, opening History, note resolution (including
-traversal and hidden files), argument rejection, the context block (views, bounds, escaping), show, link (once, ambiguous targets, self links,
+traversal and hidden files), argument rejection, the context block (views, selection, bounds, escaping), user links and their undo, show, link (once, ambiguous targets, self links,
 busy editor), history, change attribution and restore.

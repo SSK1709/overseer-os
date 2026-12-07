@@ -161,22 +161,10 @@ nonisolated enum KnowledgeActions {
             let from = try OverseerNotes.resolve(try arguments.string("from"), root: context.root)
             let to = try OverseerNotes.resolve(try arguments.string("to"), root: context.root)
             guard from != to else { throw OverseerActionError.arguments("a note cannot link to itself") }
-            let pathTarget = String(to.path.dropLast(3))
-            let titleIsUnique = OverseerNotes.list(root: context.root).filter { $0.title.lowercased() == to.title.lowercased() }.count == 1
-            let target = titleIsUnique ? to.title : pathTarget
             guard await !context.ui.editorBusy else { throw OverseerActionError.editorBusy }
-            let linked: Bool
-            do {
-                linked = try context.chronicle.recordChange(root: context.root, reason: .agent) {
-                    let text = try String(contentsOf: from.url, encoding: .utf8)
-                    let existing = WikiLinks.targetSet(in: text)
-                    if existing.contains(target.lowercased()) || existing.contains(pathTarget.lowercased())
-                        || (titleIsUnique && existing.contains(to.title.lowercased())) { return false }
-                    let separator = text.isEmpty || text.hasSuffix("\n\n") ? "" : (text.hasSuffix("\n") ? "\n" : "\n\n")
-                    try (text + separator + "Related: [[\(target)]]\n").write(to: from.url, atomically: true, encoding: .utf8)
-                    return true
-                }
-            } catch { throw OverseerActionError.failed(error.localizedDescription) }
+            let link = try KnowledgeEdits.link(from: from, to: to, root: context.root, chronicle: context.chronicle, reason: .agent)
+            let linked = link.linked
+            let target = link.target
             if linked { await context.ui.vaultChanged() }
             return try OverseerJSON.encode(["from": from.path, "to": to.path, "linked": linked,
                                             "already_linked": !linked, "link": "[[\(target)]]"])
