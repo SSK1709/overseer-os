@@ -74,3 +74,34 @@ extension OverseerContext {
         return OverseerContext(knowledge: focus, knowledgeVisible: visible)
     }
 }
+
+extension OverseerPresence {
+    /// The live app's Sidekick (set when CommandCoordinator starts).
+    @MainActor static weak var coordinator: CommandCoordinator?
+
+    /// The presence now. Cheap: reads a handful of properties; safe to call every frame.
+    @MainActor static func current() -> OverseerPresence {
+        var inputs = Inputs()
+        if let coordinator {
+            switch coordinator.phase {
+            case .hidden: inputs.notch = .hidden
+            case .opening, .typing, .listening, .transcribing: inputs.notch = .input
+            case .running: inputs.notch = .running
+            case .message: inputs.notch = .message
+            case .recovery: inputs.notch = .recovery
+            case .finishing(.success): inputs.notch = .succeeded
+            case .finishing(.failed): inputs.notch = .failed
+            case .finishing(.stopped): inputs.notch = .stopped
+            case .notice: inputs.notch = .other
+            }
+            inputs.runRunning = coordinator.run.isRunning
+            inputs.runStarting = coordinator.run.isStarting
+            inputs.questionPending = coordinator.run.recovery.isPending
+        }
+        switch ProcessingCoordinator.shared.state {
+        case .processing, .preparing, .loadingModel: inputs.knowledgeUpdating = true
+        default: break
+        }
+        return resolve(inputs)
+    }
+}

@@ -73,6 +73,30 @@ the text (`Palette/OverseerPalette.swift`, rows drawn by `NotchPaletteList` in `
   thread (`CommandCoordinator.loadPaletteSources`); matching is in memory. The notch grows by the
   rows shown (`NotchMetrics.paletteRows`), and the fixed canvas reserves room for five.
 
+## Presence: the black hole shows what the Overseer is doing
+
+`OverseerPresence` is one state for the whole app, resolved from Sidekick's notch phase and run
+(`CommandCoordinator`, registered in `start()`) and the knowledge processor:
+
+| State | When | The black hole |
+|---|---|---|
+| idle | nothing happening | resting disk, no halo |
+| attentive | Sidekick's field is open | faint white halo |
+| thinking | a request is starting | cool blue halo, slow pulse, disk turns faster |
+| acting | a request is running (notch shown or not) | blue-white halo, brighter disk, fastest spin |
+| waiting | Sidekick asked something | amber halo, slow pulse, disk slows |
+| done / failed | the brief finish flourish | green flare / red ring, then back to rest |
+| updating | the knowledge base is being built or updated | violet halo, gentle pulse |
+
+The most specific state wins (finish, then question, then work, then the open field, then knowledge
+updates). The Constellation View's HUD names the state under its title in the halo's colour.
+
+It is never published per frame. `NightSkyModel.easePresence` reads `OverseerPresence.current()`
+inside the frame tick and eases (about 0.4 s) toward the state's look: `diskEnergy` scales the disk's
+light, `spinRate` advances `diskPhase` (the shader's disk clock, so speed changes never jump), and
+`haloColor` and `haloStrength` (pulse included) draw a ring of light just outside the shadow in
+`OverseerSpace.metal`. Under Reduce Motion the look applies directly, without spin or pulse.
+
 ## Files
 
 | File | Job |
@@ -82,6 +106,7 @@ the text (`Palette/OverseerPalette.swift`, rows drawn by `NotchPaletteList` in `
 | `Actions/KnowledgeActions.swift` | The seven actions above. |
 | `KnowledgeEdits.swift` | Recorded, undoable note edits shared by actions (reason `agent`) and the Constellation View's command surface (reason `editor`): `link`, `undo`, `note(for:)`. |
 | `Palette/OverseerPalette.swift` | The notch command palette's matching. |
+| `OverseerPresence.swift` | The presence signal: states, how they resolve, how each looks. (`current()` lives in `OverseerStage.swift`.) |
 | `OverseerContext.swift` | The context assembler: the SENTIENT STATE block. |
 | `OverseerStage.swift` | The live `OverseerInterface`, plus `knowledgeFocus` and `OverseerContext.capture()`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |
 
@@ -106,5 +131,5 @@ python3 Scripts/test_overseer_actions.py
 
 Compiles the registry, the actions and the Chronicle with Swift 6 strict concurrency and runs them
 against a temporary vault with a fake interface. It covers schemas, opening History, note resolution (including
-traversal and hidden files), argument rejection, the context block (views, selection, bounds, escaping), palette matching (ranking, commands, verbs, request text, bounds), user links and their undo, show, link (once, ambiguous targets, self links,
+traversal and hidden files), argument rejection, the context block (views, selection, bounds, escaping), palette matching (ranking, commands, verbs, request text, bounds), presence resolution and looks, user links and their undo, show, link (once, ambiguous targets, self links,
 busy editor), history, change attribution and restore.

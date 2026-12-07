@@ -247,6 +247,29 @@ import Foundation
                                     pendingReviews: 0).count == OverseerPalette.maxRows, "row bound")
         check(Set(OverseerPalette.items(for: "atlas", notes: paletteNotes, pendingReviews: 0).map(\.id)).count == 3, "unique ids")
 
+        // Presence: the most specific state wins, and every state has a sane look.
+        typealias P = OverseerPresence
+        check(P.resolve(.init()) == .idle, "idle")
+        check(P.resolve(.init(notch: .input)) == .attentive, "attentive")
+        check(P.resolve(.init(notch: .running, runRunning: true, runStarting: true)) == .thinking, "thinking")
+        check(P.resolve(.init(notch: .running, runRunning: true)) == .acting, "acting")
+        check(P.resolve(.init(notch: .hidden, runRunning: true)) == .acting, "acting with the notch hidden")
+        check(P.resolve(.init(notch: .hidden, runRunning: true, questionPending: true)) == .waiting, "waiting")
+        check(P.resolve(.init(notch: .recovery)) == .waiting, "recovery phase waits")
+        check(P.resolve(.init(notch: .succeeded, runRunning: true, knowledgeUpdating: true)) == .done, "done wins")
+        check(P.resolve(.init(notch: .failed)) == .failed, "failed")
+        check(P.resolve(.init(notch: .stopped)) == .idle, "stopped is quiet")
+        check(P.resolve(.init(knowledgeUpdating: true)) == .updating, "updating")
+        check(P.resolve(.init(notch: .input, knowledgeUpdating: true)) == .attentive, "field beats updating")
+        check(P.resolve(.init(runRunning: true, knowledgeUpdating: true)) == .acting, "work beats updating")
+        for state in P.allCases {
+            let look = state.look
+            check(look.energy > 0.5 && look.energy < 2 && look.spin > 0.5 && look.spin < 3
+                  && (0...1).contains(look.haloStrength) && look.halo.min() >= 0 && look.halo.max() <= 1, "look \(state)")
+            check((look.caption == nil) == [.idle, .attentive].contains(state), "caption \(state)")
+        }
+        check(P.idle.look.haloStrength == 0 && P.idle.look.energy == 1 && P.idle.look.spin == 1, "idle is the resting sky")
+
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -261,6 +284,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),
+                    str(APP / "Overseer/OverseerPresence.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),
                     str(APP / "Chronicle/WikiLinks.swift"),
                     "-o", str(executable)], check=True)

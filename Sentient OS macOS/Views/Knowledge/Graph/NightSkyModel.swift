@@ -83,6 +83,16 @@ final class NightSkyModel: ObservableObject {
     private(set) var linkDrag: LinkDrag?
 
     private(set) var pulses: [SkyPulse] = []
+
+    // The presence signal (OverseerPresence) as the black hole wears it, eased every tick.
+    /// The disk's rotation clock: advances faster while Sidekick works, so speed changes never jump.
+    private(set) var diskPhase: Double = 0
+    private(set) var diskEnergy: Double = 1
+    private(set) var haloColor: SIMD3<Double> = [0.75, 0.85, 1]
+    private(set) var haloStrength: Double = 0       // already includes the pulse
+    private var haloBase: Double = 0
+    private var spinRate: Double = 1
+    private var presenceClock: Double = 0
     /// Overseer OS: the nanite field slowly orbits the singularity (radians; paused on hover/drag).
     private(set) var spin: Double = 0
     private var nextPulseAt: TimeInterval = .infinity
@@ -166,10 +176,13 @@ final class NightSkyModel: ObservableObject {
             focusBlend = hoverIndex == nil ? spotlightBlend : 1
             if hoverIndex == nil { focusIndex = nil; focusNeighbors = [] }
             pulses = []; lastTick = nil
+            let look = OverseerPresence.current().look       // static: the state's look, no motion
+            diskEnergy = look.energy; haloColor = look.halo; haloStrength = look.haloStrength
             return
         }
         let dt = lastTick.map { min(max(now - $0, 0), 1.0 / 20) } ?? 1.0 / 60
         lastTick = now
+        easePresence(dt: dt)
 
         sim.step(elapsed: dt)
         if hoverIndex == nil && !dragging {
@@ -213,6 +226,21 @@ final class NightSkyModel: ObservableObject {
             }
         }
         pulses.removeAll { now - $0.start > $0.duration }
+    }
+
+    /// Ease the black hole toward the presence's look (~0.4 s), advance the disk clock at the
+    /// eased spin rate, and apply the halo's slow pulse.
+    private func easePresence(dt: Double) {
+        let look = OverseerPresence.current().look
+        let k = 1 - exp(-dt * 2.5)
+        diskEnergy += (look.energy - diskEnergy) * k
+        spinRate += (look.spin - spinRate) * k
+        haloColor += (look.halo - haloColor) * k
+        haloBase += (look.haloStrength - haloBase) * k
+        presenceClock = (presenceClock + dt).truncatingRemainder(dividingBy: 3600)
+        let pulse = look.pulseHz > 0 ? 0.7 + 0.3 * sin(2 * .pi * look.pulseHz * presenceClock) : 1
+        haloStrength = haloBase * pulse
+        diskPhase = (diskPhase + dt * spinRate).truncatingRemainder(dividingBy: 7200)
     }
 
     // MARK: Camera math

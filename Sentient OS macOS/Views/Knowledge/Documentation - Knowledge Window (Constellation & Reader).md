@@ -83,6 +83,12 @@ camera keeps the sample inside compact viewports; hover-card positions are clamp
 Ambient animation can pause independently of input: pan, zoom, hover and dragging still work under
 Reduce Motion. Normal Knowledge view defaults retain the existing HUD, camera and interaction policy.
 
+## Presence (the black hole shows what Sidekick is doing)
+
+The singularity wears the app's presence signal: a coloured halo, disk brightness and spin for
+thinking, working, waiting for the user, done, failed and knowledge updates, and the HUD names the
+state. See `Overseer/Documentation - Overseer (Actions).md` (Presence).
+
 ## The command surface (acting from the sky)
 
 The Constellation View is also a place to act, not only to look. `NightSkyView` takes an optional

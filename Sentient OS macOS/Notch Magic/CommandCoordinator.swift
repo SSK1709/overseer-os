@@ -553,6 +553,7 @@ final class CommandCoordinator {
     /// backend is testable immediately.)
     func start() {
         guard hotkeyChangeObserver == nil else { return }
+        OverseerPresence.coordinator = self          // the presence signal reads Sidekick's state
         hotkey.onTap = { [weak self] key, time, activity in
             self?.hotkeyTapped(key, at: time, activity: activity)
         }

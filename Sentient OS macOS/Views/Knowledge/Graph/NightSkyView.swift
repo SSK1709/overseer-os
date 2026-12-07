@@ -38,6 +38,9 @@ struct NightSkyView: View {
     var onOpen: (URL) -> Void
     var onExit: () -> Void
     var commands: SkyCommands? = nil
+    /// Name the presence under the HUD title (the Knowledge window; not embedded examples).
+    var showsPresence = true
+    private var presence: OverseerPresence { OverseerPresence.current() }
     private struct LoadKey: Equatable {
         let root: URL?
         let ready: Bool
@@ -54,11 +57,14 @@ struct NightSkyView: View {
                             // Overseer OS: deep space + the black hole, rendered per pixel.
                             Rectangle().fill(.black)
                                 .colorEffect(ShaderLibrary.overseerSpace(
-                                    .float(animationsEnabled ? tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7200) : 0),
+                                    .float(animationsEnabled ? model.diskPhase : 0),
                                     .float2(hole.center.x, hole.center.y),
                                     .float(hole.radius),
                                     .float2(model.camera.pan.x, model.camera.pan.y),
-                                    .float(-0.22)))
+                                    .float(-0.22),
+                                    .float(model.diskEnergy),          // the presence signal
+                                    .float3(model.haloColor.x, model.haloColor.y, model.haloColor.z),
+                                    .float(model.haloStrength)))
                             Canvas { ctx, size in
                                 let t = animationsEnabled ? tl.date.timeIntervalSinceReferenceDate : 0
                                 if isActive && entranceReady { model.tick(now: t, size: size) }
@@ -107,6 +113,16 @@ struct NightSkyView: View {
                 Text("Your life, from above.")
                     .font(.system(size: 16))
                     .foregroundStyle(Theme.Ink.statusInk.opacity(0.85))
+                if showsPresence, let caption = presence.look.caption {
+                    let tint = presence.look.halo
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(red: tint.x, green: tint.y, blue: tint.z)).frame(width: 6, height: 6)
+                        MonoCaps(caption, size: 8.5, tracking: 2,
+                                 color: Color(red: tint.x, green: tint.y, blue: tint.z).opacity(0.9))
+                    }
+                    .padding(.top, 4)
+                    .transition(.opacity)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(.top, 14).padding(.leading, 22)

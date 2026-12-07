@@ -123,7 +123,7 @@ float diskTexture(float rc, float ang) {
 }
 
 /// Premultiplied emission + coverage where a ray crosses the disk plane.
-float4 diskSample(float3 hit, float3 dir, float time) {
+float4 diskSample(float3 hit, float3 dir, float time, float energy) {
     float rc = length(hit.xz);
     if (rc < kDiskIn * 0.92 || rc > kDiskOut) return float4(0.0);
 
@@ -155,7 +155,7 @@ float4 diskSample(float3 hit, float3 dir, float time) {
 
     float edge = smoothstep(kDiskIn * 0.92, kDiskIn * 1.06, rc) * (1.0 - smoothstep(kDiskOut * 0.55, kDiskOut, rc));
     float alpha = clamp(edge * (0.35 + 0.6 * tex), 0.0, 0.97);
-    float3 emission = blackbody(temp * g) * flux * pow(g, 4.0) * tex * 1.4;
+    float3 emission = blackbody(temp * g) * flux * pow(g, 4.0) * tex * 1.4 * energy;
     return float4(emission * alpha, alpha);
 }
 
@@ -165,8 +165,12 @@ using namespace overseer;
 
 /// position: this pixel (points) · time: seconds · hole: singularity centre (points) ·
 /// shadowR: shadow radius (points) · pan: camera pan (points, for parallax) · roll: disk tilt (rad)
+/// The presence signal (Overseer/OverseerPresence.swift): energy scales the disk's light (1 = rest),
+/// halo/haloStrength add a coloured ring of light just outside the shadow (0 = none). `time` is the
+/// disk's own clock, which runs faster while Sidekick works.
 [[ stitchable ]] half4 overseerSpace(float2 position, half4 color, float time, float2 hole,
-                                     float shadowR, float2 pan, float roll) {
+                                     float shadowR, float2 pan, float roll,
+                                     float energy, float3 halo, float haloStrength) {
     float2 o = position - hole;
     float rpx = max(length(o), 1e-3);
     float ppu = shadowR / 2.598;          // points per Schwarzschild radius (shadow = 3√3/2 Rs)
@@ -219,7 +223,7 @@ using namespace overseer;
             float3 npos = pos + nv * dt;
             if (pos.y * npos.y < 0.0) {
                 float k = pos.y / (pos.y - npos.y);
-                float4 d = diskSample(mix(pos, npos, k), normalize(nv), time);
+                float4 d = diskSample(mix(pos, npos, k), normalize(nv), time, energy);
                 disk.rgb += (1.0 - disk.a) * d.rgb;
                 disk.a += (1.0 - disk.a) * d.a;
                 if (disk.a > 0.98) break;
@@ -247,6 +251,15 @@ using namespace overseer;
     // Lens bloom from the disk's light (what a camera would record), kept out of the shadow.
     float bloom = exp(-max(rpx - shadowR * 1.5, 0.0) / (shadowR * 2.2));
     col += float3(1.0, 0.62, 0.32) * 0.012 * bloom * smoothstep(shadowR * 0.95, shadowR * 1.6, rpx);
+
+    // The presence halo: a soft ring hugging the photon ring plus a faint wide glow, never inside
+    // the shadow, so the hole stays black and the state reads as light around it.
+    if (haloStrength > 0.001) {
+        float outside = smoothstep(shadowR * 0.92, shadowR * 1.08, rpx);
+        float ring = exp(-pow((rpx - shadowR * 1.18) / (shadowR * 0.42), 2.0));
+        float wide = exp(-max(rpx - shadowR, 0.0) / (shadowR * 2.0));
+        col += halo * haloStrength * outside * (0.6 * ring + 0.1 * wide);
+    }
 
     // Filmic exposure on luminance (keeps the disk's colour instead of clipping it to white),
     // with only the hottest highlights rolling off toward white.
