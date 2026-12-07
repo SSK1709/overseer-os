@@ -2,21 +2,25 @@
 //  NightSkyModel.swift
 //  Sentient OS macOS
 //
-//  The Night Sky's brain: owns the graph + simulation + camera, advances everything once per
+//  The Starchart's brain: owns the graph, the orbits and the camera, advances everything once per
 //  frame (tick — called from the Canvas closure, so there are NO per-frame @State/@Published
 //  writes; see Orb.swift's performance rules), and answers all interaction math (hit-testing,
-//  pan/zoom-at-cursor, star dragging, hover focus, the photon pulses, the back-from-reader
-//  highlight). Published state is only what SwiftUI overlays need at human speed: the loaded
-//  graph and the hover card.
+//  pan/zoom-at-cursor, hover focus, the photon pulses, the back-from-reader highlight, zooming
+//  into a solar system and back out). Published state is only what SwiftUI overlays need at human
+//  speed: the loaded graph, the hover card, the selection and the open solar system.
 //
-//  Key methods: load(vault:) · tick(now:size:) · toScreen/toWorld · hitTest ·
-//  updateHover/clearHover · panBy/zoom(by:at:) · beginDrag/dragStar/endDrag · highlight(url:).
+//  Two views share one camera: the galaxy (every solar system orbiting the black hole) and a
+//  solar system up close (the camera follows it as it orbits; its star and planets turn).
+//
+//  Key methods: load(vault:) · tick(now:size:) · toScreen/toWorld · hitTest · updateHover ·
+//  panBy/zoom(by:at:) · enterSystem/leaveSystem · highlight(url:) · spotlight · setAttention ·
+//  didEnter/didExit (the Starchart's sounds).
 //
 
 import SwiftUI
 import Combine
 
-/// The viewport: `pan` is the screen-space offset of the world origin from the viewport center.
+/// The viewport: `pan` is the screen-space offset of the black hole from the viewport center.
 struct SkyCamera {
     var pan: CGPoint = .zero
     var zoom: CGFloat = 1
@@ -37,6 +41,7 @@ struct SkyHoverInfo: Equatable {
     let domainName: String
     let preview: String
     let recentlyChanged: Bool
+    var needsReview = false
     let anchor: CGPoint          // the star's screen position when hover began
 }
 
@@ -45,10 +50,13 @@ final class NightSkyModel: ObservableObject {
     @Published private(set) var hoverInfo: SkyHoverInfo?
     /// Stars the user picked (⌘- or ⇧-click), in the order picked. Kept by URL across reloads.
     @Published private(set) var selection: [URL] = []
+    /// The solar system open up close (an index into `orbits.systems`), or nil for the galaxy.
+    @Published private(set) var focusedSystem: Int?
 
-    private(set) var sim: SkySimulation?
+    private(set) var orbits: StarchartOrbits?
     var camera = SkyCamera()
     var minimumZoom: CGFloat = 0.35
+    static let maximumZoom: CGFloat = 8
     var animates = true {
         didSet {
             guard oldValue != animates else { return }
@@ -57,6 +65,11 @@ final class NightSkyModel: ObservableObject {
             objectWillChange.send()
         }
     }
+    /// The Knowledge window plays the Starchart's sounds; embedded examples stay silent.
+    var soundsEnabled = false
+    /// Clicking a solar system zooms into it (the Knowledge window). Off in embedded examples,
+    /// where a click opens the note directly.
+    var systemsZoom = true
 
     // Per-star ignite blend (0…1), eased every tick — hover, neighbors, and the highlight ride it.
     private(set) var glow: [Double] = []
@@ -64,6 +77,10 @@ final class NightSkyModel: ObservableObject {
     private(set) var focusIndex: Int?          // outlives hover until the blend fades out
     private(set) var focusNeighbors: Set<Int> = []
     private(set) var focusBlend: Double = 0    // global dim-the-rest amount
+    /// The solar system under the pointer in the galaxy view (its rings and name light up).
+    private(set) var hoveredSystem: Int?
+    private(set) var hoveredSystemBlend: Double = 0
+    private(set) var hoveredSystemShown: Int?
 
     // The "you were just reading this" glow when returning from the reader.
     private var pendingHighlightURL: URL?
@@ -76,6 +93,10 @@ final class NightSkyModel: ObservableObject {
     private(set) var spotlightSet: Set<Int> = []
     private var spotlightBlend: Double = 0
     private static let spotlightHold: TimeInterval = 30
+
+    // Notes that need the user (AI changes waiting for review): they pulse.
+    private var attentionURLs: Set<URL> = []
+    private(set) var attentionSet: Set<Int> = []
 
     // Selection (indices of `selection` in the current graph) and the ⌥-drag link gesture.
     private(set) var selectedSet: Set<Int> = []
@@ -93,19 +114,43 @@ final class NightSkyModel: ObservableObject {
     private var haloBase: Double = 0
     private var spinRate: Double = 1
     private var presenceClock: Double = 0
-    /// Overseer OS: the nanite field slowly orbits the singularity (radians; paused on hover/drag).
-    private(set) var spin: Double = 0
     private var nextPulseAt: TimeInterval = .infinity
 
+    // Motion rates: the orbits hold still while the pointer rests on a body.
+    private var galaxyRate: Double = 1
+    private var planetRate: Double = 1
+
+    // The solar-system view: 0 = galaxy, 1 = up close (eased; dims the rest and veils the disk).
+    private(set) var systemBlend: Double = 0
+    /// The system drawn up close: the open one, or the one just left while the blend fades out.
+    private(set) var shownSystem: Int?
+    private struct CameraMove {
+        var start: TimeInterval?
+        let duration: TimeInterval
+        let fromPan: CGPoint
+        let fromZoom: CGFloat
+        let toZoom: CGFloat
+        let toPan: CGPoint?         // nil: follow the open system
+    }
+    private var cameraMove: CameraMove?
+    private var galaxyCamera: SkyCamera?
+    private var systemOffset: CGPoint = .zero
+    private var systemZoom: CGFloat = 4
+    private var viewSize: CGSize = CGSize(width: 1200, height: 760)
+
+    // Sound bookkeeping.
+    private var entered = false
+    private var quietExit = false
+    private var attentionChimePending = false
+
     private var lastTick: TimeInterval?
-    private var dragging = false
     private var preservesPreviewGraph = false
     private var loadRevision: UInt64 = 0
 
     // MARK: Loading
 
-    /// Build (or refresh) the graph from the vault. First load runs the assembly entrance;
-    /// re-entries keep every star exactly where the user left it.
+    /// Build (or refresh) the graph from the vault. First load runs the entrance (everything
+    /// unwinds out of the black hole); re-entries keep the clocks, so nothing jumps.
     @MainActor
     func load(vault: KnowledgeVault?) async {
         guard !Task.isCancelled else { return }
@@ -120,27 +165,30 @@ final class NightSkyModel: ObservableObject {
         let g = await Task.detached(priority: .userInitiated) { SkyGraph.build(from: vault) }.value
         guard !Task.isCancelled, revision == loadRevision else { return }
         preservesPreviewGraph = false
-        if let old = graph, let oldSim = sim {
-            let positions = Dictionary(uniqueKeysWithValues: zip(old.nodes.map(\.url), oldSim.pos))
-            let s = SkySimulation(graph: g, entrance: true)
-            s.restore(positions: positions)
-            sim = s
+        let focusedDomain = focusedSystem.flatMap { orbits?.systems.indices.contains($0) == true ? orbits?.systems[$0].domain : nil }
+        let focusedName = focusedDomain.flatMap { graph?.domains.indices.contains($0) == true ? graph?.domains[$0] : nil }
+        if let old = orbits {
+            orbits = StarchartOrbits(graph: g, entrance: false, clocks: old.clocks)
         } else {
-            sim = SkySimulation(graph: g, entrance: true)      // the assembly moment
-            Log("Night Sky: \(g.nodes.count) stars · \(g.edges.count) threads · \(g.domains.count) constellations")
+            orbits = StarchartOrbits(graph: g, entrance: true)
+            Log("Starchart: \(g.nodes.count) notes · \(g.edges.count) threads · \(g.domains.count) solar systems")
         }
         graph = g
         glow = [Double](repeating: 0, count: g.nodes.count)
         clearFocus()
+        // Keep the open solar system open when its folder still exists.
+        if focusedSystem != nil {
+            let s = focusedName.flatMap { name in orbits?.systems.firstIndex { g.domains[$0.domain] == name } }
+            if let s { focusedSystem = s; shownSystem = s } else { focusedSystem = nil; shownSystem = nil; cameraMove = nil; systemBlend = 0 }
+        }
         resolvePendingHighlight()
         resolveSpotlight()
         resolveSelection()
+        resolveAttention()
     }
 
     private func clearVault() {
-        sim?.endDrag()
-        dragging = false
-        sim = nil
+        orbits = nil
         glow = []
         clearFocus()
         pendingHighlightURL = nil
@@ -148,25 +196,38 @@ final class NightSkyModel: ObservableObject {
         highlightBlend = 0
         spotlightURLs = []; spotlightSet = []; spotlightUntil = nil; spotlightBlend = 0
         selection = []; selectedSet = []; linkDrag = nil
+        attentionSet = []
+        focusedSystem = nil; shownSystem = nil; cameraMove = nil; systemBlend = 0
         pulses = []
         nextPulseAt = .infinity
         lastTick = nil
+        galaxyRate = 1; planetRate = 1
         graph = nil
     }
 
     // MARK: The frame tick (called from the Canvas closure — main thread, no published writes)
 
     func tick(now: TimeInterval, size: CGSize) {
-        guard let sim, let graph else { return }
+        guard let orbits, let graph else { return }
+        viewSize = size
         if !camera.initialized {
-            camera.zoom = min(max(min(size.width, size.height) / (SkyTuning.ringRadius * 2 * 1.55), minimumZoom), 1.1)
+            camera.zoom = galaxyFitZoom(size)
             camera.initialized = true
         }
         if !animates {
-            // Static presentation still responds to deliberate pan/zoom/drag and hover.
-            // It has no ambient motion, pulse scheduling or catch-up after hidden time.
-            if dragging { sim.step(elapsed: 1.0 / 60) }
-            else if sim.isAwake { sim.settle() }
+            // Static presentation still responds to deliberate pan/zoom and hover. It has no
+            // ambient motion, pulse scheduling or catch-up after hidden time.
+            if orbits.isAwake { orbits.settle() }
+            if let move = cameraMove {
+                camera.zoom = move.toZoom
+                if let to = move.toPan { camera.pan = to }
+                cameraMove = nil
+            }
+            if let s = focusedSystem { camera.pan = followPan(s, zoom: camera.zoom) }
+            systemBlend = focusedSystem == nil ? 0 : 1
+            shownSystem = focusedSystem
+            hoveredSystemBlend = hoveredSystem == nil ? 0 : 1
+            hoveredSystemShown = hoveredSystem
             if !spotlightActive { spotlightSet = [] }
             spotlightBlend = spotlightSet.isEmpty ? 0 : 1
             for i in glow.indices {
@@ -178,16 +239,20 @@ final class NightSkyModel: ObservableObject {
             pulses = []; lastTick = nil
             let look = OverseerPresence.current().look       // static: the state's look, no motion
             diskEnergy = look.energy; haloColor = look.halo; haloStrength = look.haloStrength
+            chimeForAttentionIfDue()
             return
         }
         let dt = lastTick.map { min(max(now - $0, 0), 1.0 / 20) } ?? 1.0 / 60
         lastTick = now
         easePresence(dt: dt)
 
-        sim.step(elapsed: dt)
-        if hoverIndex == nil && !dragging {
-            spin = (spin + dt * 2 * .pi / 360).truncatingRemainder(dividingBy: 2 * .pi)   // one orbit / 6 min
-        }
+        // The orbits ease to a stop while the pointer rests on a body or a link is being drawn.
+        let hold = hoverIndex != nil || linkDrag != nil
+        let k = 1 - exp(-dt * 5)
+        galaxyRate += ((hold ? 0 : 1) - galaxyRate) * k
+        planetRate += ((hold ? 0 : 1) - planetRate) * k
+        orbits.step(elapsed: dt, galaxyRate: galaxyRate, planetRate: planetRate)
+        advanceCamera(now: now, dt: dt)
 
         // Ease the ignite blends toward their targets (breathe in ~fast, out soft).
         let rate = 1 - exp(-dt * 9)
@@ -211,14 +276,23 @@ final class NightSkyModel: ObservableObject {
         focusBlend += (globalTarget - focusBlend) * rate
         if hoverIndex == nil && focusBlend < 0.02 { focusIndex = nil; focusNeighbors = [] }
 
+        // The hovered solar system's rings fade in and out.
+        if let h = hoveredSystem, focusedSystem == nil {
+            if hoveredSystemShown != h { hoveredSystemShown = h; hoveredSystemBlend = 0 }
+            hoveredSystemBlend += (1 - hoveredSystemBlend) * (1 - exp(-dt * 8))
+        } else {
+            hoveredSystemBlend -= dt * 3
+            if hoveredSystemBlend <= 0 { hoveredSystemBlend = 0; hoveredSystemShown = nil }
+        }
+
         // The return-from-reader highlight decays over ~2.6s.
         if highlightIndex != nil {
             highlightBlend -= dt / 2.6
             if highlightBlend <= 0 { highlightBlend = 0; highlightIndex = nil }
         }
 
-        // Photon pulses: rare, deliberate, and only once the sky is calm.
-        if sim.alpha < 0.25, !graph.edges.isEmpty {
+        // Photon pulses: rare, deliberate, and only once the chart has settled.
+        if orbits.alpha < 0.25, !graph.edges.isEmpty {
             if nextPulseAt == .infinity { nextPulseAt = now + Double.random(in: 2.0...4.0) }
             if now >= nextPulseAt {
                 pulses.append(SkyPulse(edge: Int.random(in: 0..<graph.edges.count), start: now, duration: 1.35))
@@ -226,6 +300,7 @@ final class NightSkyModel: ObservableObject {
             }
         }
         pulses.removeAll { now - $0.start > $0.duration }
+        chimeForAttentionIfDue()
     }
 
     /// Ease the black hole toward the presence's look (~0.4 s), advance the disk clock at the
@@ -243,23 +318,100 @@ final class NightSkyModel: ObservableObject {
         diskPhase = (diskPhase + dt * spinRate).truncatingRemainder(dividingBy: 7200)
     }
 
+    // MARK: Solar systems (zoom in, follow, zoom out)
+
+    /// The node's solar system, or nil (the hole, rogue bodies).
+    func system(of i: Int) -> Int? {
+        guard let orbits, orbits.systemOf.indices.contains(i), orbits.systemOf[i] >= 0 else { return nil }
+        return orbits.systemOf[i]
+    }
+
+    func systemName(_ s: Int) -> String? {
+        guard let orbits, let graph, orbits.systems.indices.contains(s) else { return nil }
+        let d = orbits.systems[s].domain
+        return graph.domains.indices.contains(d) ? graph.domains[d] : nil
+    }
+
+    /// The bodies of a system: its star first, then its planets innermost first.
+    func members(of s: Int) -> [Int] {
+        guard let orbits, orbits.systems.indices.contains(s) else { return [] }
+        return [orbits.systems[s].star] + orbits.systems[s].planets
+    }
+
+    /// Fly into a solar system; the camera then follows it round the black hole.
+    func enterSystem(_ s: Int) {
+        guard let orbits, orbits.systems.indices.contains(s), focusedSystem != s else { return }
+        if focusedSystem == nil { galaxyCamera = camera }
+        dismissHover()
+        hoveredSystem = nil
+        systemOffset = .zero
+        let ext = orbits.systems[s].extent + 30
+        systemZoom = min(max(min(viewSize.width, viewSize.height / StarchartGeometry.squash) / (2 * ext * 1.2), 1.8), 6.5)
+        cameraMove = CameraMove(start: nil, duration: 1.0, fromPan: camera.pan, fromZoom: camera.zoom,
+                                toZoom: systemZoom, toPan: nil)
+        focusedSystem = s
+        shownSystem = s
+        sound(.zoomIn)
+        redrawIfStatic()
+    }
+
+    /// Back out to the galaxy, where the camera was before.
+    func leaveSystem() {
+        guard focusedSystem != nil else { return }
+        dismissHover()
+        let to = galaxyCamera ?? SkyCamera(pan: .zero, zoom: galaxyFitZoom(viewSize), initialized: true)
+        cameraMove = CameraMove(start: nil, duration: 0.9, fromPan: camera.pan, fromZoom: camera.zoom,
+                                toZoom: to.zoom, toPan: to.pan)
+        focusedSystem = nil
+        sound(.zoomOut)
+        redrawIfStatic()
+    }
+
+    private func followPan(_ s: Int, zoom: CGFloat) -> CGPoint {
+        guard let orbits else { return camera.pan }
+        let c = StarchartGeometry.project(orbits.systemCenter(s))
+        return CGPoint(x: -c.x * zoom + systemOffset.x, y: -c.y * zoom + systemOffset.y)
+    }
+
+    private func advanceCamera(now: TimeInterval, dt: Double) {
+        systemBlend += ((focusedSystem == nil ? 0 : 1) - systemBlend) * (1 - exp(-dt * 4))
+        if focusedSystem == nil && systemBlend < 0.01 { systemBlend = 0; shownSystem = nil }
+        if var move = cameraMove {
+            if move.start == nil { move.start = now; cameraMove = move }
+            let p = min(1, max(0, (now - (move.start ?? now)) / move.duration))
+            let e = p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2       // ease in-out
+            let z = CGFloat(exp(log(Double(move.fromZoom)) + (log(Double(move.toZoom)) - log(Double(move.fromZoom))) * e))
+            let target = move.toPan ?? focusedSystem.map { followPan($0, zoom: z) } ?? move.fromPan
+            camera.zoom = z
+            camera.pan = CGPoint(x: move.fromPan.x + (target.x - move.fromPan.x) * CGFloat(e),
+                                 y: move.fromPan.y + (target.y - move.fromPan.y) * CGFloat(e))
+            if p >= 1 { cameraMove = nil }
+        } else if let s = focusedSystem {
+            camera.pan = followPan(s, zoom: camera.zoom)
+        }
+    }
+
+    private func galaxyFitZoom(_ size: CGSize) -> CGFloat {
+        let outer = orbits?.outerRadius ?? 470
+        let fit = min(size.width / (outer * 2 * 1.04), size.height / (outer * 2 * StarchartGeometry.squash * 1.04))
+        return min(max(fit, minimumZoom), 1.1)
+    }
+
     // MARK: Camera math
 
     /// Fit an embedded example using the actual settled graph, without changing the normal
     /// Knowledge page's camera. Call on viewport-size changes, not on every render or reopen.
     func fitToContent(in size: CGSize, padding: CGFloat = 24) {
-        guard let positions = sim?.pos, let first = positions.first,
-              size.width > 2 * padding, size.height > 2 * padding else { return }
-        var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
-        for p in positions {
-            minX = min(minX, p.x); maxX = max(maxX, p.x)
-            minY = min(minY, p.y); maxY = max(maxY, p.y)
-        }
-        let scale = min((size.width - 2 * padding) / max(1, maxX - minX + 96),
-                        (size.height - 2 * padding) / max(1, maxY - minY + 96))
+        guard let orbits, size.width > 2 * padding, size.height > 2 * padding else { return }
+        let r = orbits.outerRadius * 0.92
+        let corners = [CGPoint(x: -r, y: -r), CGPoint(x: r, y: -r), CGPoint(x: -r, y: r), CGPoint(x: r, y: r)]
+            .map(StarchartGeometry.project)
+        let minX = corners.map(\.x).min()!, maxX = corners.map(\.x).max()!
+        let minY = corners.map(\.y).min()!, maxY = corners.map(\.y).max()!
+        let scale = min((size.width - 2 * padding) / max(1, maxX - minX),
+                        (size.height - 2 * padding) / max(1, maxY - minY))
         camera.zoom = min(1.1, max(minimumZoom, scale))
-        let mid = rotated(CGPoint(x: (minX + maxX) / 2, y: (minY + maxY) / 2), by: spin)
-        camera.pan = CGPoint(x: -mid.x * camera.zoom, y: -mid.y * camera.zoom)
+        camera.pan = .zero
         camera.initialized = true
         if hoverInfo != nil { clearHover() }
         objectWillChange.send()
@@ -267,86 +419,131 @@ final class NightSkyModel: ObservableObject {
 
     private func redrawIfStatic() { if !animates { objectWillChange.send() } }
 
-    private func rotated(_ w: CGPoint, by a: Double) -> CGPoint {
-        let c = CGFloat(cos(a)), s = CGFloat(sin(a))
-        return CGPoint(x: w.x * c - w.y * s, y: w.x * s + w.y * c)
+    /// The disk plane → screen map as an affine transform (for orbit rings drawn as paths).
+    func worldTransform(size: CGSize) -> CGAffineTransform {
+        let z = camera.zoom, c = cos(StarchartGeometry.roll), s = sin(StarchartGeometry.roll)
+        let q = StarchartGeometry.squash
+        return CGAffineTransform(a: c * z, b: s * z, c: -s * q * z, d: c * q * z,
+                                 tx: size.width / 2 + camera.pan.x, ty: size.height / 2 + camera.pan.y)
     }
 
     func toScreen(_ w: CGPoint, size: CGSize) -> CGPoint {
-        let r = rotated(w, by: spin)
+        let r = StarchartGeometry.project(w)
         return CGPoint(x: size.width / 2 + camera.pan.x + r.x * camera.zoom,
                        y: size.height / 2 + camera.pan.y + r.y * camera.zoom)
     }
 
     func toWorld(_ s: CGPoint, size: CGSize) -> CGPoint {
-        let local = CGPoint(x: (s.x - size.width / 2 - camera.pan.x) / camera.zoom,
-                            y: (s.y - size.height / 2 - camera.pan.y) / camera.zoom)
-        return rotated(local, by: -spin)
+        StarchartGeometry.unproject(CGPoint(x: (s.x - size.width / 2 - camera.pan.x) / camera.zoom,
+                                            y: (s.y - size.height / 2 - camera.pan.y) / camera.zoom))
     }
 
     func panBy(dx: CGFloat, dy: CGFloat) {
-        camera.pan.x += dx
-        camera.pan.y += dy
-        clampPan()
+        guard cameraMove == nil else { return }
+        if focusedSystem != nil {
+            let limit = max(viewSize.width, viewSize.height) * 0.5
+            systemOffset.x = min(max(systemOffset.x + dx, -limit), limit)
+            systemOffset.y = min(max(systemOffset.y + dy, -limit), limit)
+            if let s = focusedSystem { camera.pan = followPan(s, zoom: camera.zoom) }
+        } else {
+            camera.pan.x += dx
+            camera.pan.y += dy
+            clampPan()
+        }
         dismissHover()
         redrawIfStatic()
     }
 
-    /// Zoom keeping the world point under the cursor fixed (Figma-style).
+    /// Zoom keeping the world point under the cursor fixed (Figma-style). Inside a solar system
+    /// the zoom centres on it; zooming well out of it returns to the galaxy.
     func zoom(by factor: CGFloat, at s: CGPoint, size: CGSize) {
-        let newZoom = min(max(camera.zoom * factor, minimumZoom), 4.0)
-        let w = toWorld(s, size: size)
-        camera.zoom = newZoom
-        let r = rotated(w, by: spin)
-        camera.pan = CGPoint(x: s.x - size.width / 2 - r.x * newZoom,
-                             y: s.y - size.height / 2 - r.y * newZoom)
-        clampPan()
+        guard cameraMove == nil else { return }
+        let newZoom = min(max(camera.zoom * factor, minimumZoom), Self.maximumZoom)
+        if let sys = focusedSystem {
+            if newZoom < systemZoom * 0.6 { leaveSystem(); return }
+            systemOffset = systemOffset * (newZoom / camera.zoom)
+            camera.zoom = newZoom
+            camera.pan = followPan(sys, zoom: newZoom)
+        } else {
+            let w = toWorld(s, size: size)
+            camera.zoom = newZoom
+            let r = StarchartGeometry.project(w)
+            camera.pan = CGPoint(x: s.x - size.width / 2 - r.x * newZoom,
+                                 y: s.y - size.height / 2 - r.y * newZoom)
+            clampPan()
+        }
         dismissHover()
         redrawIfStatic()
     }
 
     private func clampPan() {
-        let limit = SkyTuning.ringRadius * 2.3 * camera.zoom + 200
+        let limit = (orbits?.outerRadius ?? 470) * 1.1 * camera.zoom + 200
         camera.pan.x = min(max(camera.pan.x, -limit), limit)
         camera.pan.y = min(max(camera.pan.y, -limit), limit)
     }
 
     // MARK: Hit testing + hover
 
-    /// Nearest star within a forgiving reach of the cursor (screen point), or nil.
+    /// Nearest body within a forgiving reach of the cursor (screen point), or nil. Inside a solar
+    /// system only its own bodies answer.
     func hitTest(_ s: CGPoint, size: CGSize) -> Int? {
-        guard let sim, let graph else { return nil }
-        let w = toWorld(s, size: size)
-        let reach = max(16 / camera.zoom, 10)
+        guard let orbits, let graph else { return nil }
+        let zf = CGFloat(pow(Double(camera.zoom), 0.62))
+        let candidates: [Int] = focusedSystem.map { members(of: $0) } ?? Array(graph.nodes.indices)
         var best: (i: Int, d: CGFloat)?
-        for i in graph.nodes.indices {
-            let d = (sim.pos[i] - w).length
+        for i in candidates where orbits.pos.indices.contains(i) {
+            let n = graph.nodes[i]
+            let reach = n.isRoot ? StarchartGeometry.shadowRadius * camera.zoom
+                                 : max(12, SkyRenderer.bodyRadius(n, zf: zf, close: systemBlend) * 1.5)
+            let d = (toScreen(orbits.pos[i], size: size) - s).length
             if d < reach && d < (best?.d ?? .infinity) { best = (i, d) }
         }
         return best?.i
     }
 
+    /// The solar system whose area is under the cursor (galaxy view only).
+    func systemHit(_ s: CGPoint, size: CGSize) -> Int? {
+        guard focusedSystem == nil, systemsZoom, let orbits else { return nil }
+        return orbits.system(at: toWorld(s, size: size))
+    }
+
     func updateHover(_ s: CGPoint, size: CGSize) {
-        guard !dragging else { return }
+        guard linkDrag == nil, cameraMove == nil else { return }
         let hit = hitTest(s, size: size)
+        if focusedSystem == nil { hoveredSystem = hit.flatMap(system(of:)) ?? systemHit(s, size: size) }
         guard hit != hoverIndex else { return }
         hoverIndex = hit
-        if let h = hit, let graph, let sim {
+        if let h = hit, let graph, let orbits {
             focusIndex = h
             focusNeighbors = Set(graph.adjacency[h])
             let n = graph.nodes[h]
             hoverInfo = SkyHoverInfo(url: n.url,
                                      title: n.title,
-                                     domainName: n.isRoot ? "You" : (n.domain >= 0 ? graph.domains[n.domain] : "Root"),
+                                     domainName: hoverPlace(h),
                                      preview: n.preview,
                                      recentlyChanged: n.recentlyChanged,
-                                     anchor: toScreen(sim.pos[h], size: size))
+                                     needsReview: attentionSet.contains(h),
+                                     anchor: toScreen(orbits.pos[h], size: size))
+            if !n.isRoot { sound(.hover) }
         } else {
             hoverInfo = nil
         }
     }
 
-    func clearHover() { dismissHover() }
+    /// What the hover card names above the title: the body's role and its solar system.
+    private func hoverPlace(_ i: Int) -> String {
+        guard let graph else { return "" }
+        let n = graph.nodes[i]
+        if n.isRoot { return "The black hole · Overview" }
+        guard let s = system(of: i), let name = systemName(s) else { return "Rogue planet" }
+        if orbits?.systems[s].star == i { return "Star · \(name)" }
+        return (orbits?.orbit(of: i)?.dwarf == true ? "Dwarf planet · " : "Planet · ") + name
+    }
+
+    func clearHover() {
+        hoveredSystem = nil
+        dismissHover()
+    }
 
     private func dismissHover() {
         guard hoverIndex != nil || hoverInfo != nil else { return }
@@ -354,26 +551,8 @@ final class NightSkyModel: ObservableObject {
         hoverInfo = nil
     }
 
-    // MARK: Star dragging
-
-    func beginDrag(_ i: Int) {
-        dragging = true
-        dismissHover()
-        sim?.beginDrag(i)
-        redrawIfStatic()
-    }
-
-    func dragStar(to s: CGPoint, size: CGSize) {
-        sim?.drag(to: toWorld(s, size: size))
-        redrawIfStatic()
-    }
-
-    func endDrag() {
-        let wasDragging = dragging
-        dragging = false
-        sim?.endDrag()
-        if wasDragging { redrawIfStatic() }
-    }
+    /// Kept for callers that release gestures when the page goes away; bodies are not draggable.
+    func endDrag() {}
 
     func nodeURL(_ i: Int) -> URL? {
         guard let graph, graph.nodes.indices.contains(i) else { return nil }
@@ -385,7 +564,7 @@ final class NightSkyModel: ObservableObject {
     /// star, flipping near the window's edges.
     func hoverCardRect(in size: CGSize) -> CGRect? {
         guard let info = hoverInfo else { return nil }
-        let w = min(250, max(1, size.width - 32)), h: CGFloat = 112
+        let w = min(250, max(1, size.width - 32)), h: CGFloat = info.needsReview ? 126 : 112
         var x = info.anchor.x + 24
         if x + w > size.width - 16 { x = info.anchor.x - 24 - w }
         var y = info.anchor.y + 26
@@ -395,14 +574,12 @@ final class NightSkyModel: ObservableObject {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    /// Where OverseerSpace.metal centers the singularity this frame, and its shadow radius.
-    /// Parked far off-screen until the graph and camera exist.
-    func singularity(size: CGSize) -> (center: CGPoint, radius: CGFloat) {
-        let zf = CGFloat(pow(Double(camera.zoom), 0.62))
-        guard let graph, let sim, let root = graph.rootIndex, camera.initialized,
-              sim.pos.indices.contains(root)
-        else { return (CGPoint(x: -1e5, y: -1e5), SkyRenderer.horizonRadius(zf)) }
-        return (toScreen(sim.pos[root], size: size), SkyRenderer.horizonRadius(zf))
+    /// Where StarchartSpace.metal centres the black hole this frame, its shadow radius and the
+    /// disk's outer radius (in the disk's plane), all in points. The disk grows with the entrance.
+    func singularity(size: CGSize) -> (center: CGPoint, radius: CGFloat, outer: CGFloat) {
+        let outer = (orbits?.outerRadius ?? 470) * CGFloat(0.25 + 0.75 * (orbits?.reveal ?? 1))
+        guard camera.initialized else { return (CGPoint(x: -1e5, y: -1e5), 1, 2) }
+        return (toScreen(.zero, size: size), StarchartGeometry.shadowRadius * camera.zoom, outer * camera.zoom)
     }
 
     // MARK: The back-from-reader highlight
@@ -426,7 +603,13 @@ final class NightSkyModel: ObservableObject {
 
     func toggleSelection(_ i: Int) {
         guard let url = nodeURL(i), graph?.nodes[i].isRoot == false else { return }
-        if let at = selection.firstIndex(of: url) { selection.remove(at: at) } else { selection.append(url) }
+        if let at = selection.firstIndex(of: url) {
+            selection.remove(at: at)
+            sound(.deselect)
+        } else {
+            selection.append(url)
+            sound(.select)
+        }
         resolveSelection()
         redrawIfStatic()
     }
@@ -441,6 +624,7 @@ final class NightSkyModel: ObservableObject {
     func clearSelection() {
         guard !selection.isEmpty else { return }
         selection = []; selectedSet = []
+        sound(.deselect)
         redrawIfStatic()
     }
 
@@ -487,9 +671,11 @@ final class NightSkyModel: ObservableObject {
     // MARK: The Overseer spotlight
 
     /// Light these notes (and dim the rest) for a while, labelled, so the user can find them.
-    /// Notes not in the current graph are matched when the next graph loads.
+    /// Notes not in the current graph are matched when the next graph loads. Spotlit notes may be
+    /// in any solar system, so an open one closes first.
     func spotlight(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
+        if focusedSystem != nil { leaveSystem() }
         spotlightURLs = urls
         spotlightUntil = Date().addingTimeInterval(Self.spotlightHold)
         resolveSpotlight()
@@ -512,6 +698,68 @@ final class NightSkyModel: ObservableObject {
         spotlightSet = Set(graph.nodes.indices.filter { wanted.contains(graph.nodes[$0].url.standardizedFileURL) })
     }
 
+    // MARK: Attention (notes waiting for the user pulse, with a chime)
+
+    /// The notes that need the user (AI changes awaiting review). New ones chime while the
+    /// Starchart is open; on entering, the chime follows the entrance.
+    func setAttention(_ urls: Set<URL>) {
+        let before = attentionSet
+        attentionURLs = Set(urls.map(\.standardizedFileURL))
+        resolveAttention()
+        if entered, graph != nil, !attentionChimePending, !attentionSet.subtracting(before).isEmpty {
+            sound(.nextNode)
+        }
+        redrawIfStatic()
+    }
+
+    private func resolveAttention() {
+        guard let graph else { attentionSet = []; return }
+        attentionSet = Set(graph.nodes.indices.filter { attentionURLs.contains(graph.nodes[$0].url.standardizedFileURL) })
+    }
+
+    private func chimeForAttentionIfDue() {
+        guard attentionChimePending, let orbits, orbits.alpha < 0.3 else { return }
+        attentionChimePending = false
+        if !attentionSet.isEmpty { sound(.nextNode) }
+    }
+
+    // MARK: Entering and leaving (the Starchart's sounds)
+
+    /// The Starchart came on screen: its entrance sounds and music.
+    func didEnter() {
+        guard !entered else { return }
+        entered = true
+        attentionChimePending = true
+        guard soundsEnabled else { return }
+        StarchartSound.shared.play(.zoomEnter)
+        StarchartSound.shared.play(.enter)
+        StarchartSound.shared.startLoop()
+    }
+
+    /// The Starchart left the screen. After opening a note the exit is silent (the note's own
+    /// sound already played).
+    func didExit() {
+        guard entered else { return }
+        entered = false
+        attentionChimePending = false
+        let quiet = quietExit
+        quietExit = false
+        guard soundsEnabled else { return }
+        if !quiet { StarchartSound.shared.play(.exit) }
+        StarchartSound.shared.stopLoop()
+    }
+
+    /// A body was opened: the teleport sound, and the exit that follows stays quiet.
+    func willOpen() {
+        sound(.select)
+        quietExit = true
+    }
+
+    private func sound(_ cue: StarchartSound.Cue) {
+        guard soundsEnabled, entered else { return }
+        StarchartSound.shared.play(cue)
+    }
+
     // MARK: Preview factory (deterministic — renders the mock galaxy already settled)
 
     static func preview(graph: SkyGraph = .mock(), hovering: Int? = nil, minimumZoom: CGFloat = 0.35) -> NightSkyModel {
@@ -520,7 +768,7 @@ final class NightSkyModel: ObservableObject {
         m.minimumZoom = minimumZoom
         let g = graph
         m.graph = g
-        m.sim = SkySimulation(graph: g, entrance: false)
+        m.orbits = StarchartOrbits(graph: g, entrance: false)
         m.glow = [Double](repeating: 0, count: g.nodes.count)
         if let h = hovering, g.nodes.indices.contains(h) {
             m.hoverIndex = h
@@ -536,6 +784,7 @@ final class NightSkyModel: ObservableObject {
     private func clearFocus() {
         hoverIndex = nil
         hoverInfo = nil
+        hoveredSystem = nil
         focusIndex = nil
         focusNeighbors = []
         focusBlend = 0

@@ -21,7 +21,7 @@ nonisolated enum OverseerPalette {
             case openNote(URL)
             case noteHistory(URL)
             case showInSky(URL)
-            case constellation
+            case starchart
             case review
         }
         let title: String
@@ -33,7 +33,7 @@ nonisolated enum OverseerPalette {
             case .openNote(let url): "open:" + url.path
             case .noteHistory(let url): "history:" + url.path
             case .showInSky(let url): "sky:" + url.path
-            case .constellation: "constellation"
+            case .starchart: "starchart"
             case .review: "review"
             }
         }
@@ -54,8 +54,8 @@ nonisolated enum OverseerPalette {
         let verbs: [(prefix: String, make: (OverseerNotes.Note) -> Item)] = [
             ("history ", { item(.noteHistory($0.url), $0, "Show History", "clock.arrow.circlepath") }),
             ("open ", { item(.openNote($0.url), $0, "Open in Knowledge", "doc.plaintext") }),
-            ("find ", { item(.showInSky($0.url), $0, "Show in Constellation View", "sparkles") }),
-            ("show ", { item(.showInSky($0.url), $0, "Show in Constellation View", "sparkles") }),
+            ("find ", { item(.showInSky($0.url), $0, "Show in the Starchart", "sparkles") }),
+            ("show ", { item(.showInSky($0.url), $0, "Show in the Starchart", "sparkles") }),
         ]
         for verb in verbs where lower.hasPrefix(verb.prefix) {
             let rest = String(lower.dropFirst(verb.prefix.count)).trimmingCharacters(in: .whitespaces)
@@ -65,9 +65,9 @@ nonisolated enum OverseerPalette {
 
         var results: [(score: Int, item: Item)] = []
         let commands = [
-            Command(words: ["constellation", "sky", "stars", "graph", "galaxy"],
-                    item: Item(title: "Constellation View", subtitle: "Open your knowledge as a sky",
-                               symbol: "sparkles", action: .constellation)),
+            Command(words: ["starchart", "star chart", "galaxy", "solar systems", "constellation", "sky", "stars", "graph"],
+                    item: Item(title: "The Starchart", subtitle: "Open your knowledge as a galaxy",
+                               symbol: "sparkles", action: .starchart)),
             Command(words: ["review", "ai changes", "changes", "nightly", "what changed"],
                     item: Item(title: pendingReviews > 0 ? "Review \(pendingReviews) AI change\(pendingReviews == 1 ? "" : "s")" : "Review AI changes",
                                subtitle: pendingReviews > 0 ? "Keep or revert what the nightly update changed" : "Nothing waiting right now",

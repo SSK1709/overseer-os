@@ -14,7 +14,7 @@
 //  `sentient-wiki:` URL. An OpenURLAction routes those to onNavigate (jump to the note) and real
 //  http links to onExternal. Unresolved wikilinks render dimmed and inert.
 //
-//  Doc: Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md
+//  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md
 //
 
 import SwiftUI

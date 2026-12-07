@@ -162,13 +162,18 @@ import Foundation
         // Context assembler: Knowledge state plus recent changes, bounded, escaped, empty when idle.
         let empty = Chronicle(directory: base.appendingPathComponent("Empty", isDirectory: true))
         check(OverseerContext().promptBlock(root: vault, chronicle: empty).isEmpty, "idle context not empty")
-        let sky = OverseerContext(knowledge: .init(mode: .constellation, note: nil, editing: false,
+        let sky = OverseerContext(knowledge: .init(mode: .starchart, note: nil, editing: false,
                                                    pointedAt: vault.appendingPathComponent("People/Mira.md")), knowledgeVisible: true)
         let skyState = sky.stateJSON(root: vault, chronicle: empty)
         let skyWindow = skyState["knowledge_window"] as? [String: Any] ?? [:]
-        check(skyWindow["view"] as? String == "constellation" && skyWindow["star_under_pointer"] as? String == "People/Mira.md"
+        check(skyWindow["view"] as? String == "starchart" && skyWindow["star_under_pointer"] as? String == "People/Mira.md"
               && skyWindow["on_screen"] as? Bool == true && skyWindow["open_note"] == nil, "sky context \(skyWindow)")
         check(skyState["changed_last_24h"] == nil, "changes without history")
+        let inSystem = OverseerContext(knowledge: .init(mode: .starchart, note: nil, editing: false, pointedAt: nil,
+                                                        system: "People"), knowledgeVisible: true)
+        let systemWindow = inSystem.stateJSON(root: vault, chronicle: empty)["knowledge_window"] as? [String: Any] ?? [:]
+        check(systemWindow["open_solar_system"] as? String == "People" && sky.stateJSON(root: vault, chronicle: empty)
+              .description.contains("open_solar_system") == false, "open solar system reaches the context")
         let reader = OverseerContext(knowledge: .init(mode: .reader, note: vault.appendingPathComponent("Projects/Atlas.md"),
                                                       editing: true, pointedAt: vault.appendingPathComponent("People/Mira.md")))
         let readerState = reader.stateJSON(root: vault, chronicle: chronicle)
@@ -209,9 +214,9 @@ import Foundation
         check(!noop.linked && noop.previous == noop.written, "no-op link")
         check(try !KnowledgeEdits.undo(noop, root: vault, chronicle: chronicle, reason: .editor), "undo of a no-op")
 
-        // Selected stars reach the context in the Constellation View only, bounded.
+        // Selected stars reach the context in the Starchart only, bounded.
         let picked = (0..<25).map { vault.appendingPathComponent("p\($0).md") }
-        let selectedState = OverseerContext(knowledge: .init(mode: .constellation, note: nil, editing: false, pointedAt: nil,
+        let selectedState = OverseerContext(knowledge: .init(mode: .starchart, note: nil, editing: false, pointedAt: nil,
                                                              selected: picked)).stateJSON(root: vault, chronicle: empty)
         let selectedWindow = selectedState["knowledge_window"] as? [String: Any] ?? [:]
         check((selectedWindow["selected_stars"] as? [String])?.count == OverseerContext.maxSelected
@@ -233,7 +238,9 @@ import Foundation
         check(titles("budg") == ["Atlas Budget"], "word prefix")
         check(titles("las").count == 3 && titles("la").isEmpty, "substring needs 3")
         let skyItems = OverseerPalette.items(for: "constel", notes: paletteNotes, pendingReviews: 0)
-        check(skyItems.first?.action == .constellation, "constellation command")
+        check(skyItems.first?.action == .starchart, "starchart command")
+        check(OverseerPalette.items(for: "starchart", notes: paletteNotes, pendingReviews: 0).first?.title == "The Starchart",
+              "the Starchart by name")
         check(titles("review", 3).first == "Review 3 AI changes", "review command first \(titles("review", 3))")
         check(titles("review", 1).first == "Review 1 AI change", "singular")
         let historyItems = OverseerPalette.items(for: "history mira", notes: paletteNotes, pendingReviews: 0)

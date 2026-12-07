@@ -8,12 +8,12 @@
 //  right-click) and a rendered-markdown reader on the right. [[Wikilinks]] jump between notes (Back walks the trail);
 //  the page header carries Home / optional AI connections / Edit / Delete (→ Trash) / Reveal in Finder. Every edit/create/delete commits
 //  locally and DEBOUNCE-syncs to the cloud MCP (VaultActivity.markChanged → the sidebar status line).
-//  The page opens in the "Constellation View" graph (Graph/NightSkyView.swift — the default);
+//  The page opens in the Starchart (Graph/NightSkyView.swift — the default);
 //  SkyDoor buttons in its header swap between it and the reader (⌘⇧G). Click a star to read that note; Back (or Esc) returns to the sky where you left it.
 //
 //  Replaced the old DatabaseView (a dev CycleStore-summaries inspector, still in Dev Tools via
 //  SummariesView). Data: VaultTree.swift · rendering: MarkdownView.swift.
-//  Doc: Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md
+//  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md
 //
 
 import SwiftUI
@@ -42,9 +42,11 @@ struct KnowledgeView: View {
     @State private var showNoteHistory = false
     /// AI changes (nightly updates) awaiting Keep or Revert, and the Review sheet.
     @State private var pendingReviews = 0
+    /// The notes those changes touched: they pulse in the Starchart until reviewed.
+    @State private var reviewURLs: Set<URL> = []
     @State private var showAIReview = false
     @Environment(AppState.self) private var appState: AppState?
-    /// The last link made in the Constellation View, with its Undo (the command surface).
+    /// The last link made in the Starchart, with its Undo (the command surface).
     @State private var linkNotice: LinkNotice?
     private struct LinkNotice: Identifiable {
         let id = UUID()
@@ -79,7 +81,7 @@ struct KnowledgeView: View {
     @State private var createParent: URL?     // nil = the vault root
     @State private var createName = ""
 
-    // The Night Sky graph view — the window OPENS here (Constellation View is the default; the
+    // The Night Sky graph view — the window OPENS here (the Starchart is the default; the
     // Reader door leads to the split view). The model outlives toggles, so the sky keeps its
     // camera and star positions across reader trips; `cameFromSky` makes Back return to the sky
     // after a star click.
@@ -169,7 +171,7 @@ struct KnowledgeView: View {
         }
     }
 
-    /// The Constellation View takes the whole window (the planetarium moment). The top-left
+    /// The Starchart takes the whole window (the planetarium moment). The top-left
     /// "Reader" door, Esc, and ⌘⇧G all lead back.
     private var skyPane: some View {
         NightSkyView(vault: vault, vaultLoaded: loaded, model: skyModel,
@@ -178,11 +180,13 @@ struct KnowledgeView: View {
                      onExit: { requestMode(.reader) },
                      commands: SkyCommands(history: { url in Task { await presentHistory(url) } },
                                            link: { sources, target in Task { await linkFromSky(sources, to: target) } },
-                                           ask: { askSidekick(about: $0) }))
+                                           ask: { askSidekick(about: $0) }),
+                     interactive: true,
+                     attention: reviewURLs)
             .overlay(alignment: .top) { linkNoticeView }
     }
 
-    // MARK: The command surface (Constellation View actions)
+    // MARK: The command surface (Starchart actions)
 
     @ViewBuilder
     private var linkNoticeView: some View {
@@ -273,7 +277,9 @@ struct KnowledgeView: View {
         let v = KnowledgeVault.load()
         vault = v
         loaded = true
-        pendingReviews = await Task.detached(priority: .utility) { Chronicle.shared.pendingReviews().count }.value
+        let paths = await Task.detached(priority: .utility) { Chronicle.shared.pendingReviews().map(\.path) }.value
+        pendingReviews = paths.count
+        reviewURLs = v.map { root in Set(paths.map { root.root.appendingPathComponent($0) }) } ?? []
         let enabled = await MirrorClient.shared.isEnabled
         guard !Task.isCancelled else { return }
         mirrorEnabled = enabled
@@ -293,9 +299,10 @@ struct KnowledgeView: View {
     /// but release transient focus, sheets, hover, and the app-wide editing/navigation gates.
     private var overseerFocus: OverseerContext.Knowledge? {
         guard isPresented else { return nil }
-        return .init(mode: mode == .sky ? .constellation : .reader, note: mode == .reader ? selection : nil,
+        return .init(mode: mode == .sky ? .starchart : .reader, note: mode == .reader ? selection : nil,
                      editing: editing, pointedAt: skyModel.hoverInfo?.url,
-                     selected: mode == .sky ? skyModel.selection : [])
+                     selected: mode == .sky ? skyModel.selection : [],
+                     system: mode == .sky ? skyModel.focusedSystem.flatMap(skyModel.systemName) : nil)
     }
 
     private func deactivate() {
@@ -801,7 +808,7 @@ struct KnowledgeView: View {
             if mode == .reader, canGoBack || cameFromSky {
                 Button(action: requestBack) { Label("Back", systemImage: "chevron.left") }
                     .buttonStyle(BackButtonStyle())
-                    .help(canGoBack ? "Previous note" : "Back to the constellation")
+                    .help(canGoBack ? "Previous note" : "Back to the Starchart")
             }
             Spacer(minLength: 20)
             if pendingReviews > 0 && !editing {
@@ -825,7 +832,7 @@ struct KnowledgeView: View {
                 }
             }
             SkyDoor(icon: mode == .sky ? "doc.plaintext" : "sparkles",
-                    label: mode == .sky ? "Reader View" : "Constellation View") {
+                    label: mode == .sky ? "Reader View" : "Starchart") {
                 requestMode(mode == .sky ? .reader : .sky)
             }
             if mode == .reader, selection != nil {

@@ -105,7 +105,7 @@ the original target is still valid. The tool itself never pastes or sends text. 
 fenced by the run ID; cancellation closes an in-flight Summary reader, and JSON-RPC retries reuse
 the same completed tool result. Background model work has no quick-action capability.
 
-The same runs also receive the Overseer actions (`overseer_*`): showing notes in the Constellation
+The same runs also receive the Overseer actions (`overseer_*`): showing notes in the Starchart
 View, opening a note's History window, reading the knowledge base's history, restoring a note version and linking two notes, each
 recorded in the Chronicle. Every command prompt also carries a bounded SENTIENT STATE block (the
 Knowledge window's open note or pointed-at star, and the last day's note changes) as background

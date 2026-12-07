@@ -10,7 +10,7 @@ editing vault files with the shell.
 
 | Tool | Risk | What it does |
 |---|---|---|
-| `overseer_show_notes` | interface | Opens Knowledge on the Constellation View with up to 12 notes lit and labelled for about 30 seconds; optionally opens one in the reader. Coming back from that note starts the fade at once, over 2.6 s like the "you were just here" highlight. |
+| `overseer_show_notes` | interface | Opens Knowledge on the Starchart (closing an open solar system) with up to 12 notes lit and labelled for about 30 seconds; optionally opens one in the reader. Coming back from that note starts the fade at once, over 2.6 s like the "you were just here" highlight. |
 | `overseer_open_history` | interface | Opens a note in the reader with its History window showing, for the user to browse and restore from. If unsaved edits hold the navigation, the window is not forced open. |
 | `overseer_open_review` | interface | Opens Knowledge's Review sheet: the nightly update's unreviewed changes, for the user to keep or revert. Never decides for them. |
 | `overseer_knowledge_changes` | read | Chronicle change events from the last N hours (default 24), grouped by note, each with who caused it. |
@@ -43,8 +43,8 @@ changes the knowledge base, always recorded in the Chronicle before and after
 next to the proactive-card context: **SENTIENT STATE (background context only)**. It holds:
 
 - `knowledge_window` (only while Knowledge is the current page): `view` (`reader` or
-  `constellation`), `on_screen`, `open_note` and whether an edit may be unsaved (reader), or
-  `star_under_pointer` and `selected_stars` (Constellation View, at most 20).
+  `starchart`), `on_screen`, `open_note` and whether an edit may be unsaved (reader), or
+  `star_under_pointer`, `selected_stars` (at most 20) and `open_solar_system` (the Starchart).
 - `ai_changes_awaiting_review`: how many nightly-update changes the user has not kept or reverted.
 - `changed_last_24h`: how many notes the Chronicle saw change and the 8 most recent, each with its
   kinds of change and who made them.
@@ -62,7 +62,7 @@ While Sidekick's notch field is open, up to five matching notes and Sentient com
 the text (`Palette/OverseerPalette.swift`, rows drawn by `NotchPaletteList` in `NotchView`).
 
 - **Matches:** note titles (exact, then prefix, then word start, then anywhere for 3+ characters)
-  and commands: **Constellation View**, **Review AI changes** (with the waiting count). Verbs
+  and commands: **The Starchart**, **Review AI changes** (with the waiting count). Verbs
   narrow a note match: `open atlas`, `history atlas`, `find atlas` / `show atlas` (lit in the sky).
 - **Keys:** ↓/↑ highlight a row, ⏎ runs it, a click runs any row. With nothing highlighted, ⏎ sends
   the text to Sidekick exactly as before, so the palette never takes a request away. Text over 40
@@ -89,7 +89,7 @@ the text (`Palette/OverseerPalette.swift`, rows drawn by `NotchPaletteList` in `
 | updating | the knowledge base is being built or updated | violet halo, gentle pulse |
 
 The most specific state wins (finish, then question, then work, then the open field, then knowledge
-updates). The Constellation View's HUD names the state under its title in the halo's colour.
+updates). The Starchart's HUD names the state under its title in the halo's colour.
 
 It is never published per frame. `NightSkyModel.easePresence` reads `OverseerPresence.current()`
 inside the frame tick and eases (about 0.4 s) toward the state's look: `diskEnergy` scales the disk's
@@ -104,7 +104,7 @@ light, `spinRate` advances `diskPhase` (the shader's disk clock, so speed change
 | `Actions/OverseerAction.swift` | The vocabulary: `OverseerRisk`, `OverseerAction`, `OverseerInterface`, `OverseerActionContext`, argument checking (`OverseerArguments`), note resolution (`OverseerNotes`), errors. |
 | `Actions/OverseerActionRegistry.swift` | The list, the agent instructions, the MCP schemas and `invoke`. |
 | `Actions/KnowledgeActions.swift` | The seven actions above. |
-| `KnowledgeEdits.swift` | Recorded, undoable note edits shared by actions (reason `agent`) and the Constellation View's command surface (reason `editor`): `link`, `undo`, `note(for:)`. |
+| `KnowledgeEdits.swift` | Recorded, undoable note edits shared by actions (reason `agent`) and the Starchart's command surface (reason `editor`): `link`, `undo`, `note(for:)`. |
 | `Palette/OverseerPalette.swift` | The notch command palette's matching. |
 | `OverseerPresence.swift` | The presence signal: states, how they resolve, how each looks. (`current()` lives in `OverseerStage.swift`.) |
 | `OverseerContext.swift` | The context assembler: the SENTIENT STATE block. |

@@ -235,7 +235,7 @@ struct HomeKnowledgeShowcase: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             if let selected, let graph = sky.graph {
-                ShowcaseBackButton(title: "Back to the constellation", identifier: "personalSetup.knowledge.back") {
+                ShowcaseBackButton(title: "Back to the Starchart", identifier: "personalSetup.knowledge.back") {
                     sky.highlight(selected.url)
                     navigate(to: nil)
                 }
@@ -270,7 +270,7 @@ struct HomeKnowledgeShowcase: View {
                 .accessibilityIdentifier("personalSetup.knowledge.note." +
                     (Note.allCases.first { $0.title == selected.title }?.rawValue ?? "selected"))
             } else {
-                // Exactly the production constellation view, model, simulation, renderer and
+                // Exactly the production Starchart view, model, orbits, renderer and
                 // event catcher. No KnowledgeVault is loaded and every URL stays in this sample.
                 NightSkyView(vault: nil, model: sky,
                              animationsEnabled: isActive && !reducedMotion, showsHUD: false,
@@ -284,11 +284,11 @@ struct HomeKnowledgeShowcase: View {
                         sky.fitToContent(in: size)
                     }
                     .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Example knowledge constellation")
+                    .accessibilityLabel("Example knowledge Starchart")
                     .accessibilityIdentifier("personalSetup.knowledge.sky")
                 if !compact, let graph = sky.graph {
                     HStack {
-                        MonoCaps("\(graph.nodes.count) NOTES · \(graph.domains.count) CONSTELLATIONS",
+                        MonoCaps("\(graph.nodes.count) NOTES · \(graph.domains.count) SOLAR SYSTEMS",
                                  size: 8, tracking: 1.3, color: Theme.faint)
                         Spacer()
                         Text("Hover, drag, or zoom").font(.system(size: 10.5)).foregroundStyle(SidekickStyle.secondary)

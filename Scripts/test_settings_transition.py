@@ -286,16 +286,16 @@ struct BackButtonStyle: ButtonStyle {
         }
         shared.reset()
         let direct = await HomePageEntrance.wait(animate: false, reducedMotion: false)
-        check(direct, "direct route incorrectly delayed/cancelled constellation")
+        check(direct, "direct route incorrectly delayed/cancelled Starchart")
         let reduced = await HomePageEntrance.wait(animate: true, reducedMotion: true)
-        check(reduced, "Reduce Motion incorrectly cancelled immediate constellation")
+        check(reduced, "Reduce Motion incorrectly cancelled immediate Starchart")
         let pending = Task { await HomePageEntrance.wait(animate: true, reducedMotion: false) }
         pending.cancel()
         let cancelled = await pending.value
         check(!cancelled, "cancelled page entrance can still make hidden sky ready")
         let began = ContinuousClock.now
         let visible = await HomePageEntrance.wait(animate: true, reducedMotion: false)
-        check(visible && began.duration(to: .now) >= .milliseconds(450), "constellation did not wait for page reveal")
+        check(visible && began.duration(to: .now) >= .milliseconds(450), "Starchart did not wait for page reveal")
         let nav = MainNavigation()
         nav.show(.knowledge)
         let obsolete = Task { await HomePageEntrance.wait(animate: true, reducedMotion: false) }

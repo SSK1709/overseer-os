@@ -48,7 +48,7 @@ logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`)
 - **Reader → History** (clock icon, reading mode): every recorded version of the open note, newest
   first, labelled by reason ("Changed by Sidekick" for `agent`); the lines added and removed in the selected version; **Restore this
   version**, which first records the current text so a restore can itself be undone.
-- **Constellation "changed recently" shimmer:** `SkyGraph.build` marks notes with created/edited
+- **Starchart "changed recently" shimmer:** `SkyGraph.build` marks notes with created/edited
   events in the last 36 hours. Before the earliest snapshot, the file date still fills the gap, so the
   shimmer is never worse than before; once history covers the window, a rewrite that touches dates but
   not text no longer lights the sky.

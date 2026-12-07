@@ -214,14 +214,14 @@ import SwiftUI
         try await click("personalSetup.preview.close")
 
         try await click("personalSetup.feature.knowledge")
-        checks["knowledge_starts_with_constellation"] = find("personalSetup.knowledge.sky") != nil
+        checks["knowledge_starts_with_starchart"] = find("personalSetup.knowledge.sky") != nil
             && find("personalSetup.knowledge.note.project") == nil
         if presentationCapture { try await capture("showcase-knowledge-wide") }
         try await click("personalSetup.knowledge.person")
         checks["knowledge_person_node_opens_note"] = find("personalSetup.knowledge.note.person") != nil
         if presentationCapture { try await capture("showcase-knowledge-person") }
         try await click("personalSetup.knowledge.back")
-        checks["knowledge_back_restores_constellation"] = find("personalSetup.knowledge.sky") != nil
+        checks["knowledge_back_restores_starchart"] = find("personalSetup.knowledge.sky") != nil
         try await click("personalSetup.knowledge.commitment")
         checks["knowledge_commitment_node_opens_note"] = find("personalSetup.knowledge.note.commitment") != nil
         try await click("personalSetup.preview.close")

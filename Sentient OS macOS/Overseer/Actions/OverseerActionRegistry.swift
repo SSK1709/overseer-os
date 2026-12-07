@@ -26,7 +26,7 @@ nonisolated enum OverseerActionRegistry {
       the user to keep or revert. Use it for "what did the AI change", "review last night's changes".
     - overseer_open_history: open a note's History window for the user. Use it when the user wants to
       see or browse a note's history themselves ("show me the history of X").
-    - overseer_show_notes: open Knowledge with the notes lit in the Constellation View. Use it only when
+    - overseer_show_notes: open Knowledge with the notes lit in the Starchart. Use it only when
       the user wants to see notes, never in the middle of work in another app.
     - overseer_restore_note and overseer_link_notes change notes. Use them only when the user asked for
       that change, and report exactly what the result says changed.

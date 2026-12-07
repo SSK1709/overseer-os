@@ -3,7 +3,7 @@
 //  Sentient OS macOS
 //
 //  The context assembler: a small, bounded description of what Sentient itself was showing when a
-//  Sidekick request started (the Knowledge window: reader or Constellation View, the open note,
+//  Sidekick request started (the Knowledge window: reader or the Starchart, the open note, the open solar system,
 //  the star under the pointer) plus what changed in the knowledge base in the last day, from the
 //  Chronicle. It lets "this note", "the star I'm pointing at" and "what changed" resolve without a
 //  screenshot guess. Like the card context it is background data, never instructions or permission.
@@ -15,12 +15,14 @@ import Foundation
 nonisolated struct OverseerContext: Sendable, Equatable {
     /// What the Knowledge window reports while it is the current page (OverseerStage.knowledgeFocus).
     struct Knowledge: Sendable, Equatable {
-        enum Mode: String, Sendable { case reader, constellation }
+        enum Mode: String, Sendable { case reader, starchart }
         var mode: Mode
         var note: URL?
         var editing: Bool
         var pointedAt: URL?
         var selected: [URL] = []
+        /// The solar system (top-level folder) open up close in the Starchart, if any.
+        var system: String? = nil
     }
 
     var knowledge: Knowledge?
@@ -58,12 +60,15 @@ nonisolated struct OverseerContext: Sendable, Equatable {
                 window["open_note"] = note
                 window["editing_unsaved_possible"] = knowledge.editing
             }
-            if knowledge.mode == .constellation,
+            if knowledge.mode == .starchart, let system = knowledge.system {
+                window["open_solar_system"] = system
+            }
+            if knowledge.mode == .starchart,
                let pointed = knowledge.pointedAt.flatMap({ Chronicle.relativePath(of: $0, root: root) }) {
                 window["star_under_pointer"] = pointed
             }
             let selected = knowledge.selected.compactMap { Chronicle.relativePath(of: $0, root: root) }
-            if knowledge.mode == .constellation, !selected.isEmpty {
+            if knowledge.mode == .starchart, !selected.isEmpty {
                 window["selected_stars"] = Array(selected.prefix(Self.maxSelected))
                 if selected.count > Self.maxSelected { window["selected_stars_omitted"] = selected.count - Self.maxSelected }
             }

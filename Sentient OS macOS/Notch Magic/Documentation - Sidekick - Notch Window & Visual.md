@@ -14,7 +14,7 @@ lets you type, streams the work, and retracts back into the cutout. This doc is 
 | `IslandLauncher.swift` | `NotchEntryHandle`: frosted 72 × 6 pt menu-bar handles on notchless displays and invisible native targets over hardware cutouts. Includes native press/hold, accessibility activation, and a cached wallpaper crop. |
 | `NotchShape.swift` | The silhouette (animatable corner radii) and `NotchSkirtShape`, its open twin the glow strokes (concave top corners + sides + rounded bottom, never the flat top edge). |
 | `NotchSpace.swift` | A SkyLight private-API wrapper that pins the panel into a top-level window-server space so it never slides during the Spaces swipe. Best-effort; nil falls back to the public behavior. |
-| `SpinningLogo.swift` | Shared `WebsiteLogoMark`, ported from the active website header SVG. `SpinningLogo` animates its diffuse halo at 13 s idle / 2 s while running. Also the Constellation View's sun. |
+| `SpinningLogo.swift` | Shared `WebsiteLogoMark`, ported from the active website header SVG. `SpinningLogo` animates its diffuse halo at 13 s idle / 2 s while running. (The Starchart's centre is now a black hole, StarchartSpace.metal.) |
 
 Design language: a softly shaded hardware cutout within continuous dark underlit glass; the AI spectrum is `GlowHalo.stops` (the same stops the
 website logo spins); plain system type for live and submitted speech; serif italic for notices; mono for the machine
@@ -133,7 +133,7 @@ the window owns its size, and its hosting view does not resize it to the text do
 
 ## Related docs
 
-`Notch Magic/Documentation - Sidekick - General.md`, `Views/Documentation - Views - Home, Processing & Shared UI.md` (`GlowHalo`, the design language), `Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md` (the logo as the sun). The original inspiration was the open-source DynamicNotch app (its `notchSize` extension, fixed-canvas panel, corner-radius match, and SkyLight space delegation were the pieces used or adapted).
+`Notch Magic/Documentation - Sidekick - General.md`, `Views/Documentation - Views - Home, Processing & Shared UI.md` (`GlowHalo`, the design language), `Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md` (the Starchart). The original inspiration was the open-source DynamicNotch app (its `notchSize` extension, fixed-canvas panel, corner-radius match, and SkyLight space delegation were the pieces used or adapted).
 
 ## Provider-plan recovery actions
 

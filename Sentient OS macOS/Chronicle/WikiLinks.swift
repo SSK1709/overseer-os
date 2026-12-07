@@ -2,7 +2,7 @@
 //  WikiLinks.swift
 //  Sentient OS macOS
 //
-//  The one [[wikilink]] extractor, shared by the constellation (SkyGraph) and the Chronicle's
+//  The one [[wikilink]] extractor, shared by the Starchart (SkyGraph) and the Chronicle's
 //  link events, so both agree on what counts as a link: `[[X|alias]]` and `[[X#heading]]` both
 //  target X. Targets are returned as written; resolving them to notes is the caller's job.
 //  Doc: Chronicle/Documentation - Chronicle (Knowledge History).md

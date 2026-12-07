@@ -2,10 +2,12 @@
 //  SkyRenderer.swift
 //  Sentient OS macOS
 //
-//  All Canvas drawing for the Night Sky, painter's order: parallax stardust → constellation
-//  watermark labels → the center breath → threads (resting, then ignited) → photon pulses →
-//  stars (halo/core/ring; the root sun wears the one rotating magic-gradient ring on screen) →
-//  note titles (semantic zoom). Stateless: reads NightSkyModel each frame.
+//  All Canvas drawing for the Starchart, painter's order: orbit rings (the hovered or open solar
+//  system) → solar-system names → the center breath → threads (resting, then ignited) → photon
+//  pulses → bodies (stars with spikes; planets glow like stars and, up close, show a lit, turning
+//  globe) → the attention pulse → the command layer → note titles (semantic zoom).
+//  The space, the black hole and its disk are StarchartSpace.metal, underneath. Stateless: reads
+//  NightSkyModel each frame.
 //
 //  Performance rules inherited from Orb.swift: no per-frame blur filters — every glow here is a
 //  layered radial gradient; resting threads batch into two stroked Paths.
@@ -15,7 +17,7 @@ import SwiftUI
 
 struct SkyRenderer {
 
-    /// Ten desaturated constellation hues (assigned biggest-domain-first, wrapping if needed).
+    /// Ten desaturated solar-system hues (assigned biggest-domain-first, wrapping if needed).
     /// Kept as components so cores can be mixed toward white without Color introspection.
     private static let palette: [(r: Double, g: Double, b: Double)] = [
         (1.00, 0.80, 0.55),  // gold
@@ -65,7 +67,7 @@ struct SkyRenderer {
     // MARK: The frame
 
     static func draw(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel, t: TimeInterval) {
-        guard let graph = model.graph, let sim = model.sim else { return }
+        guard let graph = model.graph, let sim = model.orbits else { return }
         let cam = model.camera
         let zf = CGFloat(pow(Double(cam.zoom), 0.62))          // star sizes scale sub-linearly
 
@@ -79,15 +81,17 @@ struct SkyRenderer {
             return model.focusNeighbors.union([f])
         }()
 
-        // Space and the singularity are rendered per pixel by OverseerSpace.metal underneath.
-        drawConstellationLabels(ctx, size: size, model: model, graph: graph, sim: sim,
-                                reveal: threadReveal, dim: 1 - 0.5 * model.focusBlend)
+        // Space and the singularity are rendered per pixel by StarchartSpace.metal underneath.
+        drawOrbitRings(ctx, size: size, model: model, sim: sim)
+        drawSystemLabels(ctx, size: size, model: model, graph: graph, sim: sim,
+                         reveal: threadReveal, dim: 1 - 0.5 * model.focusBlend)
         drawBreath(ctx, size: size, model: model, t: t, reveal: threadReveal)
         drawThreads(ctx, size: size, model: model, graph: graph, sim: sim,
                     reveal: threadReveal, focusSet: focusSet, zf: zf)
         drawPulses(ctx, size: size, model: model, graph: graph, sim: sim, t: t, reveal: threadReveal)
         drawStars(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf,
                   starReveal: starReveal, focusSet: focusSet)
+        drawAttention(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf, reveal: starReveal)
         drawCommandLayer(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf)
         drawTitles(ctx, size: size, model: model, graph: graph, sim: sim, zf: zf,
                    reveal: starReveal, focusSet: focusSet)
@@ -96,7 +100,7 @@ struct SkyRenderer {
     /// The command surface: a slowly turning ring around each selected star, and the thread being
     /// drawn while the user ⌥-drags from one star toward another.
     private static func drawCommandLayer(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
-                                         graph: SkyGraph, sim: SkySimulation, t: TimeInterval, zf: CGFloat) {
+                                         graph: SkyGraph, sim: StarchartOrbits, t: TimeInterval, zf: CGFloat) {
         let ring = Color(red: 0.55, green: 0.92, blue: 1.0)
         func ringPath(_ i: Int, scale: CGFloat) -> (Path, CGPoint) {
             let p = model.toScreen(sim.pos[i], size: size)
@@ -127,15 +131,82 @@ struct SkyRenderer {
                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: drag.target == nil ? [6, 5] : []))
     }
 
-    /// The singularity's shadow radius on screen (OverseerSpace.metal renders the hole around it).
-    static func horizonRadius(_ zf: CGFloat) -> CGFloat { 34 * zf }
+    // MARK: Solar systems
+
+    /// How much a body is dimmed because another solar system is open (1 = not at all).
+    static func systemVisibility(_ i: Int, model: NightSkyModel) -> Double {
+        guard let shown = model.shownSystem, model.systemBlend > 0 else { return 1 }
+        return model.system(of: i) == shown ? 1 : 1 - 0.85 * model.systemBlend
+    }
+
+    /// A body's orbit as a screen path (an ellipse with its centre body at one focus).
+    private static func orbitPath(_ o: StarchartOrbit, around c: CGPoint, transform: CGAffineTransform) -> Path {
+        let b = o.a * sqrt(max(0, 1 - o.e * o.e))
+        let rect = CGRect(x: -o.a * o.e - o.a, y: -b, width: 2 * o.a, height: 2 * b)
+        let local = CGAffineTransform(rotationAngle: o.periapsis).concatenating(CGAffineTransform(translationX: c.x, y: c.y))
+        return Path(ellipseIn: rect).applying(local.concatenating(transform))
+    }
+
+    /// The open solar system's orbits (and, in the galaxy, faintly the hovered system's), so its
+    /// planets read as going round their star. Dwarf planets' eccentric orbits are dashed.
+    private static func drawOrbitRings(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel, sim: StarchartOrbits) {
+        let transform = model.worldTransform(size: size)
+        func rings(_ s: Int, alpha: Double, boundary: Bool) {
+            guard alpha > 0.01, sim.systems.indices.contains(s) else { return }
+            let sys = sim.systems[s]
+            let c = sim.pos[sys.star]
+            let tint = domainColor(sys.domain, alpha: 1)
+            for p in sys.planets {
+                guard let o = sim.orbit(of: p) else { continue }
+                let path = orbitPath(o, around: c, transform: transform)
+                ctx.stroke(path, with: .color(tint.opacity(0.16 * alpha)),
+                           style: StrokeStyle(lineWidth: 0.8, dash: o.dwarf ? [3, 4] : []))
+            }
+            if boundary {
+                let edge = StarchartOrbit(a: sys.extent + 9, e: 0, periapsis: 0, phase: 0, omega: 0, dwarf: false, spinRate: 0)
+                ctx.stroke(orbitPath(edge, around: c, transform: transform),
+                           with: .color(tint.opacity(0.32 * alpha)), lineWidth: 1)
+            }
+        }
+        if let shown = model.shownSystem { rings(shown, alpha: model.systemBlend, boundary: false) }
+        if let hovered = model.hoveredSystemShown, hovered != model.shownSystem {
+            rings(hovered, alpha: model.hoveredSystemBlend * (1 - model.systemBlend) * 0.8, boundary: true)
+        }
+    }
+
+    /// Notes waiting for the user (AI changes to review): an amber ring that keeps expanding
+    /// outward, and a steady warm glow.
+    private static func drawAttention(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
+                                      graph: SkyGraph, sim: StarchartOrbits, t: TimeInterval, zf: CGFloat, reveal: Double) {
+        guard !model.attentionSet.isEmpty, reveal > 0.05 else { return }
+        let amber = (r: 1.0, g: 0.74, b: 0.32)
+        var light = ctx
+        light.blendMode = .plusLighter
+        for i in model.attentionSet where graph.nodes.indices.contains(i) && !graph.nodes[i].isRoot {
+            let p = model.toScreen(sim.pos[i], size: size)
+            guard p.x > -60, p.x < size.width + 60, p.y > -60, p.y < size.height + 60 else { continue }
+            let vis = systemVisibility(i, model: model) * reveal
+            let r = max(bodyRadius(graph.nodes[i], zf: zf, close: model.systemBlend), 3)
+            let phase = (t / 2.2 + graph.nodes[i].twinklePhase).truncatingRemainder(dividingBy: 1)
+            let ringR = r * (1.8 + 3.2 * phase)
+            ctx.stroke(circle(p, ringR), with: .color(Color(red: amber.r, green: amber.g, blue: amber.b,
+                                                            opacity: 0.75 * (1 - phase) * vis)), lineWidth: 1.3)
+            let glowR = r * 4
+            light.fill(circle(p, glowR), with: .radialGradient(
+                Gradient(colors: [Color(red: amber.r, green: amber.g, blue: amber.b, opacity: 0.22 * vis), .clear]),
+                center: p, startRadius: 0, endRadius: glowR))
+        }
+    }
+
+    /// The singularity's shadow radius on screen (StarchartSpace.metal renders the hole).
+    static func horizonRadius(zoom: CGFloat) -> CGFloat { StarchartGeometry.shadowRadius * zoom }
 
     /// How far (screen px) labels and hit-testing keep clear of the singularity's center.
-    private static func sunClearance(_ zf: CGFloat) -> CGFloat { horizonRadius(zf) * 2.2 }
+    private static func sunClearance(zoom: CGFloat) -> CGFloat { horizonRadius(zoom: zoom) * 1.25 }
 
     /// Threads into the singularity run to the shadow's edge and fade out over this distance
     /// from the center, so they sink into the disk's light instead of stopping short.
-    private static func threadFadeStart(_ zf: CGFloat) -> CGFloat { horizonRadius(zf) * 3.2 }
+    private static func threadFadeStart(zoom: CGFloat) -> CGFloat { horizonRadius(zoom: zoom) * 2.4 }
 
     /// Shading for a root thread: `outerColor` at the note, dissolving to nothing at `inner`
     /// (the shadow's edge) over the last stretch inside the accretion disk.
@@ -182,13 +253,13 @@ struct SkyRenderer {
     // MARK: Threads
 
     private static func drawThreads(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
-                                    graph: SkyGraph, sim: SkySimulation,
+                                    graph: SkyGraph, sim: StarchartOrbits,
                                     reveal: Double, focusSet: Set<Int>, zf: CGFloat) {
         guard reveal > 0.01 else { return }
         let dim = 1 - 0.55 * model.focusBlend
         let root = graph.rootIndex
-        let horizon = horizonRadius(zf)
-        let fadeLength = threadFadeStart(zf) - horizon
+        let horizon = horizonRadius(zoom: model.camera.zoom)
+        let fadeLength = threadFadeStart(zoom: model.camera.zoom) - horizon
 
         /// Endpoints with the root's end pulled back to the shadow's edge. `sinks` = the second
         /// point is the root end (endpoints are swapped so the note always comes first).
@@ -203,20 +274,29 @@ struct SkyRenderer {
 
         // Resting threads batch into two paths (one stroke call each); threads into the
         // singularity are stroked one by one so they can fade into it.
+        // Inside an open solar system, its own threads stay; the rest fade back.
+        let away = 1 - 0.85 * model.systemBlend
+        func edgeVisibility(_ e: SkyEdge) -> Double {
+            min(systemVisibility(e.a, model: model), systemVisibility(e.b, model: model))
+        }
         var same = Path()
         var cross = Path()
+        var inside = Path()
         for e in graph.edges {
             guard let (a, b, sinks) = endpoints(e) else { continue }
+            let vis = edgeVisibility(e)
             if sinks {
-                let c = Color.white.opacity((e.sameDomain ? 0.075 : 0.05) * reveal * dim)
+                let c = Color.white.opacity((e.sameDomain ? 0.075 : 0.05) * reveal * dim * vis)
                 var p = Path(); p.move(to: a); p.addLine(to: b)
                 ctx.stroke(p, with: sinkingShading(from: a, to: b, outerColor: c, innerColor: c,
                                                    fadeLength: fadeLength), lineWidth: 0.8)
-            } else if e.sameDomain { same.move(to: a); same.addLine(to: b) }
+            } else if vis > 0.99 && model.systemBlend > 0 { inside.move(to: a); inside.addLine(to: b) }
+            else if e.sameDomain { same.move(to: a); same.addLine(to: b) }
             else { cross.move(to: a); cross.addLine(to: b) }
         }
-        ctx.stroke(same, with: .color(.white.opacity(0.075 * reveal * dim)), lineWidth: 0.8)
-        ctx.stroke(cross, with: .color(.white.opacity(0.05 * reveal * dim)), lineWidth: 0.8)
+        ctx.stroke(inside, with: .color(.white.opacity(0.10 * reveal * dim)), lineWidth: 0.9)
+        ctx.stroke(same, with: .color(.white.opacity(0.075 * reveal * dim * away)), lineWidth: 0.8)
+        ctx.stroke(cross, with: .color(.white.opacity(0.05 * reveal * dim * away)), lineWidth: 0.8)
 
         // Ignited threads: the focused star's edges light up as domain→domain gradients.
         func ignite(_ center: Int, intensity: Double) {
@@ -254,7 +334,7 @@ struct SkyRenderer {
     // MARK: Photon pulses (one synapse firing at a time)
 
     private static func drawPulses(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
-                                   graph: SkyGraph, sim: SkySimulation, t: TimeInterval, reveal: Double) {
+                                   graph: SkyGraph, sim: StarchartOrbits, t: TimeInterval, reveal: Double) {
         for pulse in model.pulses {
             guard graph.edges.indices.contains(pulse.edge) else { continue }
             let e = graph.edges[pulse.edge]
@@ -265,11 +345,10 @@ struct SkyRenderer {
             let head = CGPoint(x: a.x + (b.x - a.x) * progress, y: a.y + (b.y - a.y) * progress)
             if let root = graph.rootIndex, e.a == root || e.b == root {
                 // A pulse into (or out of) the singularity dissolves inside the disk.
-                let zf = CGFloat(pow(Double(model.camera.zoom), 0.62))
                 let hole = model.toScreen(sim.pos[root], size: size)
                 let d = (head - hole).length
-                let h = horizonRadius(zf)
-                envelope *= Double(max(0, min(1, (d - h) / (threadFadeStart(zf) - h))))
+                let h = horizonRadius(zoom: model.camera.zoom)
+                envelope *= Double(max(0, min(1, (d - h) / (threadFadeStart(zoom: model.camera.zoom) - h))))
             }
             guard envelope > 0.01 else { continue }
             let tailP = max(0, progress - 0.13)
@@ -300,27 +379,30 @@ struct SkyRenderer {
         return world * zf
     }
 
+    /// The drawn (and hit) radius: up close (`close` → 1) bodies grow so planets read as globes.
+    static func bodyRadius(_ n: SkyNode, zf: CGFloat, close: Double) -> CGFloat {
+        starRadius(n, zf: zf) * (1 + 0.55 * CGFloat(close))
+    }
+
     private static func drawStars(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
-                                  graph: SkyGraph, sim: SkySimulation, t: TimeInterval, zf: CGFloat,
+                                  graph: SkyGraph, sim: StarchartOrbits, t: TimeInterval, zf: CGFloat,
                                   starReveal: Double, focusSet: Set<Int>) {
         let margin: CGFloat = 80
-        // Each constellation's richest note is its lead star, drawn with diffraction spikes.
-        var leaders: [Int: Int] = [:]                  // domain → node index
-        for (i, n) in graph.nodes.enumerated() where !n.isRoot && n.domain >= 0 {
-            if let j = leaders[n.domain], graph.nodes[j].richness >= n.richness { continue }
-            leaders[n.domain] = i
-        }
-        let leaderSet = Set(leaders.values)
+        // Each solar system's star (its folder's richest note) is drawn with diffraction spikes.
+        let leaderSet = Set(sim.systems.map(\.star))
         for (i, n) in graph.nodes.enumerated() {
             let p = model.toScreen(sim.pos[i], size: size)
             guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
             else { continue }
 
             let g = model.glow.indices.contains(i) ? model.glow[i] : 0
-            let dim = (focusSet.isEmpty || focusSet.contains(i)) ? 1.0 : 1.0 - 0.62 * model.focusBlend
+            let dim = ((focusSet.isEmpty || focusSet.contains(i)) ? 1.0 : 1.0 - 0.62 * model.focusBlend)
+                * systemVisibility(i, model: model)
             let twinkle = 0.94 + 0.06 * sin(t * n.twinkleSpeed + n.twinklePhase)
             let bright = twinkle * dim * starReveal
-            let r = starRadius(n, zf: zf)
+            // Up close, the open system's bodies grow; its planets become globes.
+            let close = model.shownSystem != nil && model.system(of: i) == model.shownSystem ? model.systemBlend : 0
+            let r = bodyRadius(n, zf: zf, close: close)
 
             if n.isRoot { continue }      // the singularity is rendered by OverseerSpace.metal
 
@@ -328,7 +410,7 @@ struct SkyRenderer {
             let boost = leaderSet.contains(i) ? 1.0 : 1.5   // every node but the lead stars, +50%
 
             // Nanites read as points of light, not shapes: a Gaussian-like bloom in the
-            // constellation hue around a white-hot core. Additive blending, so overlapping light
+            // solar system's hue around a white-hot core. Additive blending, so overlapping light
             // sums the way it does on a camera sensor.
             var light = ctx
             light.blendMode = .plusLighter
@@ -363,7 +445,53 @@ struct SkyRenderer {
                 .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35),
                 .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)]),
                 center: p, startRadius: 0, endRadius: coreR))
+
+            // Up close, a planet is a globe: lit on the side facing its star, with meridians that
+            // sweep across as it turns. The glow above stays, so it still shines like a star.
+            if close > 0.05, !leaderSet.contains(i), let s0 = model.system(of: i), sim.systems.indices.contains(s0) {
+                let star = model.toScreen(sim.pos[sim.systems[s0].star], size: size)
+                drawGlobe(ctx, at: p, r: r * 0.95, toward: star, domain: n.domain, richness: s,
+                          spin: sim.spinPhase(i), tilt: n.twinklePhase, alpha: close * dim * starReveal)
+            }
         }
+    }
+
+    /// A small turning planet: a shaded disc lit from `toward`, three meridians on a tilted axis
+    /// (their width follows the spin), and a thin bright limb on the lit side.
+    private static func drawGlobe(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, toward light: CGPoint,
+                                  domain: Int, richness s: Double, spin: Double, tilt: Double, alpha: Double) {
+        guard r > 2.5 else { return }
+        var dir = light - p
+        let len = max(dir.length, 0.001)
+        dir = dir * (1 / len)
+        let c = naniteRGB(domain, richness: max(s, 0.35))
+        let lit = CGPoint(x: p.x + dir.x * r * 0.45, y: p.y + dir.y * r * 0.45)
+        let disc = circle(p, r)
+        ctx.fill(disc, with: .radialGradient(Gradient(stops: [
+            .init(color: Color(red: 0.55 + 0.45 * c.r, green: 0.55 + 0.45 * c.g, blue: 0.55 + 0.45 * c.b, opacity: 0.95 * alpha), location: 0),
+            .init(color: Color(red: c.r * 0.6, green: c.g * 0.6, blue: c.b * 0.6, opacity: 0.9 * alpha), location: 0.5),
+            .init(color: Color(red: c.r * 0.08, green: c.g * 0.08, blue: c.b * 0.12, opacity: 0.95 * alpha), location: 1)]),
+            center: lit, startRadius: 0, endRadius: r * 1.9))
+        var globe = ctx
+        globe.clip(to: disc)
+        let axis = 0.35 * sin(tilt)                          // each planet leans its own way
+        globe.translateBy(x: p.x, y: p.y)
+        globe.rotate(by: .radians(axis))
+        for k in 0..<3 {
+            let phase = spin + Double(k) * .pi / 3
+            let w = r * CGFloat(abs(cos(phase)))
+            let front = sin(phase) > 0 ? 0.30 : 0.12          // the near-side meridians read stronger
+            globe.stroke(Path(ellipseIn: CGRect(x: -w, y: -r, width: 2 * w, height: 2 * r)),
+                         with: .color(.white.opacity(front * alpha)), lineWidth: 0.7)
+        }
+        globe.stroke(Path(ellipseIn: CGRect(x: -r, y: -r * 0.22, width: 2 * r, height: r * 0.44)),
+                     with: .color(.white.opacity(0.16 * alpha)), lineWidth: 0.6)   // the equator
+        var limb = ctx
+        limb.blendMode = .plusLighter
+        limb.stroke(disc, with: .linearGradient(Gradient(colors: [.white.opacity(0.55 * alpha), .clear]),
+                                                startPoint: CGPoint(x: p.x + dir.x * r, y: p.y + dir.y * r),
+                                                endPoint: CGPoint(x: p.x - dir.x * r * 0.2, y: p.y - dir.y * r * 0.2)),
+                    lineWidth: 1)
     }
 
     /// Diffraction spikes: four long rays plus four short diagonals, each a thin tapered sliver
@@ -393,27 +521,23 @@ struct SkyRenderer {
 
     // MARK: Labels
 
-    /// Constellation names as star-atlas watermarks under the graph (fade out as you zoom in).
-    private static func drawConstellationLabels(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
-                                                graph: SkyGraph, sim: SkySimulation,
-                                                reveal: Double, dim: Double) {
+    /// Solar-system names as star-atlas watermarks under each system (galaxy view; they fade as
+    /// you zoom in or open a system). The hovered system's name brightens.
+    private static func drawSystemLabels(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
+                                         graph: SkyGraph, sim: StarchartOrbits,
+                                         reveal: Double, dim: Double) {
         let zoom = model.camera.zoom
-        let labelA = max(0, min(1, (1.9 - Double(zoom)) / 0.9)) * reveal * dim
-        guard labelA > 0.02, !graph.domains.isEmpty else { return }
-
-        var sums = [CGPoint](repeating: .zero, count: graph.domains.count)
-        var counts = [Int](repeating: 0, count: graph.domains.count)
-        for (i, n) in graph.nodes.enumerated() where n.domain >= 0 {
-            sums[n.domain] += sim.pos[i]
-            counts[n.domain] += 1
-        }
-        for (d, name) in graph.domains.enumerated() where counts[d] > 0 {
-            let centroid = model.toScreen(sums[d] * (1 / CGFloat(counts[d])), size: size)
-            var txt = ctx.resolve(Text(name.uppercased())
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .tracking(3.5))
-            txt.shading = .color(.white.opacity(0.20 * labelA))
-            ctx.draw(txt, at: centroid, anchor: .center)
+        let labelA = max(0, min(1, (2.4 - Double(zoom)) / 0.9)) * reveal * dim * (1 - model.systemBlend)
+        guard labelA > 0.02 else { return }
+        for (s, sys) in sim.systems.enumerated() where graph.domains.indices.contains(sys.domain) {
+            let hovered = s == model.hoveredSystemShown ? model.hoveredSystemBlend : 0
+            let c = model.toScreen(sim.pos[sys.star], size: size)
+            let below = sys.extent * StarchartGeometry.squash * zoom + 14
+            var txt = ctx.resolve(Text(graph.domains[sys.domain].uppercased())
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .tracking(3.2))
+            txt.shading = .color(.white.opacity((0.26 + 0.5 * hovered) * labelA))
+            ctx.draw(txt, at: CGPoint(x: c.x, y: c.y + below), anchor: .center)
         }
     }
 
@@ -423,7 +547,7 @@ struct SkyRenderer {
     /// highlight → busiest neighbors) and any label whose measured rect would overlap an already
     /// placed one — or the hover card — simply isn't drawn. As many names as fit, zero clutter.
     private static func drawTitles(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
-                                   graph: SkyGraph, sim: SkySimulation, zf: CGFloat,
+                                   graph: SkyGraph, sim: StarchartOrbits, zf: CGFloat,
                                    reveal: Double, focusSet: Set<Int>) {
         let zoom = Double(model.camera.zoom)
         guard zoom > 1.0 || model.focusIndex != nil || model.highlightIndex != nil else { return }
@@ -436,7 +560,9 @@ struct SkyRenderer {
             let priority: Double     // static per hover session, so placement never flickers
         }
         var candidates: [Candidate] = []
+        let openMembers: Set<Int>? = model.systemBlend > 0.4 ? model.shownSystem.map { Set(model.members(of: $0)) } : nil
         for (i, n) in graph.nodes.enumerated() {
+            if let openMembers, !openMembers.contains(i), !model.isSelected(i) { continue }
             let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
             let g = model.glow.indices.contains(i) ? model.glow[i] : 0
             var a = max(0, min(1, (zoom - threshold) / 0.4))
@@ -451,7 +577,7 @@ struct SkyRenderer {
             guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
             else { continue }
             // The root's label clears the SpinningLogo's ring, not just its (smaller) hit radius.
-            let r = n.isRoot ? sunClearance(zf) : starRadius(n, zf: zf)
+            let r = n.isRoot ? sunClearance(zoom: model.camera.zoom) : bodyRadius(n, zf: zf, close: model.systemBlend)
             let priority: Double = i == model.focusIndex ? 3 : (model.isSelected(i) ? 2.5 : (i == model.highlightIndex ? 2 : n.richness))
             candidates.append(Candidate(i: i, anchor: CGPoint(x: p.x, y: p.y + r + 12),
                                         alpha: a, priority: priority))

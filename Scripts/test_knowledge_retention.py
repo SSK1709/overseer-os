@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Regression checks for retained Knowledge sky using the complete production model.
+"""Regression checks for the retained Knowledge Starchart using the complete production model.
 
-Loads a disposable real vault through production tree/graph/physics code. Only decorative
-renderer dust, logging, test-root selection and the irrelevant random seed helper are inert.
+Loads a disposable real vault through production tree/graph/orbit/renderer code. Only logging,
+the Chronicle (empty), sound, the live presence, test-root selection and the random seed are inert.
 No application/window/provider launch or production preferences/files are accessed.
 """
 from pathlib import Path
@@ -19,8 +19,20 @@ enum VaultGenerator {
     static var vaultRoot: URL { URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("vault") }
 }
 enum WritingStyle { static let fileName = ".fixture-writing-style.md" }
-enum SkyRenderer { static func makeDust() -> [Int] { [] } }
 func Log(_ text: String) { }
+final class Chronicle: @unchecked Sendable {
+    static let shared = Chronicle()
+    struct Event { enum Kind { case created, edited }; let kind: Kind; let path: String }
+    func earliestSnapshot() -> Date? { nil }
+    func events(since: Date) -> [Event] { [] }
+    static func relativePath(of url: URL, root: URL) -> String? { nil }
+}
+extension OverseerPresence { static func current() -> OverseerPresence { .idle } }
+@MainActor final class StarchartSound {
+    static let shared = StarchartSound()
+    enum Cue { case zoomEnter, enter, exit, zoomIn, zoomOut, nextNode, select, deselect, hover }
+    func play(_ c: Cue) {}; func startLoop() {}; func stopLoop() {}
+}
 struct SplitMix64: RandomNumberGenerator {
     private var state: UInt64
     init(seed: UInt64) { state = seed }
@@ -51,12 +63,12 @@ import Foundation
         let model = NightSkyModel()
         await model.load(vault: vault)
         check(model.graph?.nodes.count == 3 && model.graph?.edges.count == 3, "real fixture vault builds its notes and wikilinks")
-        model.sim?.settle()
+        model.orbits?.settle()
         model.tick(now: 100, size: viewport)
         let selected = model.graph!.nodes.firstIndex { !$0.isRoot }!
         let selectedURL = model.graph!.nodes[selected].url
         model.highlight(selectedURL)
-        model.updateHover(model.toScreen(model.sim!.pos[selected], size: viewport), size: viewport)
+        model.updateHover(model.toScreen(model.orbits!.pos[selected], size: viewport), size: viewport)
         model.tick(now: 200, size: viewport)
         check(model.hoverInfo != nil && model.highlightIndex != nil, "fixture establishes hover and reader highlight")
         check(!model.pulses.isEmpty, "fixture establishes an active connection pulse")
@@ -66,29 +78,27 @@ import Foundation
         try FileManager.default.moveItem(at: vault.root, to: moved)
         check(KnowledgeVault.load() == nil, "production vault reader reports moved folder as absent")
         await model.load(vault: KnowledgeVault.load())
-        check(model.graph == nil && model.sim == nil && model.glow.isEmpty, "authoritative absent vault clears graph and simulation")
+        check(model.graph == nil && model.orbits == nil && model.glow.isEmpty, "authoritative absent vault clears graph and simulation")
         check(model.hoverInfo == nil && model.hoverIndex == nil && model.focusIndex == nil && model.focusNeighbors.isEmpty && model.focusBlend == 0,
               "missing vault releases all hover and focus state")
         check(model.highlightIndex == nil && model.pulses.isEmpty, "missing vault clears highlight and transient pulses")
         check(model.nodeURL(selected) == nil && model.hitTest(.zero, size: viewport) == nil,
               "deleted notes cannot remain clickable")
-        check(model.hoverCardRect(in: viewport) == nil && model.sunOverlay(size: viewport) == nil,
-              "deleted vault cannot leave stale hover card or sun overlay")
+        check(model.hoverCardRect(in: viewport) == nil, "deleted vault cannot leave a stale hover card")
         check(model.camera.pan == camera.pan && model.camera.zoom == camera.zoom,
               "clearing unavailable data does not discard retained camera preferences")
 
-        // Pending reader highlights and drag ownership must not leak into a replacement sky.
+        // Pending reader highlights must not leak into a replacement sky.
         model.highlight(selectedURL)
         await model.load(vault: nil)
         try FileManager.default.moveItem(at: moved, to: vault.root)
         await model.load(vault: KnowledgeVault.load())
         check(model.highlightIndex == nil, "pending highlight from absent vault is discarded")
-        model.beginDrag(selected)
         await model.load(vault: nil)
         await model.load(vault: KnowledgeVault.load())
-        model.sim?.settle()
-        model.updateHover(model.toScreen(model.sim!.pos[selected], size: viewport), size: viewport)
-        check(model.hoverInfo != nil, "nil reset releases drag flag so restored sky accepts hover")
+        model.orbits?.settle()
+        model.updateHover(model.toScreen(model.orbits!.pos[selected], size: viewport), size: viewport)
+        check(model.hoverInfo != nil, "restored sky accepts hover")
 
         // Fresh timing after nil must match a new model, not perform a hidden-time catch-up.
         await model.load(vault: nil)
@@ -96,8 +106,8 @@ import Foundation
         let fresh = NightSkyModel()
         await fresh.load(vault: KnowledgeVault.load())
         model.tick(now: 500, size: viewport); fresh.tick(now: 500, size: viewport)
-        check(model.sim?.pos == fresh.sim?.pos, "nil reset clears old frame clock")
-        model.sim?.settle(); model.tick(now: 501, size: viewport)
+        check(model.orbits?.pos == fresh.orbits?.pos, "nil reset clears old frame clock")
+        model.orbits?.settle(); model.tick(now: 501, size: viewport)
         check(model.pulses.isEmpty, "restored sky does not reuse expired pulse deadline")
 
         let retainedNodes = model.graph!.nodes.map(\.url)
@@ -107,15 +117,15 @@ import Foundation
         let preview = NightSkyModel.preview(hovering: 1)
         let previewNodes = preview.graph!.nodes.map(\.url)
         await preview.load(vault: nil)
-        check(preview.graph?.nodes.map(\.url) == previewNodes && preview.sim != nil,
+        check(preview.graph?.nodes.map(\.url) == previewNodes && preview.orbits != nil,
               "explicit preview factory preserves its mock galaxy without a vault")
         await preview.load(vault: KnowledgeVault.load())
         await preview.load(vault: nil)
-        check(preview.graph == nil && preview.sim == nil, "preview exemption ends after real vault data commits")
+        check(preview.graph == nil && preview.orbits == nil, "preview exemption ends after real vault data commits")
 
         let exampleGraph = SkyGraph.onboardingExample()
         check(exampleGraph.nodes.count >= 30 && exampleGraph.domains.count >= 4 && exampleGraph.edges.count > exampleGraph.nodes.count,
-              "onboarding uses a connected multi-constellation sample rather than three placeholder points")
+              "onboarding uses a connected multi-system sample rather than three placeholder points")
         check(exampleGraph.nodes.allSatisfy { $0.url.scheme == "sentient-example" && !$0.url.isFileURL },
               "sample note identities cannot name real vault files")
         let example = NightSkyModel.preview(graph: exampleGraph, minimumZoom: 0.1)
@@ -125,15 +135,15 @@ import Foundation
             example.fitToContent(in: size)
             example.tick(now: 0, size: size)
             let bounds = CGRect(origin: .zero, size: size)
-            check(example.sim!.pos.allSatisfy { bounds.contains(example.toScreen($0, size: size)) },
+            check(example.orbits!.pos.allSatisfy { bounds.contains(example.toScreen($0, size: size)) },
                   "every sample star fits its embedded viewport")
-            let star = example.toScreen(example.sim!.pos[sampleIndex], size: size)
+            let star = example.toScreen(example.orbits!.pos[sampleIndex], size: size)
             check(example.hitTest(star, size: size) == sampleIndex && example.nodeURL(sampleIndex) == exampleGraph.nodes[sampleIndex].url,
                   "production hit testing opens the same sample note represented by its star")
             example.updateHover(star, size: size)
             example.tick(now: 1, size: size)
             check(example.hoverInfo?.title == "Northstar pilot" && example.focusBlend == 1 && example.glow[sampleIndex] == 1,
-                  "static constellation retains immediate hover and connection highlighting")
+                  "static Starchart retains immediate hover and connection highlighting")
             check(example.hoverCardRect(in: size).map(bounds.contains) == true,
                   "production hover card stays within the compact graph")
             let beforeZoom = example.toWorld(star, size: size)
@@ -142,28 +152,44 @@ import Foundation
                   "embedded zoom keeps the star under the cursor")
             let beforePan = example.camera.pan
             example.panBy(dx: 8, dy: 6)
-            check(example.camera.pan != beforePan, "static constellation still pans")
-            let positions = example.sim!.pos
+            check(example.camera.pan != beforePan, "static Starchart still pans")
+            let positions = example.orbits!.pos
             example.tick(now: 10_000, size: size)
-            check(example.sim!.pos == positions && example.pulses.isEmpty,
-                  "paused constellation does not animate or catch up hidden time")
+            check(example.orbits!.pos == positions && example.pulses.isEmpty,
+                  "paused Starchart does not animate or catch up hidden time")
         }
         await example.load(vault: nil)
         check(example.graph?.nodes.map { $0.url } == exampleGraph.nodes.map { $0.url },
               "embedded real renderer retains only its in-memory sample when no vault is supplied")
-        let dragSize = CGSize(width: 720, height: 320)
-        example.fitToContent(in: dragSize)
-        let destination = example.toScreen(example.sim!.pos[sampleIndex], size: dragSize) + CGPoint(x: 12, y: 8)
-        example.beginDrag(sampleIndex)
-        example.dragStar(to: destination, size: dragSize)
-        example.tick(now: 1, size: dragSize)
-        check((example.toScreen(example.sim!.pos[sampleIndex], size: dragSize) - destination).length < 0.001,
-              "static constellation still supports actual star dragging")
-        example.endDrag(); example.tick(now: 2, size: dragSize)
-        let settledPositions = example.sim!.pos
-        example.tick(now: 5_000, size: dragSize)
-        check(example.sim!.pos == settledPositions && example.pulses.isEmpty,
-              "static constellation settles once after a drag without ambient animation")
+        // Solar systems: zoom into the sample note's system, then back out to the same camera.
+        let systemSize = CGSize(width: 720, height: 320)
+        example.fitToContent(in: systemSize)
+        example.tick(now: 1, size: systemSize)
+        let galaxy = example.camera
+        let system = example.system(of: sampleIndex)!
+        check(example.members(of: system).contains(sampleIndex) && example.systemName(system) == "Projects",
+              "every folder note belongs to its folder's solar system")
+        let star = example.orbits!.systems[system].star
+        check(example.members(of: system).allSatisfy { exampleGraph.nodes[$0].richness <= exampleGraph.nodes[star].richness },
+              "a solar system's star is its richest note")
+        example.enterSystem(system)
+        example.tick(now: 2, size: systemSize)
+        check(example.focusedSystem == system && example.camera.zoom > galaxy.zoom * 1.5 && example.systemBlend == 1,
+              "clicking a solar system zooms into it")
+        let center = example.toScreen(example.orbits!.systemCenter(system), size: systemSize)
+        check(abs(center.x - systemSize.width / 2) < 0.5 && abs(center.y - systemSize.height / 2) < 0.5,
+              "the open system is centred and followed")
+        let outsider = exampleGraph.nodes.indices.first { example.system(of: $0) != nil && example.system(of: $0) != system }!
+        check(example.hitTest(example.toScreen(example.orbits!.pos[outsider], size: systemSize), size: systemSize) != outsider,
+              "inside a solar system, other systems' bodies do not answer clicks")
+        example.leaveSystem()
+        example.tick(now: 3, size: systemSize)
+        check(example.focusedSystem == nil && example.camera.zoom == galaxy.zoom && example.camera.pan == galaxy.pan,
+              "zooming out restores the galaxy camera")
+        let settledPositions = example.orbits!.pos
+        example.tick(now: 5_000, size: systemSize)
+        check(example.orbits!.pos == settledPositions && example.pulses.isEmpty,
+              "static Starchart holds still without ambient animation")
 
         // Start an older real graph refresh, then publish an authoritative absent snapshot.
         // The detached reader may finish before or after the second load; both orderings
@@ -180,7 +206,7 @@ import Foundation
         await model.load(vault: KnowledgeVault.load())
         check(model.graph == nil, "newer missing-vault snapshot clears during refresh")
         await obsolete.value
-        check(model.graph == nil && model.sim == nil && model.nodeURL(0) == nil,
+        check(model.graph == nil && model.orbits == nil && model.nodeURL(0) == nil,
               "older refresh cannot supersede newer missing-vault snapshot")
         print("PASS: \(checks) Knowledge retention checks")
     }
@@ -200,7 +226,9 @@ def main() -> None:
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-enable-upcoming-feature", "NonisolatedNonsendingByDefault", "-parse-as-library",
             str(APP / "Views/Knowledge/VaultTree.swift"), str(APP / "Views/Knowledge/Graph/SkyGraph.swift"),
-            str(APP / "Views/Knowledge/Graph/SkySimulation.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"),
+            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"),
+            str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
+            str(APP / "Overseer/OverseerPresence.swift"),
             str(support), str(fixture), "-o", str(binary),
         ], check=True, timeout=60)
         subprocess.run([str(binary), str(directory)], check=True, timeout=30)

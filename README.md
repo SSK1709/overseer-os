@@ -154,9 +154,9 @@ help in the apps you're already using
 
 **Your mailbox doesn't need a Sentient-hosted login.** Apple Mail and Apple Calendar let Sentient analyze data already synced to your Mac. Alternatively, supported Gmail and Outlook connections use your own ChatGPT or Claude account. You don't have to grant a Sentient-hosted Google or Microsoft app access to your inbox. When you use a hosted model, that provider processes the context for its work under your chosen account's settings.
 
-**Your knowledge belongs to you.** It's a folder of ordinary Markdown files at `~/Sentient OS - Knowledge Base/`. Read it, correct it, keep a copy, open it in your favorite editor. The Knowledge window gives you a reader and a constellation of connected notes; both look into the same folder.
+**Your knowledge belongs to you.** It's a folder of ordinary Markdown files at `~/Sentient OS - Knowledge Base/`. Read it, correct it, keep a copy, open it in your favorite editor. The Knowledge window gives you a reader and the Starchart, a galaxy of connected notes where each folder is a solar system; both look into the same folder.
 
-![An example knowledge folder with readable Markdown notes and a constellation showing their connections.](.github/readme/knowledge.jpg)
+![An example knowledge folder with readable Markdown notes and a map showing their connections.](.github/readme/knowledge.jpg)
 
 <sub>Example knowledge, with personal details omitted. Plain files underneath.</sub>
 

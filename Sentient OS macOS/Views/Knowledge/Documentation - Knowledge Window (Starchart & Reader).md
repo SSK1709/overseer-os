@@ -1,0 +1,170 @@
+# The Knowledge Window (Views/Knowledge/): the Starchart, reader, editor
+
+The **Knowledge** page in the main window (the home's Knowledge door and onboarding finale open it)
+shows the user their own knowledge base at `~/Sentient OS - Knowledge Base/`. Two faces over
+the same folder:
+
+- **The Starchart, the default face.** The knowledge base as a galaxy inside a black hole's accretion disk: a swirling purple vortex seen nearly face-on, cream and orange near the shadow and fading to indigo. Each top-level folder is a **solar system** orbiting the hole: its richest note is the star (with diffraction spikes), the rest are planets on their own orbits around it, and the sparsest notes are dwarf planets on small, eccentric orbits. Notes at the top level drift as rogue planets near the hole; the root README is the black hole itself. Every body glows like a star (sized by richness, twinkling on a stable per-note phase) and every resolved `[[wikilink]]` is a thread. Clicking a solar system zooms into it: the camera follows it round the hole, its orbits are drawn, and each planet becomes a small lit globe that turns as it orbits. The first entrance unwinds everything out of the hole; within a session the Starchart keeps its camera, its clocks and the open system across Home and reader trips.
+- **The reader:** an Obsidian-style split view: a folder-tree sidebar and rendered markdown, with editing, creation, and deletion.
+
+Native toolbar buttons (`SkyDoor`, wearing a muted moving gradient rim so the other face is
+discoverable) swap between them; ⌘⇧G either way. In the galaxy, clicking a solar system (or any of its
+bodies) zooms into it; inside it, clicking a planet or the star opens that note in the reader. Esc or a
+click on empty space zooms back out; Esc in the galaxy leaves for the reader. Back walks the wikilink
+trail, and one more Back returns to the Starchart, still inside that system, with the note glowing for
+a beat.
+
+**Use with your AIs** is a quiet, permanently labeled action in the page header, visible in both
+the Starchart and the Reader. It replaces the former Give AIs Knowledge item on Home. Opening it explains
+the optional connection to ChatGPT, Claude, and other AIs, then opens the existing `ConnectAIsView`
+setup. There are no automatic prompts or attention badges, and opening it never enables sharing.
+It preserves the reader's current note and unsaved edits. The popover closes when leaving Knowledge.
+
+Home ↔ Knowledge expands/retracts from the Knowledge navigation pill using the same bounded reveal
+as Settings. The retained page keeps its reader, history and sky model. The Starchart's first
+entrance starts after a cancellable 500ms gate so it does not compete with the page reveal; Reduce
+Motion and direct secondary-page links skip the delay. Graph builds check cancellation and load revision before
+publishing. An authoritative missing-vault result clears stale stars and interaction state; only
+the explicit preview factory preserves mock data for a nil vault. Hidden sky, sun, empty-state orb and toolbar clocks pause; the outgoing sky remains
+visible through reversal. Leaving explicitly clears focus/popovers and transient editor/navigation
+gates, while all navigation still passes Save/Discard/Cancel for unsaved edits.
+
+## Knowledge you can inspect and keep
+
+These views show ordinary Markdown files, so the user can understand what Sentient knows, correct
+a detail, add context or use a preferred editor. The graph is another view of the same notes, not a
+separate hidden memory store. Local storage and chosen-model inference are separate: a hosted
+frontier model can process notes to organize knowledge or carry out a task even when MCP sharing is off.
+
+The root `writingstyle.md` support file is excluded from the tree, search and graph. Its one-time
+writing examples remain editable through **Settings → Double Tap → Show writing examples in Finder**.
+They are included in Double Tap requests and in the folder if optional MCP sharing is enabled.
+
+## Files
+
+| File | Job |
+|---|---|
+| `KnowledgeView.swift` | The window: the mode switch, the split view, navigation and the back trail, the editor, create / delete, the unsaved-edits guard, the sidebar's sync status line. |
+| `VaultTree.swift` | Data: scans the folder into a `VaultNode` tree (folders including empty ones, `.md` notes, dotfiles skipped, README pinned out as "Overview"), builds the title index (lowercased filename stem → URL, the wikilink AND graph-edge resolver), and reads a note (strips YAML frontmatter, promotes the first `# H1` to the title). |
+| `NoteHistoryView.swift` | The reader's History sheet (clock icon): the open note's recorded versions, the lines changed in each, and Restore. Data from the Chronicle; see `Chronicle/Documentation - Chronicle (Knowledge History).md`. |
+| `MarkdownView.swift` | A hand-rolled block renderer for the vault's small verified subset (`#`/`##`/`###`, paragraphs, `- ` bullets, `---`, fenced code and box-drawing trees, inline bold / italic / code / links); `[[wikilinks]]` render as sky-blue links over a custom `sentient-wiki:` URL scheme (unresolved ones dim and inert). |
+| `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. |
+| `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the hole (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
+| `Graph/StarchartSpace.metal` | The backdrop per pixel: indigo space, violet nebulae, a starfield with weak lensing near the hole, and the vortex (two trailing log-spiral cloud layers, terraced and lit from the centre, coloured by radius, blue-white on the approaching side), the shadow and its rim with near-side cloud crossing it, the presence halo, and a veil while a system is open. |
+| `Graph/NightSkyModel.swift` | The brain: the graph + orbits + camera, advanced once per frame from the Canvas closure (no per-frame published writes), hit-testing (only the open system's bodies inside one), hover / focus / highlight blends, photon pulses, pan and zoom-at-cursor, entering and leaving a solar system (a 1 s camera flight, then following it), the attention set, the sound hooks, and `load()` (a rebuild keeps the clocks and the open system so re-entering never replays the entrance). |
+| `Graph/SkyRenderer.swift` | All Canvas drawing, painter's order: orbit rings (open or hovered system) → solar-system names → the center breath → threads (resting ones batched; the hovered body's ignite) → photon pulses → bodies (stars with spikes; planets glow and, up close, become lit globes with turning meridians) → the attention pulse → the command layer → titles (zoom-gated, collision-aware). No per-frame blur filters; every glow is a layered gradient. |
+| `Graph/StarchartSound.swift` | The sound design (below): preloaded players, hover throttled with three voices, the music faded in and out and paused while Sentient is in the background, the remembered mute switch. Sounds live in `Graph/Sounds/` (the music is AAC; the cues are WAV). |
+| `Graph/NightSkyView.swift` | `TimelineView` + the shader + `Canvas`, the AppKit event catcher (two-finger scroll and drag pan, pinch / wheel / ⌘-scroll zoom, hover, click a system to zoom in, click a body inside to open it, empty click or Esc zooms out), the hover card, HUD whispers (the open system's name, the mute switch, the way back out), the empty state, `SkyDoor`. |
+
+## The reader and editor
+
+Sidebar: a pinned "Overview" (the README), search, disclosure folders (a clipped accordion over a
+plain `VStack`, deliberately not `LazyVStack`), a header "+" and a folder-hover "+" and right-click menus
+for New note / New folder / Move to Trash. Reader: the rendered note with wikilink navigation, and a
+toolbar of Edit, Move to Trash (hidden for the Overview), and an icon-only Reveal in Finder button
+with a tooltip and accessibility label, leaving room for the optional AI connections action.
+
+- **Code and tree blocks:** fenced code and adjacent box-drawing tree rows render verbatim in monospace, preserving indentation. Fence delimiters are omitted; an unterminated fence still displays its body. Ordinary prose keeps the existing inline markdown and wikilink behavior.
+- **Editing:** Edit opens the RAW file (frontmatter included) in a `TextEditor`; Save writes atomically and re-renders. Navigating away with unsaved edits (a sidebar click, a wikilink, Back, or a mode switch) raises Save / Discard / Cancel; nothing is ever silently dropped. `VaultActivity.editorBusy` is set while editing, so the nightly updater skips a cycle rather than race the user.
+- **Create / delete:** new notes are seeded `# Title` and open straight into edit; names are sanitized and uniqued. Delete moves notes AND folders to the macOS Trash (recoverable, no confirm). The create prompt is a system alert whose initial key view lands on the button row on macOS 26, so the field's focus is claimed a beat after presentation.
+- **Cloud sync:** every save, create, or delete calls `VaultActivity.markChanged()`, which sets the persisted dirty flag and schedules ONE mirror push 30 s after the last change (the timer survives closing the window; a quit mid-debounce is caught by the launch catch-up). The sidebar header shows the state when the mirror is on: a calm white dot (never colored) plus "Synced to Cloud MCP / Will sync soon / Syncing…" with an "Encrypted" tag; mirror off shows "Saved locally on this Mac". A concurrent nightly merge is protected by the updater's swap-time freshness check.
+
+## The Starchart mechanics
+
+`NightSkyModel.tick(now:size:)` runs inside the Canvas closure every frame: it advances the orbits
+(the systems go round the hole once in 9 minutes; the innermost planets go round their star in about
+26 s), eases both motions to a stop while the pointer rests on a body or a link is being drawn, flies
+and then follows the camera, eases the per-body ignite blends (the hovered body, its neighbors at 0.75,
+the return-from-reader highlight decaying over ~2.6 s), dims the rest while a hover is up, and
+schedules photon pulses once the entrance is over. Positions live in the disk's own plane;
+`toScreen` / `toWorld` apply `StarchartGeometry`'s tilt (roll −0.18 rad, foreshortened to 0.78), the
+same numbers the shader uses, so bodies sit in its clouds. The disk's outer radius follows the
+outermost system. The hover card's frame is one source of truth shared by the SwiftUI overlay and the
+renderer, so labels never slide under it. Bodies cannot be dragged; a drag anywhere pans.
+
+**A solar system up close.** `enterSystem` saves the galaxy camera, flies in over 1 s to a zoom that
+fits the system, then keeps it centred as it orbits (scroll still offsets the view; zooming well out
+leaves). Only its bodies answer the pointer; the rest of the chart fades back and the vortex is veiled.
+Its orbits are drawn (dwarf planets' dashed), planets grow into globes lit from the star's side with
+meridians that sweep as they turn, and every planet keeps its starlike glow. The HUD names the system
+and offers the way back. `leaveSystem` flies back to the saved camera. A Sidekick spotlight closes an
+open system first, since its notes may be anywhere.
+
+**Attention.** Notes changed by the nightly AI update and still waiting in Review pulse with an
+expanding amber ring and a warm glow; their hover card says so. KnowledgeView passes them in
+(`attention:`) whenever it reloads.
+
+**Sound design** (`StarchartSound`, Knowledge window only; embedded examples are silent):
+
+| Moment | Sound |
+|---|---|
+| Entering the Starchart | `UIStarchartZoomEnterRedux` + `UIStarchartEnterRedux`, and the music `UIStarchartLoopRedux` fades in under them and loops |
+| Leaving it | `UIStarchartExitRedux`; the music fades out (opening a note leaves quietly: its own sound already played) |
+| Zooming into / out of a solar system | `UIStarchartGalaxyZoomInRedux` / `UIStarchartGalaxyZoomOutRedux` |
+| A note needs you (it pulses) | `UIStarchartNextNodeRedux`, once after the entrance when any note is waiting, and when a new one appears |
+| Selecting a body, or opening one | `UIStarchartPlanetTeleportRedux` |
+| Deselecting (or clearing the selection) | `UIStarchartPlanetDeselect` |
+| Hovering a planet, star or rogue planet | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
+
+The music pauses while Sentient is in the background and resumes when it returns. The speaker button
+at the top right mutes everything (remembered in `starchart.soundMuted`).
+
+The optional Home showcase reuses this same view and renderer with `SkyGraph.onboardingExample()`
+and `NightSkyModel.preview(graph:)`. Its `sentient-example:` URLs are in-memory identities, never
+vault files. Embedded mode hides the full-window HUD, does not claim keyboard focus, plays no sound,
+and opens a note on click instead of zooming. A fitted camera keeps the sample inside compact
+viewports; hover-card positions are clamped to the viewport. Ambient animation can pause
+independently of input: pan, zoom, hover and solar systems still work under Reduce Motion (the
+camera moves at once instead of flying).
+
+## Presence (the black hole shows what Sidekick is doing)
+
+The singularity wears the app's presence signal: a coloured halo, disk brightness and spin for
+thinking, working, waiting for the user, done, failed and knowledge updates, and the HUD names the
+state. See `Overseer/Documentation - Overseer (Actions).md` (Presence).
+
+## The command surface (acting from the sky)
+
+The Starchart is also a place to act, not only to look. `NightSkyView` takes an optional
+`SkyCommands` (history, link, ask); KnowledgeView supplies it, and embedded examples and previews
+pass nil and stay look-only.
+
+- **Select:** ⌘- or ⇧-click toggles a body. Selected bodies wear a turning dashed ring and are always
+  named. A plain click on empty space in the galaxy, Esc, or Clear deselects. Selection is kept by URL across reloads
+  (`NightSkyModel.selection`).
+- **Link:** ⌥-drag from one star to another draws a thread; releasing on a star appends
+  `Related: [[Target]]` to the first note. A bar at the top says what happened and offers **Undo**
+  for 8 seconds. Undo only puts the note back if nothing changed it since.
+- **Right-click a body:** Open, Zoom into its solar system (in the galaxy), Show History, Select/Deselect, Link the selected stars to this one,
+  Ask Sidekick about it (or about the whole selection). Right-click on empty sky with a selection:
+  Ask Sidekick, Clear Selection.
+- **Selection bar** (bottom, while stars are selected): Ask Sidekick, Open and History for a single
+  star, Clear.
+- **Ask Sidekick** selects those stars, opens Sidekick's field with "About “A”, “B”: " (only if
+  the field is empty), and the selection reaches Sidekick's SENTIENT STATE context as
+  `selected_stars` (the open solar system, if any, as `open_solar_system`).
+
+Links go through `KnowledgeEdits` (Overseer/), the same code Sidekick's `overseer_link_notes` uses,
+recorded in the Chronicle with reason `editor`, so each one is also in the note's History.
+
+## Design notes: the "Starlight" scheme
+
+OLED-black reading pane against a moonlit-slate sidebar (`Theme.panel`, a cool graphite; the earlier
+warm/amber identity read as a borrowed brand hue). Color means "alive / tappable": `Theme.knowledgeAccent`
+(starlight periwinkle #8ea6ff) for selection and interactive chrome, `Theme.knowledgeLink` (a solid,
+minimalist sky blue #6fb6ff, no gradients) for wikilinks, `Theme.dawnCyan` for the sky's "changed last
+night" shimmer; bullets and everything non-interactive are neutral ink. Serif is the face of note names
+only (the reader's title and headings, hover-card titles, star labels); all chrome speaks the SF display
+voice. `WindowChrome` forces the transparent title bar at launch.
+
+## Rules
+
+- All navigation funnels through the unsaved-edits guard.
+- No per-frame `@Published` / `@State` writes in the sky; no per-frame blur.
+- The disk's tilt lives in `StarchartGeometry` only; the shader receives it, never hard-codes it.
+- Resolve live-vault wikilinks through `KnowledgeVault.titleIndex`; synthetic preview graphs use
+  only their explicitly supplied in-memory note identities.
+
+## Related docs
+
+`Vault/Documentation - Knowledge Base (Vault).md` (what writes the folder), `Cloud/Documentation - Cloud - MCP Mirror.md`, `Overseer/Documentation - Overseer (Actions).md` (presence, spotlight, context), `Views/Documentation - Views - Home, Processing & Shared UI.md` (`Theme`, `Orb` performance rules).

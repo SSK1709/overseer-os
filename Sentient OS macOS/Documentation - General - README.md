@@ -41,7 +41,7 @@ model and task determine what Sentient can complete.
    API provider or supported larger local model. Apple Mail and Calendar work without a subscription.
    [Model choice](Cloud/Documentation%20-%20Cloud%20-%20Frontier%20Model%20Choice%20(BYOM).md)
 3. **Keep the knowledge.** The result is readable, editable Markdown in a folder on your Mac, with
-   a Reader View and a Constellation View. Optional sharing lets other AIs use it too.
+   a Reader View and the Starchart. Optional sharing lets other AIs use it too.
    [Knowledge](Vault/Documentation%20-%20Knowledge%20Base%20(Vault).md) ·
    [Sharing](Cloud/Documentation%20-%20Cloud%20-%20MCP%20Mirror.md)
 
@@ -88,7 +88,7 @@ disk join the target automatically, and the docs are stripped from the shipped b
 | `Updates/` | Sparkle auto-update and the release pipeline (`Scripts/`) | `Updates/Documentation - Auto-Update (Sparkle) & Release Pipeline.md` |
 | `Views/` | The home, the processing takeover, the cards, the popovers, the connect surfaces, the shared design pieces | `Views/Documentation - Views - Home, Processing & Shared UI.md` |
 | `Views/Settings/` | The Settings window and its seven panes, the uninstall sheet, the privacy policy | `Views/Settings/Documentation - Settings.md` |
-| `Views/Knowledge/` | The Knowledge window: the Constellation View, the reader, the editor | `Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md` |
+| `Views/Knowledge/` | The Knowledge window: the Starchart, the reader, the editor | `Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md` |
 | `Views/Onboarding/` | First launch, step by step | `Views/Onboarding/Documentation - Onboarding.md` |
 | `Views/Permissions/` | The first-use permission gate, persistent upgrade coordinator and scene guard, and floating drag-into-Settings guide | `Views/Permissions/Documentation - Permission Gate & Guide.md` |
 | `Views/Dev/` | The dev cockpit (DEBUG only) | `Views/Dev/Documentation - Dev Tools.md` |

@@ -2,15 +2,15 @@
 //  SkyGraph.swift
 //  Sentient OS macOS
 //
-//  Data for the Knowledge window's Night Sky (the graph view): every vault note becomes a star,
+//  Data for the Knowledge window's Starchart (the graph view): every vault note becomes a star,
 //  every resolved [[wikilink]] a thread. One pass over the on-disk vault reads each body once,
 //  extracting links (resolved through KnowledgeVault.titleIndex), a clean hover-card preview
-//  line, and a "changed last night" flag. Top-level folders become constellations (domains),
+//  line, and a "changed last night" flag. Top-level folders become solar systems (domains),
 //  ordered biggest-first for palette assignment; the root README is the sun.
 //
 //  Key types: SkyNode · SkyEdge · SkyGraph (.build(from:) / .mock() for previews).
-//  Physics: SkySimulation.swift · drawing: SkyRenderer.swift · view: NightSkyView.swift.
-//  Doc: Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md
+//  Motion: StarchartOrbits.swift · drawing: SkyRenderer.swift · view: NightSkyView.swift.
+//  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md
 //
 
 import Foundation
@@ -45,7 +45,7 @@ struct SkyGraph {
     let nodes: [SkyNode]
     let edges: [SkyEdge]
     let adjacency: [[Int]]       // node index → neighbor node indices
-    let domains: [String]        // constellation names, biggest first
+    let domains: [String]        // solar-system names, biggest first
     let rootIndex: Int?          // the README's node index, if the vault has one
     let maxDegree: Int           // for star-brightness normalization (≥ 1)
 
@@ -55,7 +55,7 @@ struct SkyGraph {
         let notes = vault.allNotes                       // includes the README
         let rootPath = vault.root.standardizedFileURL.path
 
-        // Constellations = top-level folders, biggest first (ties alphabetical, so palette
+        // Solar systems = top-level folders, biggest first (ties alphabetical, so palette
         // assignment is stable run to run).
         var noteDomainNames: [String?] = []
         var domainCounts: [String: Int] = [:]

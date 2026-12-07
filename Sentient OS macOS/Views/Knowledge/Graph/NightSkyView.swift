@@ -2,22 +2,23 @@
 //  NightSkyView.swift
 //  Sentient OS macOS
 //
-//  The Night Sky — the Knowledge window's graph view (user-facing name: "Constellation View";
-//  it's the window's DEFAULT face). Your knowledge base as a private galaxy:
-//  notes are twinkling stars sized by connection count, top-level folders are labeled
-//  constellations, wikilinks are threads that ignite on hover, and the root README is the sun.
-//  TimelineView(.animation) + Canvas render (SkyRenderer); an AppKit event catcher gives real
-//  pan (two-finger scroll) / zoom (pinch, mouse wheel, ⌘-scroll) / star dragging / hover / click
-//  (→ open the note in the reader) / Esc (→ back to the reader).
+//  The Starchart — the Knowledge window's graph view (it's the window's DEFAULT face). Your
+//  knowledge base as a private galaxy inside a black hole's accretion disk: each top-level folder
+//  is a solar system orbiting the hole (its richest note the star, the rest planets), wikilinks
+//  are threads that ignite on hover, and the root README is the black hole itself.
+//  TimelineView(.animation) + the StarchartSpace.metal backdrop + a Canvas render (SkyRenderer);
+//  an AppKit event catcher gives real pan (two-finger scroll) / zoom (pinch, mouse wheel,
+//  ⌘-scroll) / hover / click (a solar system → zoom into it; a planet up close → open the note)
+//  / Esc (→ out of the system, then back to the reader). StarchartSound plays its sound design.
 //
-//  Data: SkyGraph · physics: SkySimulation · brain: NightSkyModel · drawing: SkyRenderer.
-//  Doc: Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md
+//  Data: SkyGraph · motion: StarchartOrbits · brain: NightSkyModel · drawing: SkyRenderer.
+//  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md
 //
 
 import SwiftUI
 import AppKit
 
-/// What the Constellation View can do beyond opening a note (the command surface). Nil in
+/// What the Starchart can do beyond opening a note (the command surface). Nil in
 /// embedded examples and previews, which then stay look-only.
 struct SkyCommands {
     var history: (URL) -> Void
@@ -40,6 +41,12 @@ struct NightSkyView: View {
     var commands: SkyCommands? = nil
     /// Name the presence under the HUD title (the Knowledge window; not embedded examples).
     var showsPresence = true
+    /// Play the Starchart's sounds, and zoom into solar systems on click (the Knowledge window).
+    /// Embedded examples stay silent and open notes directly.
+    var interactive = false
+    /// Notes that need the user (AI changes awaiting review): they pulse in the chart.
+    var attention: Set<URL> = []
+    @State private var muted = StarchartSound.shared.muted
     private var presence: OverseerPresence { OverseerPresence.current() }
     private struct LoadKey: Equatable {
         let root: URL?
@@ -54,17 +61,20 @@ struct NightSkyView: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive || !entranceReady || !animationsEnabled)) { tl in
                         let hole = model.singularity(size: geo.size)
                         ZStack {
-                            // Overseer OS: deep space + the black hole, rendered per pixel.
+                            // Deep space + the black hole's vortex, rendered per pixel.
                             Rectangle().fill(.black)
-                                .colorEffect(ShaderLibrary.overseerSpace(
+                                .colorEffect(ShaderLibrary.starchartSpace(
                                     .float(animationsEnabled ? model.diskPhase : 0),
                                     .float2(hole.center.x, hole.center.y),
                                     .float(hole.radius),
+                                    .float(hole.outer),
                                     .float2(model.camera.pan.x, model.camera.pan.y),
-                                    .float(-0.22),
+                                    .float(StarchartGeometry.roll),
+                                    .float(StarchartGeometry.squash),
                                     .float(model.diskEnergy),          // the presence signal
                                     .float3(model.haloColor.x, model.haloColor.y, model.haloColor.z),
-                                    .float(model.haloStrength)))
+                                    .float(model.haloStrength),
+                                    .float(model.systemBlend)))
                             Canvas { ctx, size in
                                 let t = animationsEnabled ? tl.date.timeIntervalSinceReferenceDate : 0
                                 if isActive && entranceReady { model.tick(now: t, size: size) }
@@ -77,6 +87,7 @@ struct NightSkyView: View {
                                         commands: commands)
                     }
                     if showsHUD { hud(graph: graph) }
+                    if showsHUD, interactive { muteButton }
                     if showsHUD, let commands, isActive && entranceReady { commandBar(commands) }
                     if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
                         SkyHoverCard(info: model.hoverInfo!, width: card.width)
@@ -91,11 +102,19 @@ struct NightSkyView: View {
             }
             .animation(.easeOut(duration: 0.16), value: model.hoverInfo)
             .animation(.easeOut(duration: 0.2), value: model.selection)
+            .animation(.easeInOut(duration: 0.35), value: model.focusedSystem)
         }
         .background(Theme.bg)
         .onChange(of: animationsEnabled, initial: true) { _, enabled in model.animates = enabled }
+        .onChange(of: interactive, initial: true) { _, on in model.soundsEnabled = on; model.systemsZoom = on }
+        .onChange(of: attention, initial: true) { _, urls in model.setAttention(urls) }
+        // The Starchart's entrance and exit (sounds and music), whenever it comes and goes.
+        .onChange(of: isActive && entranceReady, initial: true) { _, inside in
+            if inside { model.didEnter() } else { model.didExit() }
+        }
+        .onDisappear { model.didExit() }
         // Reruns on every sky entry (silent refresh) AND when the vault first arrives — with the
-        // Constellation View as the window's default, this view mounts before the async vault
+        // Starchart as the window's default, this view mounts before the async vault
         // scan finishes, so the graph must build the moment the vault lands.
         .task(id: LoadKey(root: vault?.root, ready: entranceReady, active: isActive)) {
             guard entranceReady, isActive else { return }
@@ -109,10 +128,17 @@ struct NightSkyView: View {
         ZStack {
             Color.clear
             VStack(alignment: .leading, spacing: 5) {
-                MonoCaps("Constellation View", size: 9, tracking: 3, color: Theme.Ink.label)
-                Text("Your life, from above.")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Theme.Ink.statusInk.opacity(0.85))
+                if let s = model.focusedSystem, let name = model.systemName(s) {
+                    MonoCaps("The Starchart · Solar system", size: 9, tracking: 3, color: Theme.Ink.label)
+                    Text(name)
+                        .font(.system(size: 16))
+                        .foregroundStyle(Theme.Ink.statusInk.opacity(0.85))
+                } else {
+                    MonoCaps("The Starchart", size: 9, tracking: 3, color: Theme.Ink.label)
+                    Text("Your life, from above.")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Theme.Ink.statusInk.opacity(0.85))
+                }
                 if showsPresence, let caption = presence.look.caption {
                     let tint = presence.look.halo
                     HStack(spacing: 6) {
@@ -127,8 +153,7 @@ struct NightSkyView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(.top, 14).padding(.leading, 22)
 
-            MonoCaps("\(graph.nodes.count) notes · \(graph.edges.count) threads · \(graph.domains.count) constellations",
-                     size: 9.5, tracking: 2, color: Theme.Ink.label)
+            MonoCaps(countsLine(graph), size: 9.5, tracking: 2, color: Theme.Ink.label)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .padding(.bottom, 16).padding(.leading, 22)
 
@@ -143,13 +168,58 @@ struct NightSkyView: View {
             }
 
             if commands != nil && model.selection.isEmpty {
-                MonoCaps("⌘-click to select · ⌥-drag to link · right-click for more",
+                MonoCaps(model.focusedSystem == nil
+                         ? "Click a solar system to zoom in · ⌘-click to select · ⌥-drag to link"
+                         : "Click a planet to open it · Esc or click space to zoom out",
                          size: 8.5, tracking: 1.5, color: Theme.Ink.label.opacity(0.8))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 17).padding(.trailing, 22)
             }
         }
         .allowsHitTesting(false)
+    }
+
+    private func countsLine(_ graph: SkyGraph) -> String {
+        if let s = model.focusedSystem {
+            let bodies = model.members(of: s).count
+            let planets = bodies - 1
+            return "1 star · \(planets) planet\(planets == 1 ? "" : "s")"
+        }
+        let systems = model.orbits?.systems.count ?? graph.domains.count
+        return "\(graph.nodes.count) notes · \(graph.edges.count) threads · \(systems) solar system\(systems == 1 ? "" : "s")"
+    }
+
+    /// Sound on or off (remembered), top-right; plus the way back out of an open solar system.
+    private var muteButton: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            Button {
+                muted.toggle()
+                StarchartSound.shared.muted = muted
+                if !muted && isActive && entranceReady { StarchartSound.shared.startLoop() }
+            } label: {
+                Image(systemName: muted ? "speaker.slash" : "speaker.wave.2")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.Ink.label)
+                    .frame(width: 28, height: 28)
+                    .background(Theme.Ink.cardBG.opacity(0.7), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help(muted ? "Turn the Starchart's sound on" : "Mute the Starchart")
+            if model.focusedSystem != nil {
+                Button { model.leaveSystem() } label: {
+                    Label("The Starchart", systemImage: "chevron.backward")
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Theme.Ink.cardBG.opacity(0.85), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.Ink.statusInk)
+                .help("Zoom back out to every solar system (Esc)")
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .padding(.top, 14).padding(.trailing, 18)
     }
 
     /// Shown while stars are selected: what is picked, and what can be done with it.
@@ -165,7 +235,7 @@ struct NightSkyView: View {
                     .help(titles.joined(separator: ", "))
                 Button { commands.ask(model.selection) } label: { Label("Ask Sidekick", systemImage: "sparkles") }
                 if titles.count == 1, let url = model.selection.first {
-                    Button { onOpen(url) } label: { Label("Open", systemImage: "doc.plaintext") }
+                    Button { model.willOpen(); onOpen(url) } label: { Label("Open", systemImage: "doc.plaintext") }
                     Button { commands.history(url) } label: { Label("History", systemImage: "clock.arrow.circlepath") }
                 }
                 Button { model.clearSelection() } label: { Label("Clear", systemImage: "xmark") }
@@ -196,7 +266,7 @@ struct NightSkyView: View {
     }
 }
 
-// MARK: - The door (shared by both sides: "Constellation View" in the reader, "Reader" in the sky)
+// MARK: - The door (shared by both sides: "Starchart" in the reader, "Reader" in the sky)
 
 /// The mode switch in the titlebar (both KnowledgeView toolbars mount one via SkyDoorToolbarItem).
 /// A native toolbar button — same font and glass as its Edit / Reveal in Finder neighbours —
@@ -280,6 +350,10 @@ private struct SkyHoverCard: View {
             if info.recentlyChanged {
                 MonoCaps("Changed last night", size: 7.5, tracking: 1.5, color: Theme.dawnCyan)
             }
+            if info.needsReview {
+                MonoCaps("AI change waiting for your review", size: 7.5, tracking: 1.5,
+                         color: Color(red: 1, green: 0.74, blue: 0.32))
+            }
         }
         .padding(12)
         .frame(width: width, alignment: .leading)
@@ -313,7 +387,7 @@ private struct SkyEventCatcher: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: SkyEventNSView, coordinator: ()) {
-        view.model?.endDrag(); view.model?.clearHover()
+        view.model?.clearHover()
         _ = view.model?.endLinkDrag()
         view.model = nil; view.onOpen = nil; view.onExit = nil; view.commands = nil
         if view.window?.firstResponder === view { view.window?.makeFirstResponder(nil) }
@@ -327,7 +401,7 @@ private final class SkyEventNSView: NSView {
     var onExit: (() -> Void)?
     var commands: SkyCommands?
 
-    private enum DragMode { case none, star(Int), pan, link }
+    private enum DragMode { case none, body(Int), system(Int), pan, link }
     private var dragMode: DragMode = .none
     private var toggleOnClick = false
     private var menuActions: [SkyMenuAction] = []
@@ -361,7 +435,7 @@ private final class SkyEventNSView: NSView {
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         model?.updateHover(p, size: bounds.size)
-        (model?.hoverIndex != nil ? NSCursor.pointingHand : NSCursor.arrow).set()
+        (model?.hoverIndex != nil || model?.hoveredSystem != nil ? NSCursor.pointingHand : NSCursor.arrow).set()
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -383,9 +457,10 @@ private final class SkyEventNSView: NSView {
                 dragMode = .link
                 model?.beginLinkDrag(i, at: p)
             } else {
-                dragMode = .star(i)
-                model?.beginDrag(i)
+                dragMode = .body(i)
             }
+        } else if let s = model?.systemHit(p, size: bounds.size) {
+            dragMode = .system(s)
         } else {
             dragMode = .pan
         }
@@ -395,9 +470,7 @@ private final class SkyEventNSView: NSView {
         let p = convert(event.locationInWindow, from: nil)
         if (p - downPoint).length > 3 { moved = true }
         switch dragMode {
-        case .star:
-            model?.dragStar(to: p, size: bounds.size)
-        case .pan:
+        case .body, .system, .pan:          // a drag anywhere moves the view
             model?.panBy(dx: p.x - lastDragPoint.x, dy: p.y - lastDragPoint.y)
         case .link:
             model?.updateLinkDrag(p, size: bounds.size)
@@ -409,16 +482,23 @@ private final class SkyEventNSView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         switch dragMode {
-        case .star(let i):
-            model?.endDrag()
-            if !moved {
-                if toggleOnClick { model?.toggleSelection(i) }
-                else if let url = model?.nodeURL(i) { onOpen?(url) }
+        case .body(let i):
+            guard !moved, let model else { break }
+            if toggleOnClick { model.toggleSelection(i) }
+            else if model.systemsZoom, model.focusedSystem == nil, let s = model.system(of: i) {
+                model.enterSystem(s)                                    // a body far off: fly to its system
+            } else if let url = model.nodeURL(i) {
+                model.willOpen()
+                onOpen?(url)
             }
+        case .system(let s):
+            if !moved && !toggleOnClick { model?.enterSystem(s) }
         case .link:
             if let pair = model?.endLinkDrag() { commands?.link([pair.from], pair.to) }
         case .pan:
-            if !moved && !toggleOnClick { model?.clearSelection() }   // a click on empty sky deselects
+            guard !moved, !toggleOnClick, let model else { break }
+            if model.focusedSystem != nil { model.leaveSystem() }       // a click on empty space zooms out
+            else { model.clearSelection() }                             // …or deselects
         case .none:
             break
         }
@@ -443,7 +523,10 @@ private final class SkyEventNSView: NSView {
         let selection = model.selection
         if let i = model.hitTest(p, size: bounds.size), let url = model.nodeURL(i), !(model.graph?.nodes[i].isRoot ?? true) {
             let title = model.nodeTitle(url)
-            add("Open “\(title)”", "doc.plaintext") { [weak self] in self?.onOpen?(url) }
+            add("Open “\(title)”", "doc.plaintext") { [weak self] in self?.model?.willOpen(); self?.onOpen?(url) }
+            if model.focusedSystem == nil, model.systemsZoom, let s = model.system(of: i), let name = model.systemName(s) {
+                add("Zoom into \(name)", "plus.magnifyingglass") { [weak model] in model?.enterSystem(s) }
+            }
             add("Show History", "clock.arrow.circlepath") { commands.history(url) }
             menu.addItem(.separator())
             add(model.isSelected(i) ? "Deselect" : "Select", model.isSelected(i) ? "circle.slash" : "circle.dashed") { [weak model] in
@@ -487,11 +570,13 @@ private final class SkyEventNSView: NSView {
         model?.zoom(by: 1 + event.magnification, at: p, size: bounds.size)
     }
 
-    // MARK: Keys (Esc returns to the reader; everything else is quietly ignored — no beeps)
+    // MARK: Keys (Esc: clear the selection, then leave the solar system, then back to the reader)
 
     override func keyDown(with event: NSEvent) {
         guard event.keyCode == 53 else { return }
-        if let model, !model.selection.isEmpty { model.clearSelection() } else { onExit?() }
+        if let model, !model.selection.isEmpty { model.clearSelection() }
+        else if let model, model.focusedSystem != nil { model.leaveSystem() }
+        else { onExit?() }
     }
 }
 
@@ -504,19 +589,19 @@ private final class SkyMenuAction: NSObject {
 
 // MARK: - Previews (SkyRenderer's eyes — the mock galaxy is seeded, so renders are stable)
 
-#Preview("Night Sky — settled") {
+#Preview("Starchart — settled") {
     NightSkyView(vault: nil, model: .preview(), onOpen: { _ in }, onExit: {})
         .frame(width: 1280, height: 800)
         .preferredColorScheme(.dark)
 }
 
-#Preview("Night Sky — ignited (hover)") {
+#Preview("Starchart — ignited (hover)") {
     NightSkyView(vault: nil, model: .preview(hovering: 22), onOpen: { _ in }, onExit: {})
         .frame(width: 1280, height: 800)
         .preferredColorScheme(.dark)
 }
 
-#Preview("Night Sky — hover card") {
+#Preview("Starchart — hover card") {
     ZStack {
         Color.black
         SkyHoverCard(info: SkyHoverInfo(url: URL(fileURLWithPath: "/mock/a.md"),
@@ -524,6 +609,7 @@ private final class SkyMenuAction: NSObject {
                                         domainName: "Sentient OS",
                                         preview: "Beta invite waves, the Reddit playbook, and what has to be true before strangers see it.",
                                         recentlyChanged: true,
+                                        needsReview: true,
                                         anchor: .zero))
     }
     .frame(width: 400, height: 240)
@@ -539,7 +625,7 @@ private final class SkyMenuAction: NSObject {
         .preferredColorScheme(.dark)
 }
 
-#Preview("Night Sky — real vault") {
+#Preview("Starchart — real vault") {
     NightSkyView(vault: KnowledgeVault.load(), model: NightSkyModel(), onOpen: { _ in }, onExit: {})
         .frame(width: 1280, height: 800)
         .preferredColorScheme(.dark)

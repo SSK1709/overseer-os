@@ -3,7 +3,7 @@
 //  Sentient OS macOS
 //
 //  Small, recorded edits to notes, shared by Sidekick's Overseer actions (reason `agent`) and the
-//  Constellation View's direct manipulation (reason `editor`). Each edit runs inside
+//  Starchart's direct manipulation (reason `editor`). Each edit runs inside
 //  Chronicle.recordChange and returns enough to undo itself.
 //  Doc: Overseer/Documentation - Overseer (Actions).md
 //

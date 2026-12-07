@@ -2,7 +2,7 @@
 //  KnowledgeActions.swift
 //  Sentient OS macOS
 //
-//  The first Overseer actions: showing notes in the Constellation View, reading the Chronicle,
+//  The first Overseer actions: showing notes in the Starchart, reading the Chronicle,
 //  and two small, recorded changes (restore a version, link two notes). Every change goes through
 //  `Chronicle.recordChange`, so the user can see it in History and undo it there.
 //  Doc: Overseer/Documentation - Overseer (Actions).md
@@ -20,7 +20,7 @@ nonisolated enum KnowledgeActions {
 
     static let showNotes = OverseerAction(
         name: "overseer_show_notes", risk: .interface,
-        summary: "Open Sentient's Knowledge window on the Constellation View with these notes lit and labelled, so the user can see them in context. Optionally open one in the reader. Changes nothing on disk.",
+        summary: "Open Sentient's Knowledge window on the Starchart with these notes lit and labelled, so the user can see them in context. Optionally open one in the reader. Changes nothing on disk.",
         properties: { [
             "notes": ["type": "array", "minItems": 1, "maxItems": 12, "items": noteProperty],
             "open": noteProperty.merging(["description": "Optional: one of the notes to open in the reader."]) { $1 },

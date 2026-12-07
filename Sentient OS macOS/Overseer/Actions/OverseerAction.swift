@@ -23,7 +23,7 @@ nonisolated enum OverseerRisk: String, Sendable {
 protocol OverseerInterface: AnyObject, Sendable {
     /// True while the Knowledge editor holds an edit; writes wait rather than race it.
     var editorBusy: Bool { get }
-    /// Show these notes lit in the Constellation View, opening `open` in the reader if given.
+    /// Show these notes lit in the Starchart, opening `open` in the reader if given.
     func spotlight(urls: [URL], open: URL?)
     /// Open this note in the reader with its History sheet showing.
     func showHistory(url: URL)

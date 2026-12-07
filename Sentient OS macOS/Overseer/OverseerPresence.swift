@@ -3,7 +3,7 @@
 //  Sentient OS macOS
 //
 //  One presence signal for the whole app: what the Overseer is doing right now, derived from
-//  Sidekick's run and notch state and from the knowledge processor. The Constellation View's black
+//  Sidekick's run and notch state and from the knowledge processor. The Starchart's black
 //  hole wears it (disk brightness and spin, a coloured halo, a slow pulse) and its HUD names it.
 //  It is computed on demand, never published per frame: NightSkyModel reads it inside its frame
 //  tick and eases toward the state's look; SwiftUI only re-renders the caption when it changes.

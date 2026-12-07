@@ -28,7 +28,7 @@ Open it with **Settings → Double Tap → Show writing examples in Finder**; th
 this support file from ordinary navigation. See the Double Tap guide for collection scope.
 
 Read and edit regular notes in the Knowledge window or your preferred Markdown editor. The
-Constellation View makes relationships visible; the Reader View lets you inspect the actual text.
+The Starchart makes relationships visible; the Reader View lets you inspect the actual text.
 No proprietary storage format or separate Sentient account is needed to keep these files.
 
 ## Files
@@ -112,4 +112,4 @@ state before proposing calendar changes.
 
 ## Related docs
 
-`Cloud/Documentation - Cloud - CodexCLI (the codex exec spine).md`, `Cloud/Documentation - Cloud - MCP Mirror.md`, `Proactive/Documentation - Proactive Intelligence.md` (`ProactiveCycle` sequences these), `Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md` (the editor that writes into the same folder).
+`Cloud/Documentation - Cloud - CodexCLI (the codex exec spine).md`, `Cloud/Documentation - Cloud - MCP Mirror.md`, `Proactive/Documentation - Proactive Intelligence.md` (`ProactiveCycle` sequences these), `Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md` (the editor that writes into the same folder).

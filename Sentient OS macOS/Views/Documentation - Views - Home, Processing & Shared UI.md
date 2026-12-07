@@ -158,7 +158,7 @@ Home's Settings gear emits an anchor for `SettingsPageLayer` in `RootView`. The 
 grows from that actual button and retracts to it; its content subtly scales/unblurs. Home remains
 mounted but inert underneath, with the composer explicitly relinquishing focus. Reduce Motion
 uses a short fade. Knowledge shares this reveal from its own labeled navigation pill, with a 500ms
-cancellable entrance gate before the constellation begins. Direct secondary-page routes are immediate.
+cancellable entrance gate before the Starchart begins. Direct secondary-page routes are immediate.
 Missing anchors fall back to a fade. Geometry follows resizing rather than keeping stale coordinates.
 Analysis and Knowledge have navigation icons; Settings uses a 22pt gear in a 44×40pt target. Search is
 only shown while in conversation.
@@ -288,7 +288,7 @@ and in the processing window. Both use the existing coordinator's manual request
 pending overnight request while preserving the recurring wake time. Requested or running analysis
 shows **View progress** instead of starting another run.
 
-**Use with your AIs:** now lives in Knowledge's header in both Constellation and Reader, not Home.
+**Use with your AIs:** now lives in Knowledge's header in both the Starchart and the Reader, not Home.
 The quiet labeled button opens a short explanation and a Connect an AI / Manage connections CTA.
 There is no automatic prompt, banner, badge, or sharing mutation. `ConnectAIsView` still owns consent
 and all connection settings. Opening the popover preserves the current note and unsaved editor buffer.
@@ -355,7 +355,7 @@ analysis; chosen-model consolidation and task inference follow the selected prov
 
 ## Related docs
 
-`Proactive/Documentation - Proactive Intelligence.md`, `Notch Magic/Documentation - Sidekick - General.md`, `Ingestion/Documentation - Ingestion Pipeline.md`, `System/Documentation - System (Permissions, Health, Uninstall).md` (the banners), `Cloud/Documentation - Cloud - MCP Mirror.md`, `Views/Settings/Documentation - Settings.md`, `Views/Knowledge/Documentation - Knowledge Window (Constellation & Reader).md`, `Views/Onboarding/Documentation - Onboarding.md`, `Views/Permissions/Documentation - Permission Gate & Guide.md`, `Views/Dev/Documentation - Dev Tools.md`.
+`Proactive/Documentation - Proactive Intelligence.md`, `Notch Magic/Documentation - Sidekick - General.md`, `Ingestion/Documentation - Ingestion Pipeline.md`, `System/Documentation - System (Permissions, Health, Uninstall).md` (the banners), `Cloud/Documentation - Cloud - MCP Mirror.md`, `Views/Settings/Documentation - Settings.md`, `Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md`, `Views/Onboarding/Documentation - Onboarding.md`, `Views/Permissions/Documentation - Permission Gate & Guide.md`, `Views/Dev/Documentation - Dev Tools.md`.
 
 ## October 17 interaction acceptance
 

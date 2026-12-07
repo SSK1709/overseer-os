@@ -424,7 +424,7 @@ final class CommandCoordinator {
         case .openNote(let url): stage.spotlight(urls: [url], open: url)
         case .noteHistory(let url): stage.showHistory(url: url)
         case .showInSky(let url): stage.spotlight(urls: [url], open: nil)
-        case .constellation: stage.spotlight(urls: [], open: nil)
+        case .starchart: stage.spotlight(urls: [], open: nil)
         case .review: stage.showReview()
         }
         return true
