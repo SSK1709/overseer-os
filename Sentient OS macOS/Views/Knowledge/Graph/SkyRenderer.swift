@@ -550,7 +550,7 @@ struct SkyRenderer {
                                          graph: SkyGraph, sim: StarchartOrbits,
                                          reveal: Double, dim: Double) {
         let zoom = model.camera.zoom
-        let labelA = max(0, min(1, (2.4 - Double(zoom)) / 0.9)) * reveal * dim * (1 - model.systemBlend)
+        let labelA = max(0, min(1, (2.4 - Double(zoom)) / 0.9)) * reveal * dim * (1 - model.systemBlend) * model.arrivalLabels
         guard labelA > 0.02 else { return }
         for (s, sys) in sim.systems.enumerated() where graph.domains.indices.contains(sys.domain) {
             let hovered = s == model.hoveredSystemShown ? model.hoveredSystemBlend : 0
@@ -573,7 +573,8 @@ struct SkyRenderer {
                                    graph: SkyGraph, sim: StarchartOrbits, zf: CGFloat,
                                    reveal: Double, focusSet: Set<Int>) {
         let zoom = Double(model.camera.zoom)
-        guard zoom > 1.0 || model.focusIndex != nil || model.highlightIndex != nil else { return }
+        guard model.arrivalLabels > 0.02,
+              zoom > 1.0 || model.focusIndex != nil || model.highlightIndex != nil else { return }
         let margin: CGFloat = 40
 
         struct Candidate {
@@ -611,7 +612,7 @@ struct SkyRenderer {
         if let card = model.hoverCardRect(in: size) { placed.append(card) }
         for c in candidates {
             var txt = ctx.resolve(Text(graph.nodes[c.i].title).font(.system(size: 10.5, design: .serif)))
-            txt.shading = .color(.white.opacity(0.62 * c.alpha * reveal))
+            txt.shading = .color(.white.opacity(0.62 * c.alpha * reveal * model.arrivalLabels))
             let sz = txt.measure(in: CGSize(width: 360, height: 60))
             let rect = CGRect(x: c.anchor.x - sz.width / 2, y: c.anchor.y - sz.height / 2,
                               width: sz.width, height: sz.height).insetBy(dx: -6, dy: -3)

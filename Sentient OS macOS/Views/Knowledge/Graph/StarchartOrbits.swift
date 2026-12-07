@@ -33,15 +33,16 @@ nonisolated enum StarchartGeometry {
     static let entranceDuration: Double = 2.4
 
     /// Disk plane → screen-plane offset (before zoom): foreshorten, then tilt.
+    static let rollCos = cos(roll), rollSin = sin(roll)   // computed once (project runs per body, per frame)
+
+    @inline(__always)
     static func project(_ w: CGPoint) -> CGPoint {
         let y = w.y * squash
-        let c = cos(roll), s = sin(roll)
-        return CGPoint(x: w.x * c - y * s, y: w.x * s + y * c)
+        return CGPoint(x: w.x * rollCos - y * rollSin, y: w.x * rollSin + y * rollCos)
     }
 
     static func unproject(_ p: CGPoint) -> CGPoint {
-        let c = cos(-roll), s = sin(-roll)
-        let x = p.x * c - p.y * s, y = p.x * s + p.y * c
+        let x = p.x * rollCos + p.y * rollSin, y = -p.x * rollSin + p.y * rollCos
         return CGPoint(x: x, y: y / squash)
     }
 }

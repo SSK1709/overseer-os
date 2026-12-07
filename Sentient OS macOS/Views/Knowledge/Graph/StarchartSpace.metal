@@ -76,15 +76,13 @@ float fbm(float2 p, int octaves) {
     return s;
 }
 
-/// Blackbody colour (Tanner Helland's fit) for the starfield.
-float3 blackbody(float kelvin) {
-    float t = clamp(kelvin, 1000.0, 40000.0) / 100.0;
-    float r = t <= 66.0 ? 1.0 : clamp(1.29293618606 * pow(t - 60.0, -0.1332047592), 0.0, 1.0);
-    float g = t <= 66.0 ? clamp(0.39008157876 * log(t) - 0.63184144378, 0.0, 1.0)
-                        : clamp(1.12989086089 * pow(t - 60.0, -0.0755148492), 0.0, 1.0);
-    float b = t >= 66.0 ? 1.0
-            : (t <= 19.0 ? 0.0 : clamp(0.54320678911 * log(t - 10.0) - 1.19625408914, 0.0, 1.0));
-    return float3(r, g, b);
+/// Star colour from warm (≈3800 K) through white to cool (≈12000 K): a cheap stand-in for a
+/// blackbody fit (no pow/log per star).
+float3 starColor(float h) {
+    const float3 warm = float3(1.00, 0.70, 0.42);
+    const float3 white = float3(1.00, 0.96, 0.92);
+    const float3 cool = float3(0.74, 0.82, 1.00);
+    return h < 0.5 ? mix(warm, white, h * 2.0) : mix(white, cool, h * 2.0 - 1.0);
 }
 
 // MARK: Deep space (indigo, violet nebulae, stars)
@@ -104,28 +102,34 @@ float3 nebula(float2 p) {
     return c * (1.0 - 0.8 * dust) * 0.42;
 }
 
+/// One star per occupied cell, placed away from the cell's edges so only the pixel's own cell
+/// needs evaluating (a 3×3 neighbourhood cost nine times as much for the same picture).
 float3 starLayer(float2 p, float cell, float density, float bright, float sigmaMin, float sigmaMax) {
-    float2 id = floor(p / cell);
-    float3 col = float3(0.0);
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            float2 cid = id + float2(x, y);
-            if (hash12(cid + 7.31) > density) continue;
-            float2 sp = (cid + 0.15 + 0.7 * hash22(cid)) * cell;
-            float d = length(p - sp);
-            float m = hash12(cid + 3.7);
-            float lum = bright * (pow(m, 6.0) + 0.06);
-            float sigma = mix(sigmaMin, sigmaMax, m * m);
-            float psf = exp(-d * d / (2.0 * sigma * sigma)) + 0.015 * exp(-d / (sigma * 5.0));
-            col += blackbody(mix(3800.0, 12000.0, hash12(cid + 1.9))) * lum * psf;
-        }
-    }
-    return col;
+    float2 cid = floor(p / cell);
+    if (hash12(cid + 7.31) > density) return float3(0.0);
+    float2 sp = (cid + 0.25 + 0.5 * hash22(cid)) * cell;
+    float2 dv = p - sp;
+    float d2 = dot(dv, dv);
+    float m = hash12(cid + 3.7);
+    float m2 = m * m;
+    float lum = bright * (m2 * m2 * m2 + 0.06);
+    float sigma = mix(sigmaMin, sigmaMax, m2);
+    float psf = exp(-d2 / (2.0 * sigma * sigma)) + 0.015 * exp(-sqrt(d2) / (sigma * 5.0));
+    return starColor(hash12(cid + 1.9)) * lum * psf;
 }
 
-float3 sky(float2 p, float2 pan) {
+/// The nebula is baked once into a small texture (starchartNebula below, NightSkyView's
+/// StarchartNebula): it is so low-frequency that sampling it costs a fetch instead of ~11 noise
+/// evaluations per pixel. Stored ×4 for precision in an 8-bit image.
+float3 sampleNebula(texture2d<half> tex, float4 rect, float2 p) {
+    constexpr sampler s(address::clamp_to_edge, filter::linear);
+    float2 uv = (p - rect.xy) / rect.zw;
+    return float3(tex.sample(s, uv).rgb) * 0.25;
+}
+
+float3 sky(float2 p, float2 pan, texture2d<half> nebulaTex, float4 nebulaRect) {
     float3 c = float3(0.018, 0.012, 0.050);                     // deep indigo
-    c += nebula(p + pan * 0.05);
+    c += sampleNebula(nebulaTex, nebulaRect, p + pan * 0.05);
     c += starLayer(p + pan * 0.03, 9.0, 0.30, 0.50, 0.35, 0.60);
     c += starLayer(p + pan * 0.07, 23.0, 0.45, 0.85, 0.45, 0.90);
     c += starLayer(p + pan * 0.14, 70.0, 0.55, 2.00, 0.55, 1.20);
@@ -145,8 +149,8 @@ float clouds(float rn, float ang, float time) {
     float a1 = turn + 0.42 * lr - time * 0.035;
     float a2 = turn + 0.70 * lr - time * 0.052 + 0.37;
     float inflow = time * 0.05;
-    float n1 = pfbm(float2(a1, lr * 3.2 + inflow), 6.0, 5);
-    float n2 = pfbm(float2(a2, lr * 5.5 + inflow * 1.6 + 7.0), 9.0, 4);
+    float n1 = pfbm(float2(a1, lr * 3.2 + inflow), 6.0, 4);
+    float n2 = pfbm(float2(a2, lr * 5.5 + inflow * 1.6 + 7.0), 9.0, 3);
     float d = 0.62 * n1 + 0.38 * n2;
     // Terraces: soft steps, so the clouds read as stacked bands with lit edges.
     float steps = 5.0;
@@ -204,6 +208,11 @@ float4 vortex(float2 d, float time, float outer, float energy) {
 
 using namespace starchart;
 
+/// Bakes the nebula: pixel `position` of the bake covers point `origin + position * scale`.
+[[ stitchable ]] half4 starchartNebula(float2 position, half4 color, float2 origin, float scale) {
+    return half4(half3(clamp(nebula(origin + position * scale) * 4.0, 0.0, 1.0)), 1.0h);
+}
+
 /// position: this pixel (points) · time: the disk's clock (seconds, faster while Sidekick works) ·
 /// hole: singularity centre (points) · shadowR: shadow radius (points) · outerR: the disk's outer
 /// radius in its own plane (points) · pan: camera pan (points, for parallax) · roll: the disk's
@@ -211,18 +220,21 @@ using namespace starchart;
 /// haloStrength: the presence signal (Overseer/OverseerPresence.swift) · veil: 0…1 dims the
 /// vortex while a solar system is open, so its planets stay readable · beat: 0…1, the hole's
 /// heartbeat while Sidekick waits for the user · waves: two rings of light travelling out from the
-/// shadow (radius in shadow radii, strength; radius < 0 = off) in waveColor (finish, fail, waiting).
+/// shadow (radius in shadow radii, strength; radius < 0 = off) in waveColor (finish, fail, waiting) ·
+/// nebulaTex, nebulaRect: the baked nebula and the points it covers (origin xy, size zw).
 [[ stitchable ]] half4 starchartSpace(float2 position, half4 color, float time, float2 hole,
                                       float shadowR, float outerR, float2 pan, float roll, float squash,
                                       float energy, float3 halo, float haloStrength, float veil,
-                                      float beat, float4 waves, float3 waveColor) {
+                                      float beat, float4 waves, float3 waveColor,
+                                      texture2d<half> nebulaTex, float4 nebulaRect) {
     energy *= 1.0 + 0.35 * beat;
     float2 o = position - hole;
     float rpx = max(length(o), 1e-3);
 
     // Weak lensing of the background near the hole: the image sits a little outside its source.
     float srcR = max(rpx - shadowR * shadowR * 0.9 / rpx, 0.0);
-    float3 col = sky(hole + o / rpx * srcR, pan);
+    float3 col = rpx < shadowR * 0.965 ? float3(0.0)          // inside the shadow: never seen
+                                       : sky(hole + o / rpx * srcR, pan, nebulaTex, nebulaRect);
 
     // Into the disk plane: undo the on-screen roll, then the tilt's foreshortening.
     float cr = cos(roll), sr = sin(roll);
@@ -236,7 +248,8 @@ using namespace starchart;
     float rs = rpx / shadowR;
     float shadow = 1.0 - smoothstep(0.97, 1.0, rs);
     float sideScreen = u.x / rpx;
-    float rim = exp(-pow((rs - 1.015) / 0.028, 2.0)) * (0.55 + 0.45 * max(sideScreen, 0.0));
+    float rq = (rs - 1.015) / 0.028;
+    float rim = exp(-rq * rq) * (0.55 + 0.45 * max(sideScreen, 0.0));
     float3 rimColor = mix(float3(1.0, 0.82, 0.62), float3(0.85, 0.88, 1.0), max(sideScreen, 0.0));
 
     // Behind the shadow the disk is hidden; on the near (lower) side its clouds pass in front,
@@ -262,7 +275,8 @@ using namespace starchart;
 
     // The presence halo: a ring of coloured light just outside the shadow, never inside it.
     float outside = smoothstep(0.92, 1.08, rs);
-    float haloRing = exp(-pow((rs - 1.25) / 0.5, 2.0));
+    float hq = (rs - 1.25) / 0.5;
+    float haloRing = exp(-hq * hq);
     float haloWide = exp(-max(rs - 1.0, 0.0) / 1.6);
     if (haloStrength > 0.001) {
         col += halo * haloStrength * outside * (0.6 * haloRing + 0.1 * haloWide);
@@ -292,7 +306,8 @@ using namespace starchart;
         float ws = k == 0 ? waves.y : waves.w;
         if (wr < 0.0 || ws <= 0.001) continue;
         float width = 0.16 + 0.07 * wr;
-        float ring = exp(-pow((rn - wr) / width, 2.0));
+        float wq = (rn - wr) / width;
+        float ring = exp(-wq * wq);
         float trail = smoothstep(wr, wr * 0.55, rn) * step(1.0, rn) * 0.18;
         float k2 = clamp(ws * (ring + trail), 0.0, 0.92) * (1.0 - shadow);
         float l = dot(col, float3(0.2126, 0.7152, 0.0722));

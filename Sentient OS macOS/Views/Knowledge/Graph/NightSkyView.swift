@@ -77,21 +77,33 @@ struct NightSkyView: View {
                                     .float(model.systemBlend),
                                     .float(model.holeBeat),            // Sidekick is waiting
                                     .float4(model.waveUniform.x, model.waveUniform.y, model.waveUniform.z, model.waveUniform.w),
-                                    .float3(model.waveColor.x, model.waveColor.y, model.waveColor.z)))
+                                    .float3(model.waveColor.x, model.waveColor.y, model.waveColor.z),
+                                    StarchartNebula.argument, StarchartNebula.rectArgument))
                             Canvas { ctx, size in
                                 let t = animationsEnabled ? tl.date.timeIntervalSinceReferenceDate : 0
                                 if isActive && entranceReady { model.tick(now: t, size: size) }
                                 SkyRenderer.draw(ctx, size: size, model: model, t: t)
+                                // The arrival comes out of a black screen; while the window's own entrance
+                                // plays, the sky waits in black (not on the last frame it showed).
+                                let black = interactive && isActive && !entranceReady ? 1 : model.blackout
+                                if black > 0.001 {
+                                    ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(black)))
+                                }
                             }
                         }
                     }
                     if isActive && entranceReady {
                         SkyEventCatcher(model: model, takesKeyboardFocus: takesKeyboardFocus, onOpen: onOpen, onExit: onExit,
                                         commands: commands)
+                            .allowsHitTesting(!model.arriving)
                     }
-                    if showsHUD { hud(graph: graph) }
-                    if showsHUD, interactive { muteButton }
-                    if showsHUD, let commands, isActive && entranceReady { commandBar(commands) }
+                    Group {
+                        if showsHUD { hud(graph: graph) }
+                        if showsHUD, interactive { muteButton }
+                        if showsHUD, let commands, isActive && entranceReady { commandBar(commands) }
+                    }
+                    .opacity(model.arriving ? 0 : 1)
+                    .animation(.easeOut(duration: 0.6), value: model.arriving)
                     if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
                         SkyHoverCard(info: model.hoverInfo!, width: card.width)
                             .position(x: card.midX, y: card.midY)
@@ -99,6 +111,8 @@ struct NightSkyView: View {
                     }
                 } else if entranceReady && (model.graph != nil || (vaultLoaded && vault == nil)) {
                     emptyState
+                } else if interactive && entranceReady {
+                    Color.black      // the graph is still building: the arrival starts from black
                 } else {
                     Color.clear      // vault scan / graph build in flight — the entrance covers the gap
                 }
@@ -109,7 +123,11 @@ struct NightSkyView: View {
         }
         .background(Theme.bg)
         .onChange(of: animationsEnabled, initial: true) { _, enabled in model.animates = enabled }
-        .onChange(of: interactive, initial: true) { _, on in model.soundsEnabled = on; model.systemsZoom = on }
+        .onChange(of: interactive, initial: true) { _, on in
+            model.soundsEnabled = on; model.systemsZoom = on
+            _ = StarchartNebula.image                       // baked once, before the first frame needs it
+            if on { StarchartSound.shared.preload() }      // decoded before the first entrance
+        }
         .onChange(of: attention, initial: true) { _, urls in model.setAttention(urls) }
         // The Starchart's entrance and exit (sounds and music), whenever it comes and goes.
         .onChange(of: isActive && entranceReady, initial: true) { _, inside in

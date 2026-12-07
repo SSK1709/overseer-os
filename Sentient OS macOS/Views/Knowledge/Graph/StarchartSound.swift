@@ -19,7 +19,7 @@ final class StarchartSound {
     static let shared = StarchartSound()
     static let mutedKey = "starchart.soundMuted"
 
-    enum Cue: String, CaseIterable {
+    nonisolated enum Cue: String, CaseIterable, Sendable {
         case zoomEnter = "UIStarchartZoomEnterRedux"
         case enter = "UIStarchartEnterRedux"
         case exit = "UIStarchartExitRedux"
@@ -46,7 +46,7 @@ final class StarchartSound {
         var voices: Int { self == .hover ? 3 : 1 }
     }
 
-    static let loopName = "UIStarchartLoopRedux"
+    nonisolated static let loopName = "UIStarchartLoopRedux"
     static let loopVolume: Float = 0.32
 
     private var players: [Cue: [AVAudioPlayer]] = [:]
@@ -56,6 +56,13 @@ final class StarchartSound {
     private var wantsLoop = false
     private var loopGeneration = 0
     private var observers: [NSObjectProtocol] = []
+    private var preloading = false
+
+    /// Players built off the main thread (decoding the files there hitched the entrance).
+    nonisolated private struct Loaded: @unchecked Sendable {
+        var players: [Cue: [AVAudioPlayer]] = [:]
+        var loop: AVAudioPlayer?
+    }
 
     var muted: Bool {
         get { UserDefaults.standard.bool(forKey: Self.mutedKey) }
@@ -78,6 +85,37 @@ final class StarchartSound {
         observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { if StarchartSound.shared.wantsLoop { StarchartSound.shared.resumeLoop() } }
         })
+    }
+
+    /// Decode every cue and the music ahead of time, off the main thread, so the first play is
+    /// instant. Called when the Knowledge window appears; safe to call again.
+    func preload() {
+        guard !preloading, players.isEmpty || loop == nil else { return }
+        preloading = true
+        Task {
+            let loaded = await Task.detached(priority: .userInitiated) { () -> Loaded in
+                var out = Loaded()
+                for cue in Cue.allCases {
+                    guard let url = Bundle.main.url(forResource: cue.rawValue, withExtension: "wav") else { continue }
+                    out.players[cue] = (0..<cue.voices).compactMap { _ in
+                        let p = try? AVAudioPlayer(contentsOf: url)
+                        p?.prepareToPlay()
+                        return p
+                    }
+                }
+                if let url = Bundle.main.url(forResource: StarchartSound.loopName, withExtension: "m4a"),
+                   let p = try? AVAudioPlayer(contentsOf: url) {
+                    p.numberOfLoops = -1
+                    p.volume = 0
+                    p.prepareToPlay()
+                    out.loop = p
+                }
+                return out
+            }.value
+            for (cue, pool) in loaded.players where players[cue] == nil { players[cue] = pool }
+            if loop == nil { loop = loaded.loop }
+            preloading = false
+        }
     }
 
     func play(_ cue: Cue) {

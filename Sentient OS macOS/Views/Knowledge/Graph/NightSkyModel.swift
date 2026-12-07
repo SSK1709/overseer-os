@@ -156,6 +156,7 @@ final class NightSkyModel: ObservableObject {
         let fromZoom: CGFloat
         let toZoom: CGFloat
         let toPan: CGPoint?         // nil: follow the open system
+        var easeOut = false         // the arrival: fast out of the dark, gentle settle
     }
     private var cameraMove: CameraMove?
     private var galaxyCamera: SkyCamera?
@@ -167,6 +168,20 @@ final class NightSkyModel: ObservableObject {
     private var entered = false
     private var quietExit = false
     private var attentionChimePending = false
+
+    // The arrival: opening the Starchart zooms in from a black screen, with its sounds.
+    /// Shown while the arrival plays (the HUD and clicks wait for it). Published from the tick
+    /// only asynchronously, never during the render.
+    @Published private(set) var arriving = false
+    /// The black over the sky (1 = black screen), eased out as the zoom begins.
+    private(set) var blackout: Double = 0
+    /// Names (system labels, titles) fade in at the end of the arrival, once the chart has size.
+    private(set) var arrivalLabels: Double = 1
+    private var arrivalPending = false
+    private var arrivalStart: TimeInterval?
+    static let arrivalDuration: TimeInterval = 3.4
+    static let blackoutDuration: TimeInterval = 1.3
+    static let arrivalDepth: CGFloat = 0.045        // the zoom starts this far out
 
     private var lastTick: TimeInterval?
     private var preservesPreviewGraph = false
@@ -266,6 +281,7 @@ final class NightSkyModel: ObservableObject {
             focusBlend = hoverIndex == nil ? spotlightBlend : 1
             if hoverIndex == nil { focusIndex = nil; focusNeighbors = [] }
             pulses = []; lastTick = nil; waves = []; waveUniform = [-1, 0, -1, 0]; holeBeat = 0
+            if arrivalPending || arrivalStart != nil { finishArrival(playSounds: arrivalPending) }
             let presence = OverseerPresence.current()
             if presence != lastPresence {
                 if presence == .waiting { sound(.nextNode) }
@@ -278,6 +294,7 @@ final class NightSkyModel: ObservableObject {
         }
         let dt = lastTick.map { min(max(now - $0, 0), 1.0 / 20) } ?? 1.0 / 60
         lastTick = now
+        advanceArrival(now: now)
         let presence = OverseerPresence.current()
         easePresence(dt: dt, look: presence.look)
         reactToPresence(presence, now: now, dt: dt)
@@ -557,7 +574,8 @@ final class NightSkyModel: ObservableObject {
         if var move = cameraMove {
             if move.start == nil { move.start = now; cameraMove = move }
             let p = min(1, max(0, (now - (move.start ?? now)) / move.duration))
-            let e = p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2       // ease in-out
+            let e = move.easeOut ? 1 - pow(1 - p, 4)                              // ease out
+                                 : (p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2) // ease in-out
             let z = CGFloat(exp(log(Double(move.fromZoom)) + (log(Double(move.toZoom)) - log(Double(move.fromZoom))) * e))
             let target = move.toPan ?? focusedSystem.map { followPan($0, zoom: z) } ?? move.fromPan
             camera.zoom = z
@@ -599,7 +617,7 @@ final class NightSkyModel: ObservableObject {
 
     /// The disk plane → screen map as an affine transform (for orbit rings drawn as paths).
     func worldTransform(size: CGSize) -> CGAffineTransform {
-        let z = camera.zoom, c = cos(StarchartGeometry.roll), s = sin(StarchartGeometry.roll)
+        let z = camera.zoom, c = StarchartGeometry.rollCos, s = StarchartGeometry.rollSin
         let q = StarchartGeometry.squash
         return CGAffineTransform(a: c * z, b: s * z, c: -s * q * z, d: c * q * z,
                                  tx: size.width / 2 + camera.pan.x, ty: size.height / 2 + camera.pan.y)
@@ -897,22 +915,66 @@ final class NightSkyModel: ObservableObject {
     }
 
     private func chimeForAttentionIfDue() {
-        guard attentionChimePending, let orbits, orbits.alpha < 0.3 else { return }
+        guard attentionChimePending, !arrivalPending, arrivalStart == nil, let orbits, orbits.alpha < 0.3 else { return }
         attentionChimePending = false
         if !attentionSet.isEmpty { sound(.nextNode) }
     }
 
     // MARK: Entering and leaving (the Starchart's sounds)
 
-    /// The Starchart came on screen: its entrance sounds and music.
+    /// The Starchart came on screen. In the Knowledge window it arrives: the screen starts black
+    /// and the first frame with a graph zooms in out of it, the entrance sounds starting on that
+    /// same frame (not before the graph has loaded). Without motion the sounds play at once.
     func didEnter() {
         guard !entered else { return }
         entered = true
         attentionChimePending = true
         guard soundsEnabled else { return }
+        if animates {
+            arrivalPending = true
+            arrivalStart = nil
+            blackout = 1
+            arrivalLabels = 0
+            arriving = true
+        } else {
+            playEntranceSounds()
+        }
+    }
+
+    private func playEntranceSounds() {
+        guard soundsEnabled, entered else { return }
         StarchartSound.shared.play(.zoomEnter)
         StarchartSound.shared.play(.enter)
         StarchartSound.shared.startLoop()
+    }
+
+    /// Start the arrival on the first animated frame that has a graph, then fade the black.
+    private func advanceArrival(now: TimeInterval) {
+        if arrivalPending {
+            arrivalPending = false
+            arrivalStart = now
+            let target = camera.zoom
+            camera.zoom = target * Self.arrivalDepth
+            cameraMove = CameraMove(start: now, duration: Self.arrivalDuration, fromPan: camera.pan,
+                                    fromZoom: camera.zoom, toZoom: target,
+                                    toPan: focusedSystem == nil ? camera.pan : nil, easeOut: true)
+            playEntranceSounds()
+        }
+        guard let start = arrivalStart else { return }
+        let p = min(1, max(0, (now - start) / Self.blackoutDuration))
+        blackout = 1 - p * p * (3 - 2 * p)
+        let l = min(1, max(0, ((now - start) / Self.arrivalDuration - 0.55) / 0.45))
+        arrivalLabels = l * l * (3 - 2 * l)
+        if now - start >= Self.arrivalDuration { finishArrival(playSounds: false) }
+    }
+
+    private func finishArrival(playSounds: Bool) {
+        arrivalPending = false
+        arrivalStart = nil
+        blackout = 0
+        arrivalLabels = 1
+        if playSounds { playEntranceSounds() }
+        if arriving { DispatchQueue.main.async { [weak self] in self?.arriving = false } }
     }
 
     /// The Starchart left the screen. After opening a note the exit is silent (the note's own
@@ -921,6 +983,11 @@ final class NightSkyModel: ObservableObject {
         guard entered else { return }
         entered = false
         attentionChimePending = false
+        if arrivalPending || arrivalStart != nil {
+            // Left mid-arrival: land the camera where it was headed.
+            if let move = cameraMove, move.easeOut { camera.zoom = move.toZoom; if let p = move.toPan { camera.pan = p }; cameraMove = nil }
+            finishArrival(playSounds: false)
+        }
         let quiet = quietExit
         quietExit = false
         guard soundsEnabled else { return }

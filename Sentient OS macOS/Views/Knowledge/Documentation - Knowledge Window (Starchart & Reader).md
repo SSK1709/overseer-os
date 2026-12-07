@@ -23,7 +23,14 @@ It preserves the reader's current note and unsaved edits. The popover closes whe
 Home ↔ Knowledge expands/retracts from the Knowledge navigation pill using the same bounded reveal
 as Settings. The retained page keeps its reader, history and sky model. The Starchart's first
 entrance starts after a cancellable 500ms gate so it does not compete with the page reveal; Reduce
-Motion and direct secondary-page links skip the delay. Graph builds check cancellation and load revision before
+Motion and direct secondary-page links skip the delay. Every time the Starchart opens it **arrives out
+of a black screen**: the sky waits in black through the page reveal and while the graph builds, then
+the first frame with a graph starts a 3.4 s ease-out zoom from 4.5% of the resting zoom (the camera's
+own flight, so a re-opened system is followed), the black fading over 1.3 s and the names fading in
+over the last part. The entrance sounds and the music start on that same frame, so the audio's zoom
+and the picture's zoom line up. Clicks and the HUD wait for the arrival (the published `arriving`
+flag is cleared asynchronously, never from the render); Esc still works. Without motion (Reduce
+Motion or animations off) there is no arrival and the sounds play at once. Graph builds check cancellation and load revision before
 publishing. An authoritative missing-vault result clears stale stars and interaction state; only
 the explicit preview factory preserves mock data for a nil vault. Hidden sky, sun, empty-state orb and toolbar clocks pause; the outgoing sky remains
 visible through reversal. Leaving explicitly clears focus/popovers and transient editor/navigation
@@ -50,10 +57,11 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `MarkdownView.swift` | A hand-rolled block renderer for the vault's small verified subset (`#`/`##`/`###`, paragraphs, `- ` bullets, `---`, fenced code and box-drawing trees, inline bold / italic / code / links); `[[wikilinks]]` render as sky-blue links over a custom `sentient-wiki:` URL scheme (unresolved ones dim and inert). |
 | `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. |
 | `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the hole (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
-| `Graph/StarchartSpace.metal` | The backdrop per pixel: indigo space, violet nebulae, a starfield with weak lensing near the hole, and the vortex (two trailing log-spiral cloud layers, terraced and lit from the centre, coloured by radius, blue-white on the approaching side), the shadow and its rim with near-side cloud crossing it, the presence halo, and a veil while a system is open. |
+| `Graph/StarchartSpace.metal` | The backdrop per pixel: indigo space, violet nebulae (sampled from the baked texture), a one-cell-per-pixel starfield with weak lensing near the hole, and the vortex (two trailing log-spiral cloud layers, terraced and lit from the centre, coloured by radius, blue-white on the approaching side), the shadow and its rim with near-side cloud crossing it, the presence halo, and a veil while a system is open. |
 | `Graph/NightSkyModel.swift` | The brain: the graph + orbits + camera, advanced once per frame from the Canvas closure (no per-frame published writes), hit-testing (only the open system's bodies inside one), hover / focus / highlight blends, photon pulses, pan and zoom-at-cursor, entering and leaving a solar system (a 1 s camera flight, then following it), the attention set, the sound hooks, and `load()` (a rebuild keeps the clocks and the open system so re-entering never replays the entrance). |
 | `Graph/SkyRenderer.swift` | All Canvas drawing, painter's order: orbit rings (open or hovered system) → solar-system names → the center breath → threads (resting ones batched; the hovered body's ignite) → photon pulses → bodies (stars with spikes; planets glow and, up close, become lit globes with turning meridians) → the attention pulse → the command layer → titles (zoom-gated, collision-aware). No per-frame blur filters; every glow is a layered gradient. |
-| `Graph/StarchartSound.swift` | The sound design (below): preloaded players, hover throttled with three voices, the music faded in and out and paused while Sentient is in the background, the remembered mute switch. Sounds live in `Graph/Sounds/` (the music is AAC; the cues are WAV). |
+| `Graph/StarchartNebula.swift` | Bakes the nebula once (StarchartSpace.metal's `starchartNebula`, at 8 points per pixel over −1024…5120 × −1024…3072 pt, stored ×4 for 8-bit precision) and hands it to the shader as a texture. |
+| `Graph/StarchartSound.swift` | The sound design (below): players decoded off the main thread by `preload()` when the view mounts, hover throttled with three voices, the music faded in and out and paused while Sentient is in the background, the remembered mute switch. Sounds live in `Graph/Sounds/` (the music is AAC; the cues are WAV). |
 | `Graph/NightSkyView.swift` | `TimelineView` + the shader + `Canvas`, the AppKit event catcher (two-finger scroll and drag pan, pinch / wheel / ⌘-scroll zoom, hover, click a system to zoom in, click a body inside to open it, empty click or Esc zooms out), the hover card, HUD whispers (the open system's name, the mute switch, the way back out), the empty state, `SkyDoor`. |
 
 ## The reader and editor
@@ -164,6 +172,12 @@ voice. `WindowChrome` forces the transparent title bar at launch.
 
 - All navigation funnels through the unsaved-edits guard.
 - No per-frame `@Published` / `@State` writes in the sky; no per-frame blur.
+- Keep the backdrop cheap: it runs for every pixel at Retina, 60 times a second. Anything
+  low-frequency and static (the nebula) is baked, not recomputed; the starfield evaluates only the
+  pixel's own cell; nothing inside the shadow computes the sky. Measured on an M5 at 2880×1800:
+  9.7 ms per frame before these rules, 2.25 ms after. Time a change with a compute kernel that
+  calls `starchartSpace` (define `stitchable` empty first), not with ImageRenderer.
+- Decode sounds before they are needed (`StarchartSound.preload()`); never on the entrance frame.
 - The disk's tilt lives in `StarchartGeometry` only; the shader receives it, never hard-codes it.
 - Resolve live-vault wikilinks through `KnowledgeVault.titleIndex`; synthetic preview graphs use
   only their explicitly supplied in-memory note identities.
