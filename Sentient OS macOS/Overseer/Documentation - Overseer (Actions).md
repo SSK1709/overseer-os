@@ -56,6 +56,23 @@ no recent history. KnowledgeView reports its state to `OverseerStage.knowledgeFo
 `OverseerContext.capture()` reads it on the main actor when the request starts, and the Chronicle is
 read off the main thread just before the prompt is built (`CommandRunModel`).
 
+## The command palette (in the notch)
+
+While Sidekick's notch field is open, up to five matching notes and Sentient commands appear under
+the text (`Palette/OverseerPalette.swift`, rows drawn by `NotchPaletteList` in `NotchView`).
+
+- **Matches:** note titles (exact, then prefix, then word start, then anywhere for 3+ characters)
+  and commands: **Constellation View**, **Review AI changes** (with the waiting count). Verbs
+  narrow a note match: `open atlas`, `history atlas`, `find atlas` / `show atlas` (lit in the sky).
+- **Keys:** ↓/↑ highlight a row, ⏎ runs it, a click runs any row. With nothing highlighted, ⏎ sends
+  the text to Sidekick exactly as before, so the palette never takes a request away. Text over 40
+  characters or on several lines is treated as a request and shows no palette.
+- **Running:** the field closes and the action goes through `OverseerStage` (the same path as
+  Sidekick's show/history/review actions), opening Knowledge where needed.
+- **Data:** note titles and the review count are read once each time the field opens, off the main
+  thread (`CommandCoordinator.loadPaletteSources`); matching is in memory. The notch grows by the
+  rows shown (`NotchMetrics.paletteRows`), and the fixed canvas reserves room for five.
+
 ## Files
 
 | File | Job |
@@ -64,6 +81,7 @@ read off the main thread just before the prompt is built (`CommandRunModel`).
 | `Actions/OverseerActionRegistry.swift` | The list, the agent instructions, the MCP schemas and `invoke`. |
 | `Actions/KnowledgeActions.swift` | The seven actions above. |
 | `KnowledgeEdits.swift` | Recorded, undoable note edits shared by actions (reason `agent`) and the Constellation View's command surface (reason `editor`): `link`, `undo`, `note(for:)`. |
+| `Palette/OverseerPalette.swift` | The notch command palette's matching. |
 | `OverseerContext.swift` | The context assembler: the SENTIENT STATE block. |
 | `OverseerStage.swift` | The live `OverseerInterface`, plus `knowledgeFocus` and `OverseerContext.capture()`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |
 
@@ -88,5 +106,5 @@ python3 Scripts/test_overseer_actions.py
 
 Compiles the registry, the actions and the Chronicle with Swift 6 strict concurrency and runs them
 against a temporary vault with a fake interface. It covers schemas, opening History, note resolution (including
-traversal and hidden files), argument rejection, the context block (views, selection, bounds, escaping), user links and their undo, show, link (once, ambiguous targets, self links,
+traversal and hidden files), argument rejection, the context block (views, selection, bounds, escaping), palette matching (ranking, commands, verbs, request text, bounds), user links and their undo, show, link (once, ambiguous targets, self links,
 busy editor), history, change attribution and restore.

@@ -43,6 +43,14 @@ struct NotchMetrics: Equatable {
         var result = self; result.quickActionsAvailable = available; return result
     }
 
+    /// Command palette rows under the typing field (Overseer/Palette).
+    var paletteRows = 0
+    var paletteRowHeight: CGFloat { 30 }
+    var paletteHeight: CGFloat { paletteRows == 0 ? 0 : CGFloat(paletteRows) * paletteRowHeight + 8 }
+    func showingPalette(_ rows: Int) -> Self {
+        var result = self; result.paletteRows = min(rows, OverseerPalette.maxRows); return result
+    }
+
     func showingSetup(_ visible: Bool) -> Self {
         var result = self
         result.setupVisible = visible
@@ -176,7 +184,7 @@ struct NotchMetrics: Equatable {
             return CGSize(width: dictationWidth, height: dictationHeight)
         case .typing:
             // Typing keeps its editable field below the camera.
-            return CGSize(width: max(baseWidth + 240, 480), height: headerContentHeight + fieldRowHeight + typingBottomPad + (hasPhysicalNotch ? 4 : quickActionGap) + quickActionsHeight)
+            return CGSize(width: max(baseWidth + 240, 480), height: headerContentHeight + fieldRowHeight + typingBottomPad + (hasPhysicalNotch ? 4 : quickActionGap) + quickActionsHeight + paletteHeight)
         case .running, .finishing:
             let caption: CGFloat
             if case .finishing(.failed) = phase { caption = captionHeight * 2 }        // room for the 2-line ✗ reason
@@ -294,7 +302,7 @@ struct NotchView: View {
                      demoAction: coordinator.onboardingDemoAction,
                      actionCue: coordinator.onboardingActionCue,
                      showStop: !coordinator.run.isDemo,
-                     metrics: metrics.showingSetup(coordinator.setupCaption != nil),
+                     metrics: metrics.showingSetup(coordinator.setupCaption != nil).showingPalette(coordinator.paletteItems.count),
                      islandBackdrop: islandBackdrop,
                      recovery: coordinator.run.recovery,
                      message: coordinator.dictation.replyMessage ?? coordinator.notchMessage,
@@ -315,6 +323,10 @@ struct NotchView: View {
                      canShowWorkWindow: coordinator.canShowWorkWindow,
                      onShowWorkWindow: { coordinator.showWorkWindow() },
                      onSubmitText: { coordinator.submitTyped($0) },
+                     palette: coordinator.paletteItems,
+                     paletteSelection: coordinator.paletteSelection,
+                     onPaletteMove: { coordinator.movePaletteSelection(by: $0) },
+                     onPaletteRun: { coordinator.runPaletteItem($0) },
                      onTakeOver: { coordinator.takeOver() },
                      onMagicReply: { coordinator.magicReply() },
                      onSummarize: { coordinator.summarizeScreen() },
@@ -389,6 +401,10 @@ struct NotchContent: View {
     var canShowWorkWindow = false
     var onShowWorkWindow: () -> Void = {}
     var onSubmitText: (String) -> Bool = { _ in false }
+    var palette: [OverseerPalette.Item] = []
+    var paletteSelection: Int? = nil
+    var onPaletteMove: (Int) -> Bool = { _ in false }
+    var onPaletteRun: (Int?) -> Bool = { _ in false }
     var onTakeOver: () -> Void = {}
     var onMagicReply: () -> Void = {}
     var onSummarize: () -> Void = {}
@@ -1059,6 +1075,13 @@ struct NotchContent: View {
                     .disabled(!inputReady && !isVoice)
                     .frame(height: metrics.fieldRowHeight)
                     .transition(contentReveal)
+                if metrics.paletteRows > 0 && !palette.isEmpty && !onboardingDemo {
+                    NotchPaletteList(items: Array(palette.prefix(metrics.paletteRows)), selection: paletteSelection,
+                                     rowHeight: metrics.paletteRowHeight, onRun: { _ = onPaletteRun($0) })
+                        .frame(height: metrics.paletteHeight - 8)
+                        .padding(.top, 8)
+                        .transition(.opacity)
+                }
                 if metrics.quickActionsAvailable {
                     NotchQuickActionRow(inputReady: inputReady, actionsEnabled: !isVoice && !isTaskRunning,
                         animate: !reduceMotion && !lowPowerMode,
@@ -1159,7 +1182,9 @@ struct NotchContent: View {
                     .foregroundStyle(.white)
                     .tint(.white)
                     .focused($fieldFocused)
-                    .onSubmit { if isVoice { onFinishListening() } else { submitDraft() } }
+                    .onSubmit { if isVoice { onFinishListening() } else if !onPaletteRun(nil) { submitDraft() } }
+                    .onKeyPress(.downArrow) { !isVoice && onPaletteMove(1) ? .handled : .ignored }
+                    .onKeyPress(.upArrow) { !isVoice && onPaletteMove(-1) ? .handled : .ignored }
                     .disabled(isVoice || onboardingDemo)
                     .opacity(isVoice && dictation.composedText(dictation.text).isEmpty ? 0 : 1)
                     .accessibilityLabel("Message Sidekick")
@@ -1660,4 +1685,45 @@ private struct NotchPreviewStage<Content: View>: View {
 }
 #Preview("notice") {
     NotchPreviewStage { NotchContent(phase: .notice("didn’t catch that"), readBack: nil, statusLine: "", metrics: .preview) }
+}
+
+// MARK: - The command palette rows (Overseer/Palette)
+
+/// Matching notes and commands under the typing field. A highlighted row runs on ⏎; a click runs
+/// any row. The first row carries the hint, so the palette explains itself without a header.
+private struct NotchPaletteList: View {
+    let items: [OverseerPalette.Item]
+    let selection: Int?
+    let rowHeight: CGFloat
+    let onRun: (Int) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                Button { onRun(index) } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 16)
+                        Text(item.title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white).lineLimit(1)
+                        Text(item.subtitle).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                        Spacer(minLength: 6)
+                        if index == selection {
+                            Text("⏎").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                        } else if index == 0 && selection == nil {
+                            Text("↓ to pick").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.35))
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: rowHeight)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(.white.opacity(index == selection ? 0.13 : 0)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(item.title), \(item.subtitle)")
+            }
+        }
+    }
 }

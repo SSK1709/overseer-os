@@ -157,8 +157,8 @@ final class NightSkyModel: ObservableObject {
             // It has no ambient motion, pulse scheduling or catch-up after hidden time.
             if dragging { sim.step(elapsed: 1.0 / 60) }
             else if sim.isAwake { sim.settle() }
-            spotlightBlend = spotlightActive ? 1 : 0
             if !spotlightActive { spotlightSet = [] }
+            spotlightBlend = spotlightSet.isEmpty ? 0 : 1
             for i in glow.indices {
                 let hover: Double = i == hoverIndex ? 1 : (hoverIndex != nil && focusNeighbors.contains(i) ? 0.75 : 0)
                 glow[i] = max(hover, i == highlightIndex ? highlightBlend : 0, spotlightSet.contains(i) ? 0.9 : 0)
@@ -457,6 +457,7 @@ final class NightSkyModel: ObservableObject {
     /// Light these notes (and dim the rest) for a while, labelled, so the user can find them.
     /// Notes not in the current graph are matched when the next graph loads.
     func spotlight(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
         spotlightURLs = urls
         spotlightUntil = Date().addingTimeInterval(Self.spotlightHold)
         resolveSpotlight()

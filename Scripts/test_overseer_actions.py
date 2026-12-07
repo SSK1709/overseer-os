@@ -220,6 +220,33 @@ import Foundation
                                                               selected: picked)).stateJSON(root: vault, chronicle: empty)
         check((readerSelected["knowledge_window"] as? [String: Any])?["selected_stars"] == nil, "reader selection leaked")
 
+        // Command palette matching: notes by title, commands by name, verbs, and staying out of requests.
+        let paletteNotes = [
+            OverseerNotes.Note(url: vault.appendingPathComponent("Projects/Atlas.md"), path: "Projects/Atlas.md"),
+            OverseerNotes.Note(url: vault.appendingPathComponent("People/Mira.md"), path: "People/Mira.md"),
+            OverseerNotes.Note(url: vault.appendingPathComponent("Atlas Budget.md"), path: "Atlas Budget.md"),
+            OverseerNotes.Note(url: vault.appendingPathComponent("Work/Data atlas review.md"), path: "Work/Data atlas review.md"),
+        ]
+        func titles(_ q: String, _ pending: Int = 0) -> [String] { OverseerPalette.items(for: q, notes: paletteNotes, pendingReviews: pending).map(\.title) }
+        check(titles("a").isEmpty && titles("").isEmpty, "too short")
+        check(titles("atlas") == ["Atlas", "Atlas Budget", "Data atlas review"], "ranking \(titles("atlas"))")
+        check(titles("budg") == ["Atlas Budget"], "word prefix")
+        check(titles("las").count == 3 && titles("la").isEmpty, "substring needs 3")
+        let skyItems = OverseerPalette.items(for: "constel", notes: paletteNotes, pendingReviews: 0)
+        check(skyItems.first?.action == .constellation, "constellation command")
+        check(titles("review", 3).first == "Review 3 AI changes", "review command first \(titles("review", 3))")
+        check(titles("review", 1).first == "Review 1 AI change", "singular")
+        let historyItems = OverseerPalette.items(for: "history mira", notes: paletteNotes, pendingReviews: 0)
+        check(historyItems.count == 1 && historyItems[0].action == .noteHistory(paletteNotes[1].url), "history verb")
+        let find = OverseerPalette.items(for: "find atlas", notes: paletteNotes, pendingReviews: 0)
+        check(find.count == 3 && find[0].action == .showInSky(paletteNotes[0].url), "find verb")
+        check(OverseerPalette.items(for: "open a", notes: paletteNotes, pendingReviews: 0).isEmpty, "verb too short")
+        check(titles("send the atlas budget to mira and ask about the timeline").isEmpty, "long request")
+        check(titles("atlas\nmira").isEmpty, "multi-line")
+        check(OverseerPalette.items(for: "atlas", notes: (0..<50).map { OverseerNotes.Note(url: vault.appendingPathComponent("Atlas \($0).md"), path: "Atlas \($0).md") },
+                                    pendingReviews: 0).count == OverseerPalette.maxRows, "row bound")
+        check(Set(OverseerPalette.items(for: "atlas", notes: paletteNotes, pendingReviews: 0).map(\.id)).count == 3, "unique ids")
+
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -233,7 +260,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
-                    str(APP / "Overseer/KnowledgeEdits.swift"),
+                    str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),
                     str(APP / "Chronicle/WikiLinks.swift"),
                     "-o", str(executable)], check=True)

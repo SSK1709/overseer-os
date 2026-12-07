@@ -38,6 +38,7 @@ final class NotchWindowController {
     private var baseMetrics = NotchMetrics(hardwareNotch: nil)
     private var metrics: NotchMetrics {
         baseMetrics.showingSetup(coordinator.setupCaption != nil).showingQuickActions(coordinator.quickActionsAvailable || coordinator.onboardingDemoArmed)
+            .showingPalette(coordinator.phase == .typing ? coordinator.paletteItems.count : 0)
     }
     /// Which display the current `metrics` were derived from — the anchor can move the overlay between
     /// displays (a notch-click session vs the hotkey's main-display session), and landing on a new
@@ -271,6 +272,7 @@ final class NotchWindowController {
             _ = coordinator.notchFocusRequest
             _ = coordinator.setupCaption
             _ = coordinator.messageReplyFocused
+            _ = coordinator.paletteItems.count          // the command palette grows the typing notch
             _ = coordinator.run.recovery.isPending // refresh return zones when a hidden question expires
         } onChange: { [weak self] in
             guard let self else { return }
@@ -393,7 +395,8 @@ final class NotchWindowController {
     private var canvasSize: CGSize {
         let phases: [NotchPhase] = [.opening, .listening, .transcribing, .typing, .running, .recovery, .message, .notice("")]
         let maxW = phases.map { metrics.size(for: $0).width }.max() ?? 360
-        let baseMaxH = phases.map { metrics.size(for: $0).height }.max() ?? 100
+        let baseMaxH = max(phases.map { metrics.size(for: $0).height }.max() ?? 100,
+                           metrics.showingPalette(OverseerPalette.maxRows).size(for: .typing).height)
         let maxH = max(baseMaxH, metrics.runningHeight(caption: metrics.maxReadBackCaptionHeight))   // tallest read-back
         return CGSize(width: maxW + Self.canvasHSlack, height: maxH + Self.canvasVSlack)
     }

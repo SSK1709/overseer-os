@@ -1,0 +1,110 @@
+//
+//  OverseerPalette.swift
+//  Sentient OS macOS
+//
+//  The command palette in the notch: while the user types in Sidekick's field, a few matching
+//  notes and Sentient commands appear under it. ↓/↑ pick one and ⏎ runs it; with nothing picked,
+//  ⏎ still sends the text to Sidekick, so the palette never takes a request away. Matching is pure
+//  and fast (titles already in memory); running goes through OverseerStage like Sidekick's actions.
+//  Doc: Overseer/Documentation - Overseer (Actions).md
+//
+
+import Foundation
+
+nonisolated enum OverseerPalette {
+    static let maxRows = 5
+    /// Longer text is a request for Sidekick, not a search; the palette stays out of the way.
+    static let maxQueryLength = 40
+
+    struct Item: Identifiable, Equatable, Sendable {
+        enum Action: Equatable, Sendable {
+            case openNote(URL)
+            case noteHistory(URL)
+            case showInSky(URL)
+            case constellation
+            case review
+        }
+        let title: String
+        let subtitle: String
+        let symbol: String
+        let action: Action
+        var id: String {
+            switch action {
+            case .openNote(let url): "open:" + url.path
+            case .noteHistory(let url): "history:" + url.path
+            case .showInSky(let url): "sky:" + url.path
+            case .constellation: "constellation"
+            case .review: "review"
+            }
+        }
+    }
+
+    private struct Command {
+        let words: [String]
+        let item: Item
+    }
+
+    /// Up to `maxRows` items for `query`, best first. Empty when the text looks like a request.
+    static func items(for query: String, notes: [OverseerNotes.Note], pendingReviews: Int) -> [Item] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2, trimmed.count <= maxQueryLength, !trimmed.contains("\n") else { return [] }
+        let lower = trimmed.lowercased()
+
+        // "history atlas" / "open atlas" / "find atlas": a verb narrows what a note match does.
+        let verbs: [(prefix: String, make: (OverseerNotes.Note) -> Item)] = [
+            ("history ", { item(.noteHistory($0.url), $0, "Show History", "clock.arrow.circlepath") }),
+            ("open ", { item(.openNote($0.url), $0, "Open in Knowledge", "doc.plaintext") }),
+            ("find ", { item(.showInSky($0.url), $0, "Show in Constellation View", "sparkles") }),
+            ("show ", { item(.showInSky($0.url), $0, "Show in Constellation View", "sparkles") }),
+        ]
+        for verb in verbs where lower.hasPrefix(verb.prefix) {
+            let rest = String(lower.dropFirst(verb.prefix.count)).trimmingCharacters(in: .whitespaces)
+            guard rest.count >= 2 else { return [] }
+            return ranked(notes, rest).prefix(maxRows).map(verb.make)
+        }
+
+        var results: [(score: Int, item: Item)] = []
+        let commands = [
+            Command(words: ["constellation", "sky", "stars", "graph", "galaxy"],
+                    item: Item(title: "Constellation View", subtitle: "Open your knowledge as a sky",
+                               symbol: "sparkles", action: .constellation)),
+            Command(words: ["review", "ai changes", "changes", "nightly", "what changed"],
+                    item: Item(title: pendingReviews > 0 ? "Review \(pendingReviews) AI change\(pendingReviews == 1 ? "" : "s")" : "Review AI changes",
+                               subtitle: pendingReviews > 0 ? "Keep or revert what the nightly update changed" : "Nothing waiting right now",
+                               symbol: "checklist", action: .review)),
+        ]
+        for command in commands {
+            if let score = command.words.compactMap({ score(lower, in: $0) }).max() {
+                results.append((score + 5, command.item))       // a named command beats a loose note match
+            }
+        }
+        for note in ranked(notes, lower) {
+            results.append((score(lower, in: note.title.lowercased()) ?? 0, item(.openNote(note.url), note, nil, "doc.plaintext")))
+        }
+        return results.sorted { $0.score > $1.score }.prefix(maxRows).map(\.item)
+    }
+
+    /// Notes whose title matches, best first (prefix, then word start, then anywhere; shorter first).
+    static func ranked(_ notes: [OverseerNotes.Note], _ query: String) -> [OverseerNotes.Note] {
+        notes.compactMap { note -> (Int, OverseerNotes.Note)? in
+            score(query, in: note.title.lowercased()).map { ($0, note) }
+        }
+        .sorted { $0.0 != $1.0 ? $0.0 > $1.0 : ($0.1.title.count != $1.1.title.count ? $0.1.title.count < $1.1.title.count : $0.1.path < $1.1.path) }
+        .map(\.1)
+    }
+
+    /// 30 exact, 20 prefix, 10 word prefix, 3 substring (queries of 3+ characters), else nil.
+    static func score(_ query: String, in text: String) -> Int? {
+        if text == query { return 30 }
+        if text.hasPrefix(query) { return 20 }
+        if text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(query) }) { return 10 }
+        if query.count >= 3, text.contains(query) { return 3 }
+        return nil
+    }
+
+    private static func item(_ action: Item.Action, _ note: OverseerNotes.Note, _ verb: String?, _ symbol: String) -> Item {
+        let folder = (note.path as NSString).deletingLastPathComponent
+        let place = folder.isEmpty ? "Knowledge" : folder
+        return Item(title: note.title, subtitle: verb.map { "\($0) · \(place)" } ?? place, symbol: symbol, action: action)
+    }
+}

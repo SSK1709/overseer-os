@@ -109,7 +109,9 @@ The same runs also receive the Overseer actions (`overseer_*`): showing notes in
 View, opening a note's History window, reading the knowledge base's history, restoring a note version and linking two notes, each
 recorded in the Chronicle. Every command prompt also carries a bounded SENTIENT STATE block (the
 Knowledge window's open note or pointed-at star, and the last day's note changes) as background
-context. See `../Overseer/Documentation - Overseer (Actions).md`.
+context. While the notch field is open, a command palette lists matching notes and Sentient
+commands under the text (↓ to pick, ⏎ to run; plain ⏎ still sends to Sidekick). See
+`../Overseer/Documentation - Overseer (Actions).md`.
 
 See `../Summarize/Documentation - Summarize.md` and `../Proofread/Documentation - Proofread.md` for
 capture, data boundaries, completion and fallback behavior.

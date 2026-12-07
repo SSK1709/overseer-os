@@ -367,7 +367,68 @@ final class CommandCoordinator {
     @ObservationIgnored private var lastPhysicalTapTime = -Double.infinity
     @ObservationIgnored private var physicalTapTransition = false
     /// Unsent notch input is independent of Home; submitted requests share `run`.
-    var notchDraft = ""
+    var notchDraft = "" { didSet { if notchDraft != oldValue { refreshPalette() } } }
+
+    // MARK: The command palette (Overseer/Palette): notes and commands matching the typed text
+
+    private(set) var paletteItems: [OverseerPalette.Item] = []
+    /// The highlighted row; nil means ⏎ sends the text to Sidekick as usual.
+    private(set) var paletteSelection: Int?
+    @ObservationIgnored private var paletteNotes: [OverseerNotes.Note] = []
+    @ObservationIgnored private var palettePendingReviews = 0
+
+    /// Read the note titles and the review count once per field opening, off the main thread.
+    private func loadPaletteSources() {
+        let root = VaultGenerator.vaultRoot
+        Task { [weak self] in
+            let (notes, pending) = await Task.detached(priority: .userInitiated) {
+                (OverseerNotes.list(root: root), Chronicle.shared.pendingReviews().count)
+            }.value
+            guard let self else { return }
+            self.paletteNotes = notes
+            self.palettePendingReviews = pending
+            self.refreshPalette()
+        }
+    }
+
+    private func refreshPalette() {
+        let items = phase == .typing && !onboardingDemoArmed
+            ? OverseerPalette.items(for: notchDraft, notes: paletteNotes, pendingReviews: palettePendingReviews) : []
+        if items != paletteItems { paletteItems = items; paletteSelection = nil }
+    }
+
+    /// ↓ / ↑ in the field. Returns false when there is no palette, so the key does its usual job.
+    func movePaletteSelection(by delta: Int) -> Bool {
+        guard phase == .typing, !paletteItems.isEmpty else { return false }
+        if let current = paletteSelection {
+            let next = current + delta
+            paletteSelection = next < 0 ? nil : min(next, paletteItems.count - 1)
+        } else if delta > 0 {
+            paletteSelection = 0
+        } else {
+            return false
+        }
+        return true
+    }
+
+    /// ⏎ with a row highlighted (or a click on a row): run it instead of sending to Sidekick.
+    @discardableResult
+    func runPaletteItem(_ index: Int? = nil) -> Bool {
+        guard phase == .typing, let index = index ?? paletteSelection, paletteItems.indices.contains(index) else { return false }
+        let item = paletteItems[index]
+        Log("palette → \(item.id.split(separator: ":").first ?? "")")
+        notchDraft = ""
+        dismissTyping()
+        let stage = OverseerStage.shared
+        switch item.action {
+        case .openNote(let url): stage.spotlight(urls: [url], open: url)
+        case .noteHistory(let url): stage.showHistory(url: url)
+        case .showInSky(let url): stage.spotlight(urls: [url], open: nil)
+        case .constellation: stage.spotlight(urls: [], open: nil)
+        case .review: stage.showReview()
+        }
+        return true
+    }
     var homeWindowFocused = false {
         didSet {
             // Home has already presented this completion. Do not let its hidden
@@ -1438,6 +1499,7 @@ final class CommandCoordinator {
         notchAnimationSpeed = physicalTapTransition ? 1.35 : 1
         notchPhysicalSpringResponse = physicalTapTransition ? physicalTapSpringResponse : nil
         phase = newPhase
+        if newPhase == .typing { loadPaletteSources() } else if !paletteItems.isEmpty { paletteItems = []; paletteSelection = nil }
         if newPhase != .listening && newPhase != .transcribing { dictation.endContext() }
         phaseToken &+= 1
         if preview {
