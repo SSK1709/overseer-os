@@ -70,7 +70,8 @@ nonisolated final class SidekickInteraction: Sendable {
             + "\n\n" + (instructionsSnapshot?.promptBlock ?? "")
             + "\n\n" + (personalization?.promptInstructions ?? "")
             + (taskSummary == nil ? "" : "\n\n" + SidekickTaskSummary.promptInstructions)
-            + (quickActions == nil ? "" : "\n\n" + SidekickQuickActionTools.instructions)
+            + (quickActions == nil ? "" : "\n\n" + SidekickQuickActionTools.instructions
+                + "\n\n" + OverseerActionRegistry.instructions)
     }
 
     var hasActiveTools: Bool { wait.withLock { !$0.activeTools.isEmpty } }

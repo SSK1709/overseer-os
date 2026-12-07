@@ -109,6 +109,12 @@ struct KnowledgeView: View {
         .onChange(of: ProcessingCoordinator.shared.knowledgeRevision) { _, _ in
             if isPresented && !editing { Task { await loadVault() } }
         }
+        .onChange(of: OverseerStage.shared.vaultRevision) { _, _ in       // an Overseer action changed a note
+            if isPresented && !editing { Task { await loadVault() } }
+        }
+        .task(id: "\(OverseerStage.shared.spotlight?.id.uuidString ?? "-")|\(isPresented)|\(loaded)") {
+            await applyOverseerSpotlight()
+        }
         .onDisappear(perform: deactivate)
         .alert("You have unsaved edits", isPresented: $showDiscardPrompt) {
             Button("Save") { promptSave() }
@@ -251,6 +257,20 @@ struct KnowledgeView: View {
     /// Sidebar/initial selection, wikilink jumps, and Back all funnel through these. While editing
     /// with unsaved changes → park the target and raise the prompt; editing but clean → quietly leave
     /// edit mode and proceed; not editing → straight through.
+    /// Sidekick asked to show notes (overseer_show_notes): reload so notes it just wrote are in the
+    /// sky, light them, and open the requested one, all through the unsaved-edits guard.
+    private func applyOverseerSpotlight() async {
+        guard isPresented, loaded, let request = OverseerStage.shared.spotlight else { return }
+        OverseerStage.shared.consume(request)
+        if !editing { await loadVault() }
+        skyModel.spotlight(request.urls)
+        if let url = request.open {
+            if mode == .sky { openFromSky(url) } else { requestOpen(url) }
+        } else {
+            requestMode(.sky)
+        }
+    }
+
     private func requestOpen(_ url: URL) {
         if editing { if isDirty { pendingNav = .open(url); showDiscardPrompt = true; return }; exitEdit() }
         open(url)

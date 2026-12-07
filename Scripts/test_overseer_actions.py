@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Compile and execute the production Overseer action registry against a fixture vault.
+
+A fake interface stands in for the app's windows. All filesystem activity is in an owned
+temporary directory. No model, account, network, real knowledge base, preferences or Keychain
+is used.
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "Sentient OS macOS"
+
+FIXTURE = r'''
+import Foundation
+
+@MainActor final class FakeUI: OverseerInterface {
+    var editorBusy = false
+    var shown: [([URL], URL?)] = []
+    var changes = 0
+    func spotlight(urls: [URL], open: URL?) { shown.append((urls, open)) }
+    func vaultChanged() { changes += 1 }
+}
+
+@main struct Tests {
+    nonisolated(unsafe) static var checks = 0
+    static let fm = FileManager.default
+    static func check(_ result: Bool, _ message: String) { precondition(result, message); checks += 1 }
+    static func write(_ text: String, _ path: String, in root: URL) throws {
+        let url = root.appendingPathComponent(path)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+    static func call(_ name: String, _ arguments: [String: Any], _ context: OverseerActionContext) async throws -> [String: Any] {
+        let data = try JSONSerialization.data(withJSONObject: arguments)
+        let result = try await OverseerActionRegistry.invoke(name, arguments: data, context: context)
+        return try JSONSerialization.jsonObject(with: result) as! [String: Any]
+    }
+    static func fails(_ name: String, _ arguments: [String: Any], _ context: OverseerActionContext,
+                      _ matches: (OverseerActionError) -> Bool) async -> Bool {
+        do { _ = try await call(name, arguments, context); return false }
+        catch let error as OverseerActionError { return matches(error) }
+        catch { return false }
+    }
+
+    static func main() async throws {
+        let base = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let vault = base.appendingPathComponent("Vault", isDirectory: true)
+        let chronicle = Chronicle(directory: base.appendingPathComponent("Chronicle", isDirectory: true))
+        let ui = FakeUI()
+        let context = OverseerActionContext(root: vault, chronicle: chronicle, ui: ui)
+
+        try write("# Atlas\n\nThe project.\n", "Projects/Atlas.md", in: vault)
+        try write("# Mira\n\nA person.", "People/Mira.md", in: vault)
+        try write("# Notes A\n", "Notes.md", in: vault)
+        try write("# Notes B\n", "Archive/Notes.md", in: vault)
+        try write("secret", ".private/Hidden.md", in: vault)
+        try write("outside", "../Outside.md", in: vault)
+        chronicle.snapshot(root: vault, reason: .ai)
+
+        // Registry shape: every action listed with a risk-labelled schema.
+        let schemas = OverseerActionRegistry.schemas
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 5, "schema count")
+        check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
+        check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
+        for schema in schemas {
+            let description = schema["description"] as? String ?? ""
+            check(description.hasPrefix("[") && (schema["inputSchema"] as? [String: Any])?["additionalProperties"] as? Bool == false,
+                  "schema \(schema["name"] ?? "?")")
+        }
+        check(!OverseerActionRegistry.all.contains { $0.risk == .irreversible }, "irreversible action exists")
+        check(OverseerActionRegistry.instructions.contains("overseer_show_notes"), "instructions")
+
+        // Note resolution: path, title, case, ambiguity, hidden files and traversal.
+        check(try OverseerNotes.resolve("Projects/Atlas.md", root: vault).path == "Projects/Atlas.md", "path")
+        check(try OverseerNotes.resolve("projects/atlas", root: vault).path == "Projects/Atlas.md", "path without extension")
+        check(try OverseerNotes.resolve("  mira ", root: vault).path == "People/Mira.md", "title")
+        do { _ = try OverseerNotes.resolve("Notes", root: vault); check(false, "ambiguous title resolved") }
+        catch OverseerActionError.ambiguous(_, let paths) { check(paths == ["Archive/Notes.md", "Notes.md"], "ambiguous paths") }
+        for bad in ["../Outside.md", "../Outside", ".private/Hidden.md", "Hidden", "/etc/hosts.md", "Projects//Atlas.md", "Nope"] {
+            do { _ = try OverseerNotes.resolve(bad, root: vault); check(false, "\(bad) resolved") }
+            catch { check(error is OverseerActionError, "\(bad) error type") }
+        }
+        check(OverseerNotes.list(root: vault).count == 4, "list count")
+
+        // Arguments: unknown keys and wrong types are refused.
+        check(await fails("overseer_show_notes", ["notes": ["Atlas"], "extra": 1], context) { if case .arguments = $0 { true } else { false } }, "unknown key")
+        check(await fails("overseer_show_notes", ["notes": []], context) { if case .arguments = $0 { true } else { false } }, "empty notes")
+        check(await fails("overseer_knowledge_changes", ["since_hours": true], context) { if case .arguments = $0 { true } else { false } }, "bool number")
+        check(await fails("overseer_missing", [:], context) { if case .arguments = $0 { true } else { false } }, "unknown action")
+
+        // Show: resolves, de-duplicates, includes the opened note, changes nothing.
+        let shown = try await call("overseer_show_notes", ["notes": ["Atlas", "Projects/Atlas.md", "Mira"], "open": "Archive/Notes.md"], context)
+        check(shown["notes"] as? [String] == ["Projects/Atlas.md", "People/Mira.md"], "shown \(shown)")
+        check(shown["opened"] as? String == "Archive/Notes.md", "opened")
+        check(ui.shown.count == 1 && ui.shown[0].0.count == 3 && ui.shown[0].1?.lastPathComponent == "Notes.md", "ui spotlight")
+        check(ui.changes == 0, "show changed the vault")
+
+        // Link: appends once, recorded as agent, idempotent, refuses self links and busy editor.
+        let linked = try await call("overseer_link_notes", ["from": "Mira", "to": "Projects/Atlas.md"], context)
+        check(linked["linked"] as? Bool == true && linked["link"] as? String == "[[Atlas]]", "link \(linked)")
+        let mira = try String(contentsOf: vault.appendingPathComponent("People/Mira.md"), encoding: .utf8)
+        check(mira == "# Mira\n\nA person.\n\nRelated: [[Atlas]]\n", "link text \(mira.debugDescription)")
+        check(ui.changes == 1, "link did not report a change")
+        let again = try await call("overseer_link_notes", ["from": "Mira", "to": "Atlas"], context)
+        check(again["linked"] as? Bool == false && again["already_linked"] as? Bool == true, "link twice")
+        check(ui.changes == 1, "no-op link reported a change")
+        let ambiguousTarget = try await call("overseer_link_notes", ["from": "Atlas", "to": "Archive/Notes.md"], context)
+        check(ambiguousTarget["link"] as? String == "[[Archive/Notes]]", "ambiguous target uses its path")
+        check(await fails("overseer_link_notes", ["from": "Atlas", "to": "projects/atlas"], context) { if case .arguments = $0 { true } else { false } }, "self link")
+        ui.editorBusy = true
+        check(await fails("overseer_link_notes", ["from": "Atlas", "to": "Mira"], context) { $0 == .editorBusy }, "busy editor")
+        ui.editorBusy = false
+        check(!(try String(contentsOf: vault.appendingPathComponent("Projects/Atlas.md"), encoding: .utf8)).contains("[[Mira]]"), "busy editor wrote")
+
+        // History and changes: the agent's edit is attributed.
+        let history = try await call("overseer_note_history", ["note": "Mira"], context)
+        let versions = history["versions"] as? [[String: Any]] ?? []
+        check(versions.count == 2 && versions[0]["by"] as? String == "agent" && versions[1]["by"] as? String == "ai", "history \(versions)")
+        let oldID = versions[1]["version"] as! Int
+        let old = try await call("overseer_note_history", ["note": "Mira", "version": oldID], context)
+        check(old["text"] as? String == "# Mira\n\nA person.", "old text")
+        check(await fails("overseer_note_history", ["note": "Mira", "version": 999], context) { if case .arguments = $0 { true } else { false } }, "bad version")
+        let changes = try await call("overseer_knowledge_changes", [:], context)
+        let notes = changes["notes"] as? [[String: Any]] ?? []
+        let miraChanges = notes.first { $0["path"] as? String == "People/Mira.md" }?["changes"] as? [[String: Any]] ?? []
+        check(miraChanges.contains { $0["kind"] as? String == "edited" && $0["by"] as? String == "agent" }, "edit attributed \(miraChanges)")
+        check(miraChanges.contains { $0["kind"] as? String == "linkAdded" && $0["link"] as? String == "atlas" }, "link event")
+        check(changes["truncated"] as? Bool == false && changes["history_starts"] is String, "changes envelope")
+
+        // Restore: back to the old text, the replaced text kept, attributed to the agent.
+        try write("# Mira\n\nTyped elsewhere.\n", "People/Mira.md", in: vault)
+        let restored = try await call("overseer_restore_note", ["note": "Mira", "version": oldID], context)
+        check(restored["restored"] as? Bool == true, "restore \(restored)")
+        check(try String(contentsOf: vault.appendingPathComponent("People/Mira.md"), encoding: .utf8) == "# Mira\n\nA person.", "restored text")
+        let after = chronicle.versions(of: "People/Mira.md")
+        check(after[0].reason == .agent && after[1].reason == .outside, "restore history \(after.map(\.reason))")
+        check(chronicle.content(hash: after[1].hash) == "# Mira\n\nTyped elsewhere.\n", "replaced text kept")
+        ui.editorBusy = true
+        check(await fails("overseer_restore_note", ["note": "Mira", "version": oldID], context) { $0 == .editorBusy }, "busy restore")
+        ui.editorBusy = false
+        let latest = chronicle.versions(of: "People/Mira.md")[0].snapshot
+        let same = try await call("overseer_restore_note", ["note": "Mira", "version": latest], context)
+        check(same["restored"] as? Bool == false, "restoring the current version wrote")
+
+        print("Overseer actions: \(checks) checks passed")
+    }
+}
+'''
+
+with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
+    directory = Path(directory)
+    source = directory / "OverseerTests.swift"
+    source.write_text(FIXTURE)
+    executable = directory / "tests"
+    subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
+                    str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
+                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"),
+                    str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),
+                    str(APP / "Chronicle/WikiLinks.swift"),
+                    "-o", str(executable)], check=True)
+    work = directory / "work"
+    work.mkdir()
+    subprocess.run([str(executable), str(work)], check=True, timeout=60)

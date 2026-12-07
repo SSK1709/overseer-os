@@ -28,6 +28,7 @@ nonisolated final class Chronicle: @unchecked Sendable {
         case editor      // the Knowledge editor saved, created or deleted something
         case outside     // found changed when Sentient looked (another editor, Finder, a sync tool)
         case restore     // the user restored an earlier version from History
+        case agent       // Sidekick changed a note through an Overseer action
     }
 
     struct Version: Sendable, Identifiable, Hashable {
@@ -45,6 +46,8 @@ nonisolated final class Chronicle: @unchecked Sendable {
         let kind: Kind
         let path: String
         let detail: String?
+        /// Who caused the snapshot that recorded this change (nil if that snapshot was pruned).
+        var reason: Reason? = nil
     }
 
     let directory: URL
@@ -120,13 +123,22 @@ nonisolated final class Chronicle: @unchecked Sendable {
 
     /// Write `content` as the note at `path`, keeping the replaced text recoverable: the current
     /// vault is recorded first, then the restored state.
-    func restore(path: String, content: String, root: URL, now: Date = Date()) throws {
+    func restore(path: String, content: String, root: URL, reason: Reason = .restore, now: Date = Date()) throws {
+        try recordChange(root: root, reason: reason, now: now) {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try content.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Run a change to the vault between two snapshots: whatever was there before is recorded as
+    /// `outside`, the result as `reason`. Holding the lock keeps other recorders from interleaving.
+    func recordChange<T>(root: URL, reason: Reason, now: Date = Date(), _ change: () throws -> T) throws -> T {
         lock.lock(); defer { lock.unlock() }
         lockedSnapshot(root: root, reason: .outside, now: now)
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try content.write(to: url, atomically: true, encoding: .utf8)
-        lockedSnapshot(root: root, reason: .restore, now: now)
+        let value = try change()
+        lockedSnapshot(root: root, reason: reason, now: now)
+        return value
     }
 
     // MARK: Reading
@@ -161,11 +173,14 @@ nonisolated final class Chronicle: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard let db = try? openIfPresent() else { return [] }
         var result: [Event] = []
-        try? db.query("SELECT at, kind, path, detail FROM events WHERE at >= ? ORDER BY id ASC",
-                      [.real(since.timeIntervalSince1970)]) { row in
+        try? db.query("""
+            SELECT e.at, e.kind, e.path, e.detail, s.reason FROM events e LEFT JOIN snapshots s ON s.id = e.snapshot
+            WHERE e.at >= ? ORDER BY e.id ASC
+            """, [.real(since.timeIntervalSince1970)]) { row in
             guard let kind = Event.Kind(rawValue: row.text(1)) else { return }
             result.append(Event(at: Date(timeIntervalSince1970: row.real(0)), kind: kind, path: row.text(2),
-                                detail: row.isNull(3) ? nil : row.text(3)))
+                                detail: row.isNull(3) ? nil : row.text(3),
+                                reason: row.isNull(4) ? nil : Reason(rawValue: row.text(4))))
         }
         return result
     }

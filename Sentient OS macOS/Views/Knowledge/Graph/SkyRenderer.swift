@@ -75,7 +75,7 @@ struct SkyRenderer {
         let threadReveal = max(0, min(1, (0.55 - heat) / 0.45))
 
         let focusSet: Set<Int> = {
-            guard let f = model.focusIndex else { return [] }
+            guard let f = model.focusIndex else { return model.spotlightSet }   // Overseer spotlight
             return model.focusNeighbors.union([f])
         }()
 

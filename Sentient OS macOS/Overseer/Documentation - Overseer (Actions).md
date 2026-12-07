@@ -1,0 +1,69 @@
+# Overseer actions (Overseer/): what Sidekick can do inside Sentient
+
+The action registry is one typed list of things the Overseer can do in Sentient itself. Each
+action has a name, a risk level, a description, a JSON Schema and one `perform` function. The
+registry serves them to the Sidekick agent as MCP tools on the per-run `sentient_recovery` server,
+next to the quick actions, so the agent can use the knowledge base through the app instead of
+editing vault files with the shell.
+
+## Actions
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `overseer_show_notes` | interface | Opens Knowledge on the Constellation View with up to 12 notes lit and labelled for about 30 seconds; optionally opens one in the reader. |
+| `overseer_knowledge_changes` | read | Chronicle change events from the last N hours (default 24), grouped by note, each with who caused it. |
+| `overseer_note_history` | read | A note's recorded versions, newest first; with `version`, that version's text. |
+| `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
+| `overseer_link_notes` | reversible | Appends `Related: [[Target]]` to a note unless it already links there. |
+
+Risk levels: `read` changes nothing; `interface` moves Sentient's own windows only; `reversible`
+changes the knowledge base, always recorded in the Chronicle before and after
+(`Chronicle.recordChange`, reason `agent`) so History shows "Changed by Sidekick" and can undo it;
+`irreversible` is reserved, and no action of that kind exists yet.
+
+## Rules every action follows
+
+- **Notes** are named by vault-relative path or exact title (case-insensitive). Only visible `.md`
+  files inside the vault resolve. Paths with `..`, hidden parts or a leading `/` are refused. A title
+  that matches several notes is refused, and the error lists their paths.
+- **Arguments** are checked against the declared keys and types; anything undeclared is refused.
+- **Writes wait for the user.** While the Knowledge editor holds an edit (`VaultActivity.editorBusy`),
+  writes fail with a message telling the agent to ask the user to save first. Nothing is written.
+- **Results are JSON** and say exactly what changed (`restored`, `linked`, `already_linked`), so the
+  agent can report it accurately. Errors are returned as tool errors and the agent is told not to
+  claim success.
+- **Who gets them:** only user-started Sidekick runs (the same runs that get quick actions).
+  Background model work never sees these tools.
+
+## Files
+
+| File | Job |
+|---|---|
+| `Actions/OverseerAction.swift` | The vocabulary: `OverseerRisk`, `OverseerAction`, `OverseerInterface`, `OverseerActionContext`, argument checking (`OverseerArguments`), note resolution (`OverseerNotes`), errors. |
+| `Actions/OverseerActionRegistry.swift` | The list, the agent instructions, the MCP schemas and `invoke`. |
+| `Actions/KnowledgeActions.swift` | The five actions above. |
+| `OverseerStage.swift` | The live `OverseerInterface`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |
+
+Wiring elsewhere: `SidekickToolServer` (tool names, `tools/list`, `tools/call`, errors),
+`SidekickInteraction.promptInstructions` (the instructions), `KnowledgeView`
+(`applyOverseerSpotlight`, reload on `vaultRevision`), `NightSkyModel.spotlight(_:)` and
+`SkyRenderer` (the lit, labelled set dims the rest; hover still wins).
+
+## Adding an action
+
+1. Write an `OverseerAction` (name prefixed `overseer_`, honest risk level, schema, `perform`).
+2. Add it to `OverseerActionRegistry.all`, or to a group like `KnowledgeActions.all`.
+3. If it writes the vault, do it inside `context.chronicle.recordChange(…, reason: .agent)`, check
+   `context.ui.editorBusy` first, and call `context.ui.vaultChanged()` after.
+4. Mention it in `OverseerActionRegistry.instructions` and add checks to the test.
+
+## Verification
+
+```sh
+python3 Scripts/test_overseer_actions.py
+```
+
+Compiles the registry, the actions and the Chronicle with Swift 6 strict concurrency and runs them
+against a temporary vault with a fake interface. It covers schemas, note resolution (including
+traversal and hidden files), argument rejection, show, link (once, ambiguous targets, self links,
+busy editor), history, change attribution and restore.

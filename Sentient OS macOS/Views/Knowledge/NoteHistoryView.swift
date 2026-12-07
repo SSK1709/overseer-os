@@ -182,6 +182,7 @@ struct NoteHistoryView: View {
         case .ai: "Updated by AI"
         case .editor: "Your edit"
         case .restore: "Restored"
+        case .agent: "Changed by Sidekick"
         case .outside: index == versions.count - 1 ? "First recorded" : "Changed outside Sentient"
         }
     }

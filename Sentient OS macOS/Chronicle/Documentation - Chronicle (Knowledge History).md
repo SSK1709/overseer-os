@@ -14,7 +14,8 @@ optional MCP mirror, and is erased by Factory Reset and Uninstall.
   `deleted`, and `linkAdded` / `linkRemoved` with the lowercased `[[target]]`. The first snapshot is a
   baseline and produces no events; history honestly starts there.
 - **A reason** per snapshot: `ai` (a knowledge base build or nightly update), `editor` (the Knowledge
-  editor), `outside` (found changed when Sentient looked: another editor, Finder, sync), `restore`.
+  editor), `outside` (found changed when Sentient looked: another editor, Finder, sync), `restore`, `agent`
+  (Sidekick, through an Overseer action).
 
 ## When it records
 
@@ -25,6 +26,7 @@ optional MCP mirror, and is erased by Factory Reset and Uninstall.
 | Every vault swap (first build and nightly update) | `VaultGenerator.swapStagingIntoVault`, just before and after the swap | `outside`, then `ai` |
 | Opening a note's History | `NoteHistoryView` | `outside` |
 | Restore | `Chronicle.restore` | `outside` (the replaced text), then `restore` |
+| Overseer actions that write | `Chronicle.recordChange` (Overseer/) | `outside`, then `agent` |
 
 Recording runs off the main thread, never throws to its caller and never blocks a swap. Failures are
 logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`).
@@ -33,7 +35,7 @@ logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`)
 
 | File | Job |
 |---|---|
-| `Chronicle.swift` | The store: `snapshot`, `versions(of:)`, `content(hash:)`, `events(since:)`, `earliestSnapshot`, `restore`, `pruneIfDue`, `close`, `wipe`. Thread-safe behind one lock. Knows nothing about the app. |
+| `Chronicle.swift` | The store: `snapshot`, `recordChange`, `versions(of:)`, `content(hash:)`, `events(since:)`, `earliestSnapshot`, `restore`, `pruneIfDue`, `close`, `wipe`. Thread-safe behind one lock. Knows nothing about the app. |
 | `ChronicleDatabase.swift` | Minimal SQLite3 wrapper (WAL): statements, binds, rows, transactions. |
 | `ChronicleRecorder.swift` | App wiring: the shared instance (`Application Support/SentientOS/Chronicle/`), launch baseline, editor debounce, reset. |
 | `WikiLinks.swift` | The one `[[wikilink]]` extractor, shared with `SkyGraph`. |
@@ -43,7 +45,7 @@ logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`)
 ## Where it shows
 
 - **Reader → History** (clock icon, reading mode): every recorded version of the open note, newest
-  first, labelled by reason; the lines added and removed in the selected version; **Restore this
+  first, labelled by reason ("Changed by Sidekick" for `agent`); the lines added and removed in the selected version; **Restore this
   version**, which first records the current text so a restore can itself be undone.
 - **Constellation "changed recently" shimmer:** `SkyGraph.build` marks notes with created/edited
   events in the last 36 hours. Before the earliest snapshot, the file date still fills the gap, so the

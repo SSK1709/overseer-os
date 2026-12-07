@@ -68,6 +68,13 @@ final class NightSkyModel: ObservableObject {
     private(set) var highlightIndex: Int?
     private var highlightBlend: Double = 0
 
+    // The Overseer spotlight: notes Sidekick asked to show, lit and labelled for ~30 s.
+    private var spotlightURLs: [URL] = []
+    private var spotlightUntil: Date?
+    private(set) var spotlightSet: Set<Int> = []
+    private var spotlightBlend: Double = 0
+    private static let spotlightHold: TimeInterval = 30
+
     private(set) var pulses: [SkyPulse] = []
     /// Overseer OS: the nanite field slowly orbits the singularity (radians; paused on hover/drag).
     private(set) var spin: Double = 0
@@ -109,6 +116,7 @@ final class NightSkyModel: ObservableObject {
         glow = [Double](repeating: 0, count: g.nodes.count)
         clearFocus()
         resolvePendingHighlight()
+        resolveSpotlight()
     }
 
     private func clearVault() {
@@ -120,6 +128,7 @@ final class NightSkyModel: ObservableObject {
         pendingHighlightURL = nil
         highlightIndex = nil
         highlightBlend = 0
+        spotlightURLs = []; spotlightSet = []; spotlightUntil = nil; spotlightBlend = 0
         pulses = []
         nextPulseAt = .infinity
         lastTick = nil
@@ -139,11 +148,13 @@ final class NightSkyModel: ObservableObject {
             // It has no ambient motion, pulse scheduling or catch-up after hidden time.
             if dragging { sim.step(elapsed: 1.0 / 60) }
             else if sim.isAwake { sim.settle() }
+            spotlightBlend = spotlightActive ? 1 : 0
+            if !spotlightActive { spotlightSet = [] }
             for i in glow.indices {
                 let hover: Double = i == hoverIndex ? 1 : (hoverIndex != nil && focusNeighbors.contains(i) ? 0.75 : 0)
-                glow[i] = max(hover, i == highlightIndex ? highlightBlend : 0)
+                glow[i] = max(hover, i == highlightIndex ? highlightBlend : 0, spotlightSet.contains(i) ? 0.9 : 0)
             }
-            focusBlend = hoverIndex == nil ? 0 : 1
+            focusBlend = hoverIndex == nil ? spotlightBlend : 1
             if hoverIndex == nil { focusIndex = nil; focusNeighbors = [] }
             pulses = []; lastTick = nil
             return
@@ -158,14 +169,19 @@ final class NightSkyModel: ObservableObject {
 
         // Ease the ignite blends toward their targets (breathe in ~fast, out soft).
         let rate = 1 - exp(-dt * 9)
+        if !spotlightSet.isEmpty {
+            spotlightBlend += ((spotlightActive ? 1 : 0) - spotlightBlend) * (1 - exp(-dt * 3))
+            if !spotlightActive && spotlightBlend < 0.02 { spotlightSet = []; spotlightBlend = 0 }
+        }
         for i in glow.indices {
             var target: Double = 0
             if i == hoverIndex { target = 1 }
             else if hoverIndex != nil && focusNeighbors.contains(i) { target = 0.75 }
             if i == highlightIndex { target = max(target, highlightBlend) }
+            if spotlightSet.contains(i) { target = max(target, 0.9 * spotlightBlend) }
             glow[i] += (target - glow[i]) * rate
         }
-        let globalTarget: Double = hoverIndex != nil ? 1 : 0
+        let globalTarget: Double = hoverIndex != nil ? 1 : spotlightBlend
         focusBlend += (globalTarget - focusBlend) * rate
         if hoverIndex == nil && focusBlend < 0.02 { focusIndex = nil; focusNeighbors = [] }
 
@@ -363,6 +379,25 @@ final class NightSkyModel: ObservableObject {
         guard let i = graph.nodes.firstIndex(where: { $0.url == url }) else { return }
         highlightIndex = i
         highlightBlend = 1.0
+    }
+
+    // MARK: The Overseer spotlight
+
+    /// Light these notes (and dim the rest) for a while, labelled, so the user can find them.
+    /// Notes not in the current graph are matched when the next graph loads.
+    func spotlight(_ urls: [URL]) {
+        spotlightURLs = urls
+        spotlightUntil = Date().addingTimeInterval(Self.spotlightHold)
+        resolveSpotlight()
+        redrawIfStatic()
+    }
+
+    private var spotlightActive: Bool { spotlightUntil.map { Date() < $0 } ?? false }
+
+    private func resolveSpotlight() {
+        guard let graph, spotlightActive else { return }
+        let wanted = Set(spotlightURLs.map(\.standardizedFileURL))
+        spotlightSet = Set(graph.nodes.indices.filter { wanted.contains(graph.nodes[$0].url.standardizedFileURL) })
     }
 
     // MARK: Preview factory (deterministic — renders the mock galaxy already settled)

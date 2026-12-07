@@ -105,6 +105,10 @@ the original target is still valid. The tool itself never pastes or sends text. 
 fenced by the run ID; cancellation closes an in-flight Summary reader, and JSON-RPC retries reuse
 the same completed tool result. Background model work has no quick-action capability.
 
+The same runs also receive the Overseer actions (`overseer_*`): showing notes in the Constellation
+View, reading the knowledge base's history, restoring a note version and linking two notes, each
+recorded in the Chronicle. See `../Overseer/Documentation - Overseer (Actions).md`.
+
 See `../Summarize/Documentation - Summarize.md` and `../Proofread/Documentation - Proofread.md` for
 capture, data boundaries, completion and fallback behavior.
 
