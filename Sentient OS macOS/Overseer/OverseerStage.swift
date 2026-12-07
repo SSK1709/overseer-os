@@ -8,7 +8,7 @@
 //  Doc: Overseer/Documentation - Overseer (Actions).md
 //
 
-import Foundation
+import AppKit
 import Observation
 
 @MainActor
@@ -27,6 +27,9 @@ final class OverseerStage: OverseerInterface {
     private(set) var spotlight: Spotlight?
     /// Bumped after an action changed the knowledge base.
     private(set) var vaultRevision = 0
+    /// What the Knowledge window shows while it is the current page; nil otherwise. Read by
+    /// OverseerContext at request start. Not observed (nothing redraws from it).
+    @ObservationIgnored var knowledgeFocus: OverseerContext.Knowledge?
 
     private init() {}
 
@@ -53,5 +56,15 @@ final class OverseerStage: OverseerInterface {
 
     static func liveContext() -> OverseerActionContext {
         OverseerActionContext(root: VaultGenerator.vaultRoot, chronicle: .shared, ui: shared)
+    }
+}
+
+extension OverseerContext {
+    /// Read on the main actor at request start, before the agent takes the screen.
+    @MainActor static func capture() -> OverseerContext {
+        guard let focus = OverseerStage.shared.knowledgeFocus else { return OverseerContext() }
+        let window = NSApp.windows.first(where: SentientOSApp.isHomeWindow)
+        let visible = window.map { $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) } ?? false
+        return OverseerContext(knowledge: focus, knowledgeVisible: visible)
     }
 }

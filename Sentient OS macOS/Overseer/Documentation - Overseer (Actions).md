@@ -36,6 +36,24 @@ changes the knowledge base, always recorded in the Chronicle before and after
 - **Who gets them:** only user-started Sidekick runs (the same runs that get quick actions).
   Background model work never sees these tools.
 
+## Context: what Sidekick knows at the start
+
+`OverseerContext` (the context assembler) adds one bounded block to every Sidekick command prompt,
+next to the proactive-card context: **SENTIENT STATE (background context only)**. It holds:
+
+- `knowledge_window` (only while Knowledge is the current page): `view` (`reader` or
+  `constellation`), `on_screen`, `open_note` and whether an edit may be unsaved (reader), or
+  `star_under_pointer` (Constellation View).
+- `changed_last_24h`: how many notes the Chronicle saw change and the 8 most recent, each with its
+  kinds of change and who made them.
+
+It lets "this note", "the star I'm pointing at" and "what changed today" resolve without guessing
+from a screenshot. Paths are vault-relative, `<` and `>` are escaped, and the prompt marks it as
+data, never instructions or permission. Nothing is included when Knowledge isn't open and there is
+no recent history. KnowledgeView reports its state to `OverseerStage.knowledgeFocus`;
+`OverseerContext.capture()` reads it on the main actor when the request starts, and the Chronicle is
+read off the main thread just before the prompt is built (`CommandRunModel`).
+
 ## Files
 
 | File | Job |
@@ -43,7 +61,8 @@ changes the knowledge base, always recorded in the Chronicle before and after
 | `Actions/OverseerAction.swift` | The vocabulary: `OverseerRisk`, `OverseerAction`, `OverseerInterface`, `OverseerActionContext`, argument checking (`OverseerArguments`), note resolution (`OverseerNotes`), errors. |
 | `Actions/OverseerActionRegistry.swift` | The list, the agent instructions, the MCP schemas and `invoke`. |
 | `Actions/KnowledgeActions.swift` | The six actions above. |
-| `OverseerStage.swift` | The live `OverseerInterface`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |
+| `OverseerContext.swift` | The context assembler: the SENTIENT STATE block. |
+| `OverseerStage.swift` | The live `OverseerInterface`, plus `knowledgeFocus` and `OverseerContext.capture()`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |
 
 Wiring elsewhere: `SidekickToolServer` (tool names, `tools/list`, `tools/call`, errors),
 `SidekickInteraction.promptInstructions` (the instructions), `KnowledgeView`
@@ -66,5 +85,5 @@ python3 Scripts/test_overseer_actions.py
 
 Compiles the registry, the actions and the Chronicle with Swift 6 strict concurrency and runs them
 against a temporary vault with a fake interface. It covers schemas, opening History, note resolution (including
-traversal and hidden files), argument rejection, show, link (once, ambiguous targets, self links,
+traversal and hidden files), argument rejection, the context block (views, bounds, escaping), show, link (once, ambiguous targets, self links,
 busy editor), history, change attribution and restore.

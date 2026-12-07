@@ -112,6 +112,9 @@ struct KnowledgeView: View {
         .onChange(of: OverseerStage.shared.vaultRevision) { _, _ in       // an Overseer action changed a note
             if isPresented && !editing { Task { await loadVault() } }
         }
+        .onChange(of: overseerFocus, initial: true) { _, focus in     // what Sidekick's context sees
+            OverseerStage.shared.knowledgeFocus = focus
+        }
         .task(id: "\(OverseerStage.shared.spotlight?.id.uuidString ?? "-")|\(isPresented)|\(loaded)") {
             await applyOverseerSpotlight()
         }
@@ -187,7 +190,14 @@ struct KnowledgeView: View {
 
     /// The retained page cannot rely on disappearance for cleanup. Keep its draft/camera,
     /// but release transient focus, sheets, hover, and the app-wide editing/navigation gates.
+    private var overseerFocus: OverseerContext.Knowledge? {
+        guard isPresented else { return nil }
+        return .init(mode: mode == .sky ? .constellation : .reader, note: mode == .reader ? selection : nil,
+                     editing: editing, pointedAt: skyModel.hoverInfo?.url)
+    }
+
     private func deactivate() {
+        OverseerStage.shared.knowledgeFocus = nil
         showAIConnections = false; showCreatePrompt = false; showDiscardPrompt = false
         editorFocused = false; searchFocused = false; createFieldFocused = false
         cancelPendingNavigation()

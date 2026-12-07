@@ -154,6 +154,36 @@ import Foundation
         let same = try await call("overseer_restore_note", ["note": "Mira", "version": latest], context)
         check(same["restored"] as? Bool == false, "restoring the current version wrote")
 
+        // Context assembler: Knowledge state plus recent changes, bounded, escaped, empty when idle.
+        let empty = Chronicle(directory: base.appendingPathComponent("Empty", isDirectory: true))
+        check(OverseerContext().promptBlock(root: vault, chronicle: empty).isEmpty, "idle context not empty")
+        let sky = OverseerContext(knowledge: .init(mode: .constellation, note: nil, editing: false,
+                                                   pointedAt: vault.appendingPathComponent("People/Mira.md")), knowledgeVisible: true)
+        let skyState = sky.stateJSON(root: vault, chronicle: empty)
+        let skyWindow = skyState["knowledge_window"] as? [String: Any] ?? [:]
+        check(skyWindow["view"] as? String == "constellation" && skyWindow["star_under_pointer"] as? String == "People/Mira.md"
+              && skyWindow["on_screen"] as? Bool == true && skyWindow["open_note"] == nil, "sky context \(skyWindow)")
+        check(skyState["changed_last_24h"] == nil, "changes without history")
+        let reader = OverseerContext(knowledge: .init(mode: .reader, note: vault.appendingPathComponent("Projects/Atlas.md"),
+                                                      editing: true, pointedAt: vault.appendingPathComponent("People/Mira.md")))
+        let readerState = reader.stateJSON(root: vault, chronicle: chronicle)
+        let readerWindow = readerState["knowledge_window"] as? [String: Any] ?? [:]
+        check(readerWindow["open_note"] as? String == "Projects/Atlas.md" && readerWindow["editing_unsaved_possible"] as? Bool == true
+              && readerWindow["star_under_pointer"] == nil && readerWindow["on_screen"] as? Bool == false, "reader context \(readerWindow)")
+        let recent = readerState["changed_last_24h"] as? [String: Any] ?? [:]
+        let recentNotes = recent["most_recent"] as? [[String: Any]] ?? []
+        check(recentNotes.first?["path"] as? String == "People/Mira.md", "newest change first \(recentNotes)")
+        check((recentNotes.first?["by"] as? [String])?.contains("agent") == true, "change attribution")
+        let outside = OverseerContext(knowledge: .init(mode: .reader, note: URL(fileURLWithPath: "/etc/hosts"), editing: false, pointedAt: nil))
+        check((outside.stateJSON(root: vault, chronicle: empty)["knowledge_window"] as? [String: Any])?["open_note"] == nil, "outside note leaked")
+        let many = (0..<20).map { Chronicle.Event(at: Date(), kind: .edited, path: "n\($0).md", detail: nil, reason: .ai) }
+        let bounded = OverseerContext.recentChanges(many)
+        check(bounded.total == 20 && bounded.notes.count == OverseerContext.maxRecentNotes && bounded.notes[0]["path"] as? String == "n19.md", "bounded")
+        try write("# <tag>\n", "<b>.md", in: vault)
+        let tagged = OverseerContext(knowledge: .init(mode: .reader, note: vault.appendingPathComponent("<b>.md"), editing: false, pointedAt: nil))
+        let block = tagged.promptBlock(root: vault, chronicle: empty)
+        check(block.contains("\\u003Cb\\u003E.md") && !block.contains("<b>") && block.contains("background context only"), "escaping")
+
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -166,7 +196,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
-                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"),
+                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),
                     str(APP / "Chronicle/WikiLinks.swift"),
                     "-o", str(executable)], check=True)

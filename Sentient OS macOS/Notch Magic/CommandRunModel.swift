@@ -168,6 +168,7 @@ final class CommandRunModel {
         Log("──────── 🤖 \(mode.label.uppercased()) · command ────────")
         // prepareRecovery captured the previous requests before this run enters history.
         let cardContext = SidekickCardContext.promptBlock(for: proactiveCards?() ?? [])
+        let sentientState = OverseerContext.capture()           // Knowledge window, before the agent acts
         let started = Date()
         Diagnostics.$current.withValue(Diagnostics.Operation("command")) {
             ModelBackend.$runOverride.withValue(ModelBackend.current) {
@@ -198,10 +199,15 @@ final class CommandRunModel {
                         defer { ScreenCapture.discard(shots) }
                         self?.interaction?.personalization?.recordScreenshots(count: shots.count)
                         let kb = await Self.knowledgeContext()
+                        let vaultRoot = VaultGenerator.vaultRoot
+                        let overseerContext = await Task.detached(priority: .userInitiated) {
+                            sentientState.promptBlock(root: vaultRoot, chronicle: .shared)
+                        }.value
                         try Task.checkCancellation()
                         let prompt = Self.commandPrompt(task: task0, mode: mode, screenshots: shots.count,
                                                         spoken: source == "voice", kbContext: kb,
-                                                        cardContext: cardContext, actionContext: actionContext)
+                                                        cardContext: cardContext, overseerContext: overseerContext,
+                                                        actionContext: actionContext)
                         Log("CMD: launching agent command (\(mode.promptPhrase) · bypass sandbox · screenshots: \(shots.count))…")
                         #if DEBUG   // B7: prompt + live output + final carry the user's command, KB context, and codex
                                     // play-by-play — DEBUG-only so they can never become a Release breadcrumb.
@@ -945,7 +951,8 @@ final class CommandRunModel {
     /// FrontierRun adds the per-run history snapshot through SidekickInteraction for every execution route.
     nonisolated static func commandPrompt(task: String, mode: AgentMode, screenshots: Int,
                                           spoken: Bool = false, kbContext: String = "",
-                                          cardContext: String = "", actionContext: String = "") -> String {
+                                          cardContext: String = "", overseerContext: String = "",
+                                          actionContext: String = "") -> String {
         let voiceLine = spoken
             ? "\nThe task above was spoken by me and transcribed with speech-to-text. Use common sense for anything that may have been mis-transcribed; but if picking the wrong reading could have a non-trivial outcome, don't act on a guess.\n"
             : ""
@@ -978,6 +985,7 @@ final class CommandRunModel {
         Follow the shared SIDEKICK RECOVERY policy: resolve routine obstacles yourself and ask through the recovery tool only for a remaining blocker that needs the user. If a necessary question cannot be asked through the tool, report the complete blocker honestly and stop.
         \(contextLine)
         \(cardContext.isEmpty ? "" : "\n\(cardContext)\n")
+        \(overseerContext.isEmpty ? "" : "\n\(overseerContext)\n")
         \(Self.knowledgeBlock(kbContext))
         \(gmailLine)
         \(Self.sentinelBlock)

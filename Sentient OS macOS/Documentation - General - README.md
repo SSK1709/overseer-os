@@ -75,7 +75,7 @@ disk join the target automatically, and the docs are stripped from the shipped b
 | `Connectors/` | Sentient-owned OAuth for supported remote MCP services, credential lifecycle, native discovery, and per-engine tool policy | `Connectors/Documentation - Connectors (Direct MCP).md` |
 | `Driver/` | Native OpenAI computer use for all backends, dependency setup, and legacy CUA cleanup | `Driver/Documentation - Native Computer Use.md` · `Driver/Documentation - Driver (cua-driver).md` |
 | `Chronicle/` | Knowledge history: content-addressed snapshots of the vault, change events, per-note History and Restore | `Chronicle/Documentation - Chronicle (Knowledge History).md` |
-| `Overseer/` | The Overseer action registry: typed, risk-labelled actions served to Sidekick as tools (show notes in the sky, read history, restore, link) | `Overseer/Documentation - Overseer (Actions).md` |
+| `Overseer/` | The Overseer action registry: typed, risk-labelled actions served to Sidekick as tools (show notes in the sky, open History, read history, restore, link), and the context assembler that tells Sidekick what Knowledge shows | `Overseer/Documentation - Overseer (Actions).md` |
 | `Vault/` | The knowledge base: first build, nightly updates, one-time writing examples, corpus batching and sync | `Vault/Documentation - Knowledge Base (Vault).md` |
 | `Proactive/` | Proactive Intelligence: the cycle, judge → research and prepare → the executor, the gift letter | `Proactive/Documentation - Proactive Intelligence.md` |
 | `Scheduling/` | The 3 AM run: the scheduler, the root wake helper and its installer, power gates, launch at login, the morning-after caution | `Scheduling/Documentation - Overnight Scheduler & Wake Helper.md` |
