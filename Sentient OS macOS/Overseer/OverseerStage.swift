@@ -20,6 +20,7 @@ final class OverseerStage: OverseerInterface {
         let id = UUID()
         let urls: [URL]
         let open: URL?
+        var history = false     // also present `open`'s History sheet
     }
 
     /// The newest unconsumed request; KnowledgeView applies it once its notes are loaded.
@@ -33,6 +34,11 @@ final class OverseerStage: OverseerInterface {
 
     func spotlight(urls: [URL], open: URL?) {
         spotlight = Spotlight(urls: urls, open: open)
+        HomeWindowOpening.open(.knowledge)
+    }
+
+    func showHistory(url: URL) {
+        spotlight = Spotlight(urls: [url], open: url, history: true)
         HomeWindowOpening.open(.knowledge)
     }
 

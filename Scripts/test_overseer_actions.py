@@ -20,6 +20,8 @@ import Foundation
     var shown: [([URL], URL?)] = []
     var changes = 0
     func spotlight(urls: [URL], open: URL?) { shown.append((urls, open)) }
+    var histories: [URL] = []
+    func showHistory(url: URL) { histories.append(url) }
     func vaultChanged() { changes += 1 }
 }
 
@@ -61,7 +63,7 @@ import Foundation
 
         // Registry shape: every action listed with a risk-labelled schema.
         let schemas = OverseerActionRegistry.schemas
-        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 5, "schema count")
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 6, "schema count")
         check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
         check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
         for schema in schemas {
@@ -96,6 +98,14 @@ import Foundation
         check(shown["opened"] as? String == "Archive/Notes.md", "opened")
         check(ui.shown.count == 1 && ui.shown[0].0.count == 3 && ui.shown[0].1?.lastPathComponent == "Notes.md", "ui spotlight")
         check(ui.changes == 0, "show changed the vault")
+
+        // Open history: resolves the note, asks the interface, changes nothing.
+        let opened = try await call("overseer_open_history", ["note": "atlas"], context)
+        check(opened["note"] as? String == "Projects/Atlas.md" && opened["versions"] as? Int == 1, "open history \(opened)")
+        check(ui.histories.map(\.lastPathComponent) == ["Atlas.md"] && ui.changes == 0, "history shown")
+        check(await fails("overseer_open_history", ["note": "Notes"], context) { if case .ambiguous = $0 { true } else { false } }, "ambiguous history")
+        check(await fails("overseer_open_history", ["note": "Atlas", "version": 1], context) { if case .arguments = $0 { true } else { false } }, "history extra key")
+        check(ui.histories.count == 1, "failed calls opened history")
 
         // Link: appends once, recorded as agent, idempotent, refuses self links and busy editor.
         let linked = try await call("overseer_link_notes", ["from": "Mira", "to": "Projects/Atlas.md"], context)

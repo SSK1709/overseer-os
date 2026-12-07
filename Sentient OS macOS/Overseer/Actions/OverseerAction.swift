@@ -25,6 +25,8 @@ protocol OverseerInterface: AnyObject, Sendable {
     var editorBusy: Bool { get }
     /// Show these notes lit in the Constellation View, opening `open` in the reader if given.
     func spotlight(urls: [URL], open: URL?)
+    /// Open this note in the reader with its History sheet showing.
+    func showHistory(url: URL)
     /// An action changed the knowledge base: refresh what is on screen and schedule a mirror push.
     func vaultChanged()
 }

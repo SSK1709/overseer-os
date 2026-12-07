@@ -266,6 +266,12 @@ struct KnowledgeView: View {
         skyModel.spotlight(request.urls)
         if let url = request.open {
             if mode == .sky { openFromSky(url) } else { requestOpen(url) }
+            if request.history {
+                // Let the reader (and its History button, which owns the sheet) appear first. If an
+                // unsaved-edits prompt is holding the navigation, the sheet is not forced open.
+                try? await Task.sleep(for: .milliseconds(400))
+                if isPresented, mode == .reader, selection == url, !editing { showNoteHistory = true }
+            }
         } else {
             requestMode(.sky)
         }

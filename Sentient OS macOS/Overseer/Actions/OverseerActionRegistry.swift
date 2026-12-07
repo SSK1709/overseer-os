@@ -21,7 +21,9 @@ nonisolated enum OverseerActionRegistry {
     Prefer them over editing vault files with the shell whenever one fits.
     - overseer_knowledge_changes: what changed recently and who changed it. Use it for questions like
       "what did you learn overnight" or "what changed in my notes".
-    - overseer_note_history: a note's recorded versions; pass version to read an old one.
+    - overseer_note_history: a note's recorded versions for you to read; pass version to read an old one.
+    - overseer_open_history: open a note's History window for the user. Use it when the user wants to
+      see or browse a note's history themselves ("show me the history of X").
     - overseer_show_notes: open Knowledge with the notes lit in the Constellation View. Use it only when
       the user wants to see notes, never in the middle of work in another app.
     - overseer_restore_note and overseer_link_notes change notes. Use them only when the user asked for

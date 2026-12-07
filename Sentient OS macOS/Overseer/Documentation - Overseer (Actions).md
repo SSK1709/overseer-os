@@ -11,6 +11,7 @@ editing vault files with the shell.
 | Tool | Risk | What it does |
 |---|---|---|
 | `overseer_show_notes` | interface | Opens Knowledge on the Constellation View with up to 12 notes lit and labelled for about 30 seconds; optionally opens one in the reader. |
+| `overseer_open_history` | interface | Opens a note in the reader with its History window showing, for the user to browse and restore from. If unsaved edits hold the navigation, the window is not forced open. |
 | `overseer_knowledge_changes` | read | Chronicle change events from the last N hours (default 24), grouped by note, each with who caused it. |
 | `overseer_note_history` | read | A note's recorded versions, newest first; with `version`, that version's text. |
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
@@ -41,7 +42,7 @@ changes the knowledge base, always recorded in the Chronicle before and after
 |---|---|
 | `Actions/OverseerAction.swift` | The vocabulary: `OverseerRisk`, `OverseerAction`, `OverseerInterface`, `OverseerActionContext`, argument checking (`OverseerArguments`), note resolution (`OverseerNotes`), errors. |
 | `Actions/OverseerActionRegistry.swift` | The list, the agent instructions, the MCP schemas and `invoke`. |
-| `Actions/KnowledgeActions.swift` | The five actions above. |
+| `Actions/KnowledgeActions.swift` | The six actions above. |
 | `OverseerStage.swift` | The live `OverseerInterface`: holds a pending spotlight for the Knowledge window, bumps `vaultRevision` after a change and schedules the mirror push. |
 
 Wiring elsewhere: `SidekickToolServer` (tool names, `tools/list`, `tools/call`, errors),
@@ -64,6 +65,6 @@ python3 Scripts/test_overseer_actions.py
 ```
 
 Compiles the registry, the actions and the Chronicle with Swift 6 strict concurrency and runs them
-against a temporary vault with a fake interface. It covers schemas, note resolution (including
+against a temporary vault with a fake interface. It covers schemas, opening History, note resolution (including
 traversal and hidden files), argument rejection, show, link (once, ambiguous targets, self links,
 busy editor), history, change attribution and restore.

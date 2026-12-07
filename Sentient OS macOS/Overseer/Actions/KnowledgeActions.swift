@@ -11,7 +11,7 @@
 import Foundation
 
 nonisolated enum KnowledgeActions {
-    static let all: [OverseerAction] = [showNotes, changes, noteHistory, restoreNote, linkNotes]
+    static let all: [OverseerAction] = [showNotes, openHistory, changes, noteHistory, restoreNote, linkNotes]
 
     private static var noteProperty: [String: Any] { ["type": "string", "minLength": 1, "maxLength": 500,
         "description": "A vault-relative path such as \"Projects/Atlas.md\", or a note's exact title."] }
@@ -38,6 +38,19 @@ nonisolated enum KnowledgeActions {
             await context.ui.spotlight(urls: urls, open: open?.url)
             return try OverseerJSON.encode(["displayed": true, "notes": notes.map(\.path),
                                             "opened": open?.path ?? NSNull()])
+        })
+
+    static let openHistory = OverseerAction(
+        name: "overseer_open_history", risk: .interface,
+        summary: "Open a note in Sentient's Knowledge reader with its History window showing: every recorded version, what changed in each, and a Restore button the user can press. Use when the user wants to see or browse a note's history themselves. Changes nothing on disk.",
+        properties: { ["note": noteProperty] },
+        required: ["note"],
+        perform: { data, context in
+            let arguments = try OverseerArguments(data, allowed: ["note"])
+            let note = try OverseerNotes.resolve(try arguments.string("note"), root: context.root)
+            await context.ui.showHistory(url: note.url)
+            return try OverseerJSON.encode(["displayed": true, "note": note.path,
+                                            "versions": context.chronicle.versions(of: note.path).count])
         })
 
     // MARK: Read the Chronicle
