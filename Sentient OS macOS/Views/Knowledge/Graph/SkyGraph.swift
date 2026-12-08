@@ -64,9 +64,12 @@ struct SkyGraph {
 
     /// `entities` defaults to every registered source's (EntitySource.swift).
     static func build(from vault: KnowledgeVault, entities: [SkyEntity]? = nil) -> SkyGraph {
-        let notes = vault.allNotes                       // includes the README
-        let extra = entities ?? SkyEntitySources.entities(in: vault)
         let rootPath = vault.root.standardizedFileURL.path
+        // Agents' report notes stay out of the sky: each agent is one body, and its hover card
+        // already carries the last report (they open from the Reader).
+        let reports = rootPath + "/" + AgentContract.folder + "/" + AgentContract.reportsFolder + "/"
+        let notes = vault.allNotes.filter { !$0.url.standardizedFileURL.path.hasPrefix(reports) }   // includes the README
+        let extra = entities ?? SkyEntitySources.entities(in: vault)
 
         // Solar systems = top-level folders, biggest first (ties alphabetical, so palette
         // assignment is stable run to run).

@@ -94,6 +94,17 @@ import Foundation
               && mixed.adjacency[pi] == [ai], "entity links thread to notes and entities; dangling links are dropped")
         check(mixed.nodes[ai].openURL == agentDoc && mixed.nodes[pi].openURL == nil,
               "an entity opens its defining document, or nothing")
+        let reportURL = vault.root.appendingPathComponent("Agents/Reports/Morning Brief.md")
+        try FileManager.default.createDirectory(at: reportURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "# Morning Brief\n\nToday: [[Alpha]].".write(to: reportURL, atomically: true, encoding: .utf8)
+        let withReport = KnowledgeVault.load()!
+        check(withReport.allNotes.contains { $0.url.standardizedFileURL == reportURL.standardizedFileURL }, "the report is a note in the vault")
+        let reportSky = SkyGraph.build(from: withReport, entities: [
+            SkyEntity(id: agentID, title: "Morning Brief", preview: "", system: "Agents", links: [reportURL.standardizedFileURL], document: agentDoc)])
+        check(!reportSky.nodes.contains { $0.url.standardizedFileURL == reportURL.standardizedFileURL } && reportSky.nodes.count == 4
+              && reportSky.adjacency[reportSky.nodes.firstIndex { $0.url == agentID }!].isEmpty,
+              "an agent's report notes stay out of the sky: one body per agent")
+        try FileManager.default.removeItem(at: vault.root.appendingPathComponent("Agents"))
         let replaced = SkyGraph.build(from: vault, entities: [
             SkyEntity(id: agentID, title: "Beta Agent", preview: "", system: "Projects", document: beta)])
         let ri = replaced.nodes.firstIndex { $0.url == agentID }!

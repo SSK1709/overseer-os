@@ -105,8 +105,9 @@ so a build or nightly update can neither change, add nor delete an agent or a re
 
 ## In the Starchart
 
-`AgentSkySource` gives each contract a body (`overseer-agent:<slug>`) in its system, threaded to its
-report. The contract note is shown as the agent rather than as a second body. The hover card shows
+`AgentSkySource` gives each contract a body (`overseer-agent:<slug>`) in its system. The contract
+note is shown as the agent rather than as a second body, and report notes (`Agents/Reports/`) are
+left out of the sky entirely (`SkyGraph.build`): one body per agent. Reports open from the Reader. The hover card shows
 where it stands (waiting for approval, next run, paused, runs when you ask, needs fixing) and the
 last report's first line. Opening an agent opens its contract. Right-click: Approve…, Run Now,
 Pause, Resume, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
