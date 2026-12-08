@@ -267,6 +267,7 @@ final class NightSkyModel: ObservableObject {
         }
         graph = g
         spawnDissolves(old: oldGraph, oldPos: oldPos, new: g, root: vault.root)
+        spawnBirths(old: oldGraph, new: g)
         labelMemory = [:]
         glow = [Double](repeating: 0, count: g.nodes.count)
         pulses = []
@@ -304,6 +305,7 @@ final class NightSkyModel: ObservableObject {
         labelMemory = [:]
         waves = []; waveUniform = [-1, 0, -1, 0]
         dissolves = []
+        births = []
         graph = nil
     }
 
@@ -367,6 +369,64 @@ final class NightSkyModel: ObservableObject {
         return min(1, max(0, (t - start - Self.dissolveLanding) / 0.9))
     }
 
+    // MARK: Coalescing: a new agent gathers out of light, the obelisk glowing with it
+
+    struct SkyBirth {
+        let url: URL                   // the agent's identity in the sky
+        let seed: Double
+        var start: TimeInterval? = nil // set by the first animated tick once the sky is showing
+    }
+    /// Light gathers until the flash, when the body has formed; the afterglow fades by the end.
+    static let birthFlash: TimeInterval = 2.0
+    static let birthDuration: TimeInterval = 3.8
+    /// More agents appearing at once is a bulk change (a restore, a sync): no show for that.
+    static let birthLimit = 6
+    private(set) var births: [SkyBirth] = []
+    /// The obelisk, where the light comes from (looked up only while an agent is forming).
+    var obeliskIndex: Int? { graph?.nodes.firstIndex { $0.kind == .obelisk } }
+
+    /// Agents in the new sky that weren't in the old one (created, reborn, renamed) coalesce.
+    /// Never on the first load: everything is new then, and the entrance has its own show.
+    private func spawnBirths(old: SkyGraph?, new g: SkyGraph) {
+        guard animates, let old else { return }
+        let before = Set(old.nodes.map(\.url))
+        let forming = Set(births.map(\.url))
+        let fresh = g.nodes.filter { $0.kind == .agent && !before.contains($0.url) && !forming.contains($0.url) }
+        guard !fresh.isEmpty, fresh.count <= Self.birthLimit else { return }
+        births += fresh.map { SkyBirth(url: $0.url, seed: $0.twinklePhase) }
+        Log("Starchart: \(fresh.count) agent(s) coalescing")
+    }
+
+    private func advanceBirths(now: TimeInterval) {
+        guard !births.isEmpty else { return }
+        let ready = !arrivalPending && arrivalStart == nil
+        var started = false
+        for k in births.indices where births[k].start == nil && ready { births[k].start = now; started = true }
+        if started { sound(.obelisk) }
+        births.removeAll { $0.start.map { now - $0 > Self.birthDuration } ?? false }
+    }
+
+    /// How formed a body is: hidden while its light gathers, fading in through the flash.
+    func birthReveal(_ url: URL, t: TimeInterval) -> Double {
+        guard !births.isEmpty, let b = births.first(where: { $0.url == url }) else { return 1 }
+        guard let start = b.start else { return 0 }
+        return Self.smooth((t - start - (Self.birthFlash - 0.3)) / 0.7)
+    }
+
+    /// The obelisk's extra glow while an agent forms: rising with the gathering light, peaking at
+    /// the flash, then easing back.
+    func birthGlow(_ t: TimeInterval) -> Double {
+        births.compactMap(\.start).map { Self.birthEnvelope(t - $0) }.max() ?? 0
+    }
+
+    nonisolated static func birthEnvelope(_ age: TimeInterval) -> Double {
+        guard age >= 0, age <= birthDuration else { return 0 }
+        if age < birthFlash { return smooth(age / birthFlash) }
+        return 1 - smooth((age - birthFlash) / (birthDuration - birthFlash))
+    }
+
+    nonisolated static func smooth(_ x: Double) -> Double { let c = min(1, max(0, x)); return c * c * (3 - 2 * c) }
+
     // MARK: The frame tick (called from the Canvas closure — main thread, no published writes)
 
     func tick(now: TimeInterval, size: CGSize) {
@@ -400,6 +460,7 @@ final class NightSkyModel: ObservableObject {
             if hoverIndex == nil { focusIndex = nil; focusNeighbors = [] }
             pulses = []; lastTick = nil; waves = []; waveUniform = [-1, 0, -1, 0]; holeBeat = 0
             dissolves = []
+            births = []
             if arrivalPending || arrivalStart != nil { finishArrival(playSounds: arrivalPending) }
             let presence = OverseerPresence.current()
             if presence != lastPresence {
@@ -423,6 +484,7 @@ final class NightSkyModel: ObservableObject {
         lastTick = now
         advanceArrival(now: now)
         advanceDissolves(now: now)
+        advanceBirths(now: now)
         let presence = OverseerPresence.current()
         easePresence(dt: dt, look: presence.look)
         reactToPresence(presence, now: now, dt: dt)

@@ -104,6 +104,7 @@ struct SkyRenderer {
         drawPulses(ctx, size: size, model: model, graph: graph, sim: sim, t: t, reveal: threadReveal)
         drawStars(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf,
                   starReveal: starReveal, focusSet: focusSet)
+        drawBirths(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf)
         drawDissolves(ctx, size: size, model: model, sim: sim, t: t, zf: zf)
         drawAttention(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf, reveal: starReveal)
         drawCommandLayer(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf)
@@ -199,7 +200,7 @@ struct SkyRenderer {
         for i in model.attentionSet where graph.nodes.indices.contains(i) && !graph.nodes[i].isRoot {
             let p = model.toScreen(sim.pos[i], size: size)
             guard p.x > -60, p.x < size.width + 60, p.y > -60, p.y < size.height + 60 else { continue }
-            let vis = systemVisibility(i, model: model) * reveal
+            let vis = systemVisibility(i, model: model) * reveal * model.birthReveal(graph.nodes[i].url, t: t)
             let r = max(bodyRadius(graph.nodes[i], zf: zf, close: model.systemBlend), 3)
             let phase = attentionPhase(t)
             let ringR = r * (1.8 + 3.2 * phase)
@@ -454,9 +455,10 @@ struct SkyRenderer {
 
             // Waiting for approval: the body itself breathes, brighter and larger, in time with its rings.
             let beat = n.needsAttention ? pow(0.5 + 0.5 * cos(attentionPhase(t) * 2 * .pi), 2) : 0
-            let g = max(model.glow.indices.contains(i) ? model.glow[i] : 0, 0.75 * beat)
+            var g = max(model.glow.indices.contains(i) ? model.glow[i] : 0, 0.75 * beat)
+            if n.kind == .obelisk { g = max(g, model.birthGlow(t)) }       // glowing as a new agent forms
             let dim = ((focusSet.isEmpty || focusSet.contains(i)) ? 1.0 : 1.0 - 0.62 * model.focusBlend)
-                * systemVisibility(i, model: model)
+                * systemVisibility(i, model: model) * (n.kind == .agent ? model.birthReveal(n.url, t: t) : 1)
             let twinkle = 0.94 + 0.06 * sin(t * n.twinkleSpeed + n.twinklePhase)
             let bright = twinkle * dim * starReveal
             let systemIndex = model.system(of: i)
@@ -536,6 +538,111 @@ struct SkyRenderer {
             if n.kind != .note {
                 drawKindMark(light, kind: n.kind, at: p, r: r, t: t, phase: n.twinklePhase,
                              alpha: (0.55 + 0.45 * g) * dim * starReveal)
+            }
+        }
+    }
+
+    /// A new agent coalescing out of light where it will be: motes drawn in from all round on
+    /// tightening spirals, leaving short trails, while a stream of light runs to it from the obelisk
+    /// (which glows brighter meanwhile, drawStars); a core that gathers and brightens; then a flash
+    /// and a ring as the body forms (birthReveal fades it in), and a few sparks settling.
+    private static func drawBirths(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
+                                   graph: SkyGraph, sim: StarchartOrbits, t: TimeInterval, zf: CGFloat) {
+        guard !model.births.isEmpty else { return }
+        var light = ctx
+        light.blendMode = .plusLighter
+        func hash(_ x: Double) -> Double { let v = sin(x) * 43758.5453; return v - floor(v) }
+        func ease(_ x: Double) -> Double { NightSkyModel.smooth(x) }
+        func ink(_ c: RGB, _ a: Double) -> Color { Color(red: c.r, green: c.g, blue: c.b, opacity: max(0, min(1, a))) }
+        let core: RGB = (r: 0.72, g: 0.84, b: 1.0)
+        let flash = NightSkyModel.birthFlash, duration = NightSkyModel.birthDuration
+        let obelisk = model.obeliskIndex.flatMap { sim.pos.indices.contains($0) ? model.toScreen(sim.pos[$0], size: size) : nil }
+        let unit = max(3, 6 * zf)
+        let motes = 44, stream = 16
+
+        for b in model.births {
+            guard let start = b.start, let i = graph.nodes.firstIndex(where: { $0.url == b.url }), sim.pos.indices.contains(i) else { continue }
+            let age = t - start
+            guard age >= 0, age < duration else { continue }
+            let p = model.toScreen(sim.pos[i], size: size)
+            let u = age / flash                                   // 0…1 while gathering
+            let env = NightSkyModel.birthEnvelope(age)
+
+            if age < flash {
+                // Light drawn in from all round, each mote on its own tightening spiral.
+                for k in 0..<motes {
+                    let key = b.seed * 53.71 + Double(k) * 7.913
+                    let h1 = hash(key), h2 = hash(key + 2.3), h3 = hash(key + 4.9)
+                    let delay = 0.45 * h3
+                    let uk = min(1, max(0, (u - delay) / (1 - delay)))
+                    guard uk > 0, uk < 1 else { continue }
+                    func spot(_ v: Double) -> CGPoint {
+                        let e = pow(v, 1.7)                               // slow far out, quick at the end
+                        let radius = unit * CGFloat(7 + 10 * h2) * CGFloat(1 - e)
+                        let turn = h1 * 2 * .pi + (h1 > 0.5 ? 1 : -1) * 2.4 * e
+                        return CGPoint(x: p.x + CGFloat(cos(turn)) * radius, y: p.y + CGFloat(sin(turn)) * radius)
+                    }
+                    let q = spot(uk), tail = spot(max(0, uk - 0.07))
+                    let a = min(1, uk * 5) * (0.55 + 0.45 * uk)
+                    let col = ink(whiter(core, 0.4 * uk), a)
+                    var trail = Path(); trail.move(to: tail); trail.addLine(to: q)
+                    light.stroke(trail, with: .color(col.opacity(0.35 * a)), lineWidth: max(0.6, unit * 0.12))
+                    let s = max(0.7, unit * CGFloat(0.14 + 0.12 * h2))
+                    light.fill(circle(q, s * 3), with: .radialGradient(Gradient(colors: [col, .clear]),
+                                                                      center: q, startRadius: 0, endRadius: s * 3))
+                }
+                // A stream of light from the obelisk, bowed a little, quickening as it nears the flash.
+                if let o = obelisk, hypot(p.x - o.x, p.y - o.y) > unit * 4 {
+                    let dx = p.x - o.x, dy = p.y - o.y, dist = max(1, hypot(dx, dy))
+                    let ctrl = CGPoint(x: (o.x + p.x) / 2 - dy / dist * dist * 0.18, y: (o.y + p.y) / 2 + dx / dist * dist * 0.18)
+                    func along(_ s: CGFloat) -> CGPoint {
+                        CGPoint(x: (1 - s) * (1 - s) * o.x + 2 * (1 - s) * s * ctrl.x + s * s * p.x,
+                                y: (1 - s) * (1 - s) * o.y + 2 * (1 - s) * s * ctrl.y + s * s * p.y)
+                    }
+                    var beam = Path(); beam.move(to: o); beam.addQuadCurve(to: p, control: ctrl)
+                    light.stroke(beam, with: .color(ink(Self.dawn, 0.10 * env)), lineWidth: max(0.8, unit * 0.18))
+                    for k in 0..<stream {
+                        let h = hash(b.seed * 31.7 + Double(k) * 3.37)
+                        let s = (age * (0.55 + 0.5 * u) + h).truncatingRemainder(dividingBy: 1)
+                        let q = along(CGFloat(s))
+                        let a = env * sin(.pi * s) * 0.8
+                        let r = max(0.8, unit * 0.22)
+                        light.fill(circle(q, r * 3), with: .radialGradient(Gradient(colors: [ink(whiter(Self.dawn, 0.5), a), .clear]),
+                                                                          center: q, startRadius: 0, endRadius: r * 3))
+                    }
+                }
+                // The core gathering where the body will be.
+                let cr = unit * CGFloat(0.8 + 2.6 * u)
+                light.fill(circle(p, cr), with: .radialGradient(Gradient(colors: [
+                    ink(whiter(core, 0.6), 0.75 * u * u), ink(core, 0.25 * u), .clear]), center: p, startRadius: 0, endRadius: cr))
+            }
+
+            // The flash as it forms, and a ring going out.
+            let f = (age - flash + 0.1) / 1.0
+            if f > 0, f < 1 {
+                let fr = unit * CGFloat(2 + 4 * f)
+                light.fill(circle(p, fr), with: .radialGradient(Gradient(colors: [
+                    .white.opacity(0.95 * (1 - f) * (1 - f)), ink(core, 0.35 * (1 - f)), .clear]), center: p, startRadius: 0, endRadius: fr))
+                let ring = unit * CGFloat(2 + 13 * ease(f))
+                light.stroke(circle(p, ring), with: .color(ink(core, 0.6 * (1 - f))), lineWidth: max(0.8, unit * 0.2 * CGFloat(1 - f)))
+            }
+            // Sparks settling round it.
+            let after = (age - flash) / (duration - flash)
+            if after > 0, after < 1 {
+                for k in 0..<10 {
+                    let key = b.seed * 17.3 + Double(k) * 5.11
+                    let ang = hash(key) * 2 * .pi, out = unit * CGFloat(2 + 5 * hash(key + 1) * ease(after))
+                    let q = CGPoint(x: p.x + CGFloat(cos(ang)) * out, y: p.y + CGFloat(sin(ang)) * out)
+                    let r = max(0.6, unit * 0.15)
+                    light.fill(circle(q, r * 3), with: .radialGradient(Gradient(colors: [ink(core, 0.7 * (1 - after)), .clear]),
+                                                                      center: q, startRadius: 0, endRadius: r * 3))
+                }
+            }
+            // The obelisk's answering bloom.
+            if let o = obelisk {
+                let br = max(26, 55 * zf) * CGFloat(1 + 0.35 * env)
+                light.fill(circle(o, br), with: .radialGradient(Gradient(colors: [ink(Self.dawn, 0.32 * env), ink(Self.dawn, 0.08 * env), .clear]),
+                                                               center: o, startRadius: 0, endRadius: br))
             }
         }
     }
@@ -1389,6 +1496,7 @@ struct SkyRenderer {
                 if let openMembers, !openMembers.contains(i), !model.isSelected(i) { continue }
                 if n.kind.isLandmark { continue }          // it is its own landmark; the card names it
                 if n.kind == .lost, model.lostReveal(n.url, t: t) < 0.5 { continue }   // its shards are still on the way
+                if n.kind == .agent, model.birthReveal(n.url, t: t) < 0.5 { continue }  // still gathering out of light
                 let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
                 let g = model.glow.indices.contains(i) ? model.glow[i] : 0
                 var a = max(0, min(1, (zoom - threshold) / 0.4))

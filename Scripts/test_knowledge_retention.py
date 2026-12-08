@@ -477,6 +477,16 @@ import Foundation
                   && !QuickNotes.contains("Projects/x.md"), "knowledge updates keep Quick Notes; the Derelict knows the folder")
             try FileManager.default.removeItem(at: QuickNotes.directory(root: root))
         }
+        // A new agent coalesces out of light: hidden while it gathers, formed by the flash's end;
+        // the obelisk's glow rises with it, peaks at the flash and fades by the end.
+        let flash = NightSkyModel.birthFlash, end = NightSkyModel.birthDuration
+        check(NightSkyModel.birthEnvelope(-0.1) == 0 && NightSkyModel.birthEnvelope(0) == 0 && NightSkyModel.birthEnvelope(flash) == 1
+              && NightSkyModel.birthEnvelope(end) == 0 && NightSkyModel.birthEnvelope(end + 1) == 0
+              && NightSkyModel.birthEnvelope(flash * 0.25) < NightSkyModel.birthEnvelope(flash * 0.75), "the obelisk glows with a forming agent")
+        let quiet = NightSkyModel.preview()
+        check(quiet.birthReveal(URL(string: "overseer-agent:x")!, t: 0) == 1 && quiet.birthGlow(0) == 0 && quiet.births.isEmpty,
+              "nothing forming: every agent fully shown, the obelisk at rest")
+        check(flash < end && NightSkyModel.birthLimit >= 1, "the flash comes before the end")
         print("PASS: \(checks) Knowledge retention checks")
     }
 }
@@ -517,6 +527,17 @@ def check_gpu_drawn_chrome() -> None:
     print("ok: the toolbar door's moving rim is drawn by the GPU")
 
 
+def check_agent_birth_wiring() -> None:
+    model = (APP / "Views/Knowledge/Graph/NightSkyModel.swift").read_text()
+    sky = (APP / "Views/Knowledge/Graph/SkyRenderer.swift").read_text()
+    assert "spawnBirths(old: oldGraph, new: g)" in model and "guard animates, let old else { return }" in model, \
+        "FAIL: new agents coalesce on reloads, never on the first load or with motion off"
+    assert "drawBirths(ctx" in sky and "model.birthGlow(t)" in sky and "birthReveal(n.url, t: t)" in sky, \
+        "FAIL: the birth is drawn, the obelisk glows with it, and the body waits for its light"
+    print("ok: new agents coalesce out of light, the obelisk glowing with them")
+
+
 if __name__ == "__main__":
     check_gpu_drawn_chrome()
+    check_agent_birth_wiring()
     main()
