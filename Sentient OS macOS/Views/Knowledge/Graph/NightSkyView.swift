@@ -75,7 +75,7 @@ struct NightSkyView: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive || !entranceReady || !animationsEnabled)) { tl in
                         let hole = model.singularity(size: geo.size)
                         ZStack {
-                            // Deep space + the star at the centre, rendered per pixel.
+                            // Deep space + the black hole's vortex, rendered per pixel.
                             Rectangle().fill(.black)
                                 .colorEffect(ShaderLibrary.starchartSpace(
                                     .float(animationsEnabled ? model.diskPhase : 0),
