@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (every agent's status at once; closing a card dissolves it).
+Last updated: 8 December 2026 (a radiant light replaced the black hole).
 
 ---
 
@@ -23,7 +23,7 @@ Last updated: 8 December 2026 (every agent's status at once; closing a card diss
 7. [Overseer actions: what Sidekick can do in Sentient](#7-overseer-actions-what-sidekick-can-do-in-sentient)
 8. [Sidekick knows what you're looking at](#8-sidekick-knows-what-youre-looking-at)
 9. [The command palette in the notch](#9-the-command-palette-in-the-notch)
-10. [Presence: the black hole shows what Sidekick is doing](#10-presence-the-black-hole-shows-what-sidekick-is-doing)
+10. [Presence: the light shows what Sidekick is doing](#10-presence-the-light-shows-what-sidekick-is-doing)
 11. [Agents](#11-agents)
 12. [The Derelict: deleted notes, and bringing them back](#12-the-derelict-deleted-notes-and-bringing-them-back)
 13. [Quick Notes](#13-quick-notes)
@@ -76,11 +76,11 @@ scheduled, and the login item enabled.
 *(A: living constellation, J: visual identity)*
 
 ### What it is
-The default face of the Knowledge page. Your knowledge base is drawn as a galaxy inside a black
-hole's glowing disk. Each top-level folder is a **solar system**: its richest note is the star,
+The default face of the Knowledge page. Your knowledge base is drawn as a galaxy round a radiant
+light (Sentient OS has a black hole there; the fork replaced it). Each top-level folder is a **solar system**: its richest note is the star,
 the other notes are planets orbiting it, and the sparsest notes are small dwarf planets on
-eccentric orbits. Notes at the top level drift near the hole as rogue planets, and the README is
-the black hole itself. Every `[[wikilink]]` between notes is a thread of light.
+eccentric orbits. Notes at the top level drift near the light as rogue planets, and the README is
+the light itself. Every `[[wikilink]]` between notes is a thread of light.
 
 ### How to use it
 - **Open it:** Home → Knowledge. Reader View / Starchart in the toolbar swaps faces (⌘⇧G).
@@ -93,17 +93,17 @@ the black hole itself. Every `[[wikilink]]` between notes is a thread of light.
 - **Sound:** the speaker button at the top right mutes it (remembered).
 
 ### How it works
-- **A physical black hole.** The disk is a thin disk seen at about 39°, its colour the blackbody
-  colour of a real accretion disk's temperature profile: white-hot near the inner edge, orange to
-  deep red outward. The side turning toward you is brighter and bluer (Doppler beaming), light is
-  redshifted near the hole, the far side is lensed into an arc over the top, and a photon ring
-  circles the shadow. This is a Metal shader (`StarchartSpace.metal`); nebulae are baked once into a
-  texture, and the starfield is one cell per pixel.
-- **Orbits.** The systems circle the hole once in 9 minutes, in one, two or three bands (biggest
+- **A radiant light.** At the centre, a Metal shader (`StarchartSpace.metal`) draws a blinding
+  white point inside a warm orange glow, with fine rays of light fanning out in every direction
+  (each its own angle, length and shimmer), a few broader soft rays, and a long horizontal streak
+  across it, the way a lens catches a light that bright. It breathes a little and its rays
+  shimmer. (An earlier version was a realistic star with flares and CMEs; it was swapped for this
+  look.) Nebulae are baked once into a texture, and the starfield is one cell per pixel.
+- **Orbits.** The systems circle the light once in 9 minutes, in one, two or three bands (biggest
   outermost, turning together so they never collide). Planets orbit their star Kepler-style: the
   innermost in about 26 seconds. Everything slows to a stop while your pointer rests on a body.
 - **Up close.** Zooming in flies the camera over 1 second and then follows the system round the
-  hole. Orbits are drawn, planets become slowly turning glowing hexagons lit from the star's side,
+  light. Orbits are drawn, planets become slowly turning glowing hexagons lit from the star's side,
   and the star sharpens to a hard white point.
 - **Arrival.** Every time it opens, the Starchart arrives out of black: a 3.4-second zoom from far
   out, with the entrance sounds and music starting on the same frame.
@@ -354,28 +354,28 @@ path as Sidekick's show, history and review actions.
 
 ---
 
-## 10. Presence: the black hole shows what Sidekick is doing
+## 10. Presence: the light shows what Sidekick is doing
 *(J: visual identity)*
 
 ### What it is
-One state for the whole app, shown on the black hole and the threads.
+One state for the whole app, shown on the light and the threads.
 
 | State | When | What you see |
 |---|---|---|
-| idle | nothing happening | resting disk, the odd spark along a thread |
-| attentive | Sidekick's field is open | faint white tint at the hole |
-| thinking | a request is starting | cyan inner disk, faster spin, light relaying along every thread |
+| idle | nothing happening | the light at rest, the odd spark along a thread |
+| attentive | Sidekick's field is open | faint white tint round the light |
+| thinking | a request is starting | cyan glow, a brighter light with livelier rays, light relaying along every thread |
 | acting | a request is running | the same, brighter and busier |
-| waiting | Sidekick asked you something | amber inner disk, the hole beats with amber rings, a chime |
-| done / failed | the finish | green or red rings across the disk |
-| updating | the knowledge base is being built | violet inner disk, light flowing down the threads into the hole |
+| waiting | Sidekick asked you something | amber glow, the light beats with amber rings, a chime |
+| done / failed | the finish | green or red rings out from the light |
+| updating | the knowledge base is being built | violet glow, light flowing down the threads into the centre |
 
 ### How to use it
 Open the Starchart while Sidekick works. The HUD names the state under the title.
 
 ### How it works
 The state is read inside each frame and eased over about 0.4 s, never published per frame. The
-shader recolours the inner disk and the shadow's rim; light pulses relay from body to body along
+shader tints the glow round the light and brightens it with each heartbeat; light pulses relay from body to body along
 the threads. Under Reduce Motion the look applies without animation.
 
 ### Possible next steps
