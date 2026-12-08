@@ -381,7 +381,8 @@ private struct SkyHoverCard: View {
                 Text(info.preview)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.Ink.body)
-                    .lineLimit(2)
+                    .lineLimit(info.isObelisk ? 8 : 2)
+                    .fixedSize(horizontal: false, vertical: info.isObelisk)
             }
             if info.recentlyChanged {
                 MonoCaps("Changed last night", size: 7.5, tracking: 1.5, color: Theme.dawnCyan)
@@ -568,6 +569,16 @@ private final class SkyEventNSView: NSView {
             }
             if let file { add("Show History", "clock.arrow.circlepath") { commands.history(file) } }
             if model.graph?.nodes[i].kind == .agent { addAgentCommands(url, to: menu, add) }
+            if model.graph?.nodes[i].kind == .obelisk {
+                menu.addItem(.separator())
+                if AgentScheduler.shared.running == AgentObelisk.title {
+                    let item = NSMenuItem(title: "Writing its inscription…", action: nil, keyEquivalent: "")
+                    item.isEnabled = false
+                    menu.addItem(item)
+                } else {
+                    add("Rewrite Inscription", "text.quote") { AgentScheduler.shared.rewriteObelisk() }
+                }
+            }
             menu.addItem(.separator())
             add(model.isSelected(i) ? "Deselect" : "Select", model.isSelected(i) ? "circle.slash" : "circle.dashed") { [weak model] in
                 model?.toggleSelection(i)

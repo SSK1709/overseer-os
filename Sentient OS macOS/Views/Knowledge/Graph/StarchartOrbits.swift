@@ -99,6 +99,7 @@ final class StarchartOrbits {
         let count = graph.nodes.count
 
         // Members per folder, richest first; the richest note is the star (other kinds orbit it).
+        // An obelisk always takes the centre: in the agents' system no agent or note is the star.
         var members = [[Int]](repeating: [], count: graph.domains.count)
         for (i, n) in graph.nodes.enumerated() where !n.isRoot && n.domain >= 0 && n.domain < members.count {
             members[n.domain].append(i)
@@ -106,6 +107,7 @@ final class StarchartOrbits {
         for d in members.indices {
             members[d].sort {
                 let a = graph.nodes[$0], b = graph.nodes[$1]
+                if (a.kind == .obelisk) != (b.kind == .obelisk) { return a.kind == .obelisk }
                 if (a.kind == .note) != (b.kind == .note) { return a.kind == .note }
                 return a.richness != b.richness ? a.richness > b.richness : $0 < $1
             }

@@ -40,11 +40,19 @@ struct OutsideAgentSource: SkyEntitySource {
 
     // MARK: Scheduled scripts (launchd)
 
-    nonisolated static func launchAgents(home: URL, now: Date) -> [SkyEntity] {
+    struct ScriptJob: Sendable {
+        let name: String
+        let script: String
+        let schedule: String
+        let log: URL?
+    }
+
+    /// User launch agents that run a script of yours (see the header), enabled ones only.
+    nonisolated static func scriptJobs(home: URL) -> [ScriptJob] {
         let dir = home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [] }
         let library = home.appendingPathComponent("Library").path + "/"
-        return files.filter { $0.hasSuffix(".plist") }.sorted().compactMap { file -> SkyEntity? in
+        return files.filter { $0.hasSuffix(".plist") }.sorted().compactMap { file -> ScriptJob? in
             guard let data = FileManager.default.contents(atPath: dir.appendingPathComponent(file).path),
                   let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
                   plist["Disabled"] as? Bool != true else { return nil }
@@ -52,11 +60,17 @@ struct OutsideAgentSource: SkyEntitySource {
             guard let script = args.first(where: { a in
                 a.hasPrefix(home.path + "/") && !a.hasPrefix(library) && scriptExtensions.contains((a as NSString).pathExtension.lowercased())
             }) else { return nil }
-            let name = title(fromScript: script)
-            var parts = [schedule(plist)]
+            let log = ((plist["StandardOutPath"] as? String) ?? (plist["StandardErrorPath"] as? String)).map { URL(fileURLWithPath: $0) }
+            return ScriptJob(name: title(fromScript: script), script: script, schedule: schedule(plist), log: log)
+        }
+    }
+
+    nonisolated static func launchAgents(home: URL, now: Date) -> [SkyEntity] {
+        scriptJobs(home: home).compactMap { job -> SkyEntity? in
+            let name = job.name
+            var parts = [job.schedule]
             var recently = false
-            if let log = (plist["StandardOutPath"] as? String) ?? (plist["StandardErrorPath"] as? String),
-               let (when, text) = lastLogLine(URL(fileURLWithPath: log)) {
+            if let log = job.log, let (when, text) = lastLogLine(log) {
                 let age = when.map { now.timeIntervalSince($0) }
                 if let age, age < 2 * 3600, text.hasPrefix("Watching") || text.hasPrefix("Running") { parts[0] = "Running now" }
                 parts.append(text + (when.map { " (" + $0.formatted(date: .abbreviated, time: .shortened) + ")" } ?? ""))
@@ -97,16 +111,20 @@ struct OutsideAgentSource: SkyEntitySource {
         return plist["RunAtLoad"] as? Bool == true ? "At login" : "On demand"
     }
 
-    /// The log's last non-empty line, with its leading "YYYY-MM-DD HH:MM:SS" time if it has one.
-    /// Reads only the file's tail.
-    nonisolated static func lastLogLine(_ url: URL) -> (Date?, String)? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+    /// The log's last `count` non-empty lines, from its final 4 KB.
+    nonisolated static func tail(_ url: URL, lines count: Int) -> [String] {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
         try? handle.seek(toOffset: size > 4096 ? size - 4096 : 0)
-        guard let data = try? handle.readToEnd(),
-              let line = String(decoding: data, as: UTF8.self).split(separator: "\n")
-                .last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else { return nil }
+        guard let data = try? handle.readToEnd() else { return [] }
+        return Array(String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(count))
+    }
+
+    /// The log's last non-empty line, with its leading "YYYY-MM-DD HH:MM:SS" time if it has one.
+    nonisolated static func lastLogLine(_ url: URL) -> (Date?, String)? {
+        guard let line = tail(url, lines: 1).last else { return nil }
         let text = String(line).trimmingCharacters(in: .whitespaces)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -120,22 +138,38 @@ struct OutsideAgentSource: SkyEntitySource {
 
     // MARK: Claude routines and scheduled tasks
 
+    /// A Claude routine or scheduled task: its name, schedule and prompt.
+    struct ClaudeJob: Sendable {
+        let name: String
+        let origin: String           // "Claude routine" / "Claude scheduled task"
+        let schedule: String
+        let prompt: String
+    }
+
     nonisolated static func routines(home: URL) -> [SkyEntity] {
-        let file = home.appendingPathComponent("Library/Application Support/Cowork Dashboard/routines.json")
-        guard let data = FileManager.default.contents(atPath: file.path),
-              let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [] }
-        return all.keys.sorted().compactMap { key -> SkyEntity? in
-            guard let trigger = (all[key] as? [String: Any])?["trigger"] as? [String: Any],
-                  trigger["enabled"] as? Bool == true, let name = trigger["name"] as? String else { return nil }
-            let cron = (trigger["cron"] as? String).map { " · " + $0.replacingOccurrences(of: #"CRON_TZ=\S+\s*"#, with: "", options: .regularExpression) } ?? ""
-            return entity(name, "Claude routine" + cron)
-        }
+        routineJobs(home: home).compactMap { entity($0.name, $0.origin + ($0.schedule.isEmpty ? "" : " · " + $0.schedule)) }
     }
 
     nonisolated static func scheduledTasks(home: URL) -> [SkyEntity] {
+        taskJobs(home: home).compactMap { entity($0.name, $0.origin + ($0.schedule.isEmpty ? "" : " · " + $0.schedule)) }
+    }
+
+    nonisolated static func routineJobs(home: URL) -> [ClaudeJob] {
+        let file = home.appendingPathComponent("Library/Application Support/Cowork Dashboard/routines.json")
+        guard let data = FileManager.default.contents(atPath: file.path),
+              let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [] }
+        return all.keys.sorted().compactMap { key -> ClaudeJob? in
+            guard let trigger = (all[key] as? [String: Any])?["trigger"] as? [String: Any],
+                  trigger["enabled"] as? Bool == true, let name = trigger["name"] as? String else { return nil }
+            let cron = (trigger["cron"] as? String).map { $0.replacingOccurrences(of: #"CRON_TZ=\S+\s*"#, with: "", options: .regularExpression) } ?? ""
+            return ClaudeJob(name: name, origin: "Claude routine", schedule: cron, prompt: trigger["prompt"] as? String ?? "")
+        }
+    }
+
+    nonisolated static func taskJobs(home: URL) -> [ClaudeJob] {
         let base = home.appendingPathComponent("Library/Application Support/Claude", isDirectory: true)
         let fm = FileManager.default
-        var out: [SkyEntity] = []
+        var out: [ClaudeJob] = []
         var seen = Set<String>()
         for kind in ["claude-code-sessions", "local-agent-mode-sessions"] {
             let top = base.appendingPathComponent(kind)
@@ -147,8 +181,9 @@ struct OutsideAgentSource: SkyEntitySource {
                     for t in tasks where t["enabled"] as? Bool != false {
                         guard let name = (t["title"] ?? t["name"] ?? t["description"]) as? String,
                               seen.insert(((t["id"] ?? t["taskId"]) as? String) ?? name).inserted else { continue }
-                        let when = ((t["cronExpression"] ?? t["schedule"] ?? t["cron"]) as? String).map { " · " + $0 } ?? ""
-                        if let e = entity(name, "Claude scheduled task" + when) { out.append(e) }
+                        let when = ((t["cronExpression"] ?? t["schedule"] ?? t["cron"]) as? String) ?? ""
+                        out.append(ClaudeJob(name: name, origin: "Claude scheduled task", schedule: when,
+                                             prompt: ((t["prompt"] ?? t["description"]) as? String) ?? ""))
                     }
                 }
             }

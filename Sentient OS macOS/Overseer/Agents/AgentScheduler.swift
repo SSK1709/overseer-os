@@ -27,6 +27,9 @@ import Observation
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var queue: [String] = []           // Run Now requests waiting for the lock
     @ObservationIgnored private let registry = AgentRegistry.shared
+    /// The obelisk's last attempt (fingerprint, when), so a failing model isn't asked every minute.
+    @ObservationIgnored private var obeliskAttempt: (String, Date)?
+    @ObservationIgnored private var obeliskForced = false
 
     private var root: URL { VaultGenerator.vaultRoot }
 
@@ -67,6 +70,56 @@ import Observation
             case .wait: break
             }
         }
+        writeObeliskIfStale(now: now)
+    }
+
+    // MARK: The obelisk's inscription
+
+    private var home: URL { OutsideAgentSource.homeOverride ?? FileManager.default.homeDirectoryForCurrentUser }
+
+    /// When the agents in the obelisk's system changed since its inscription was written (or the
+    /// user asked for a new one), write it now: one model run, behind the same lock as agent runs.
+    private func writeObeliskIfStale(now: Date) {
+        guard running == nil else { return }
+        let members = AgentObelisk.members(root: root, home: home)
+        guard !members.isEmpty else { return }
+        let fingerprint = AgentObelisk.fingerprint(members)
+        if !obeliskForced {
+            if AgentObelisk.cached()?.fingerprint == fingerprint { return }
+            if let (last, at) = obeliskAttempt, last == fingerprint, now.timeIntervalSince(at) < 3600 { return }
+        }
+        obeliskForced = false
+        obeliskAttempt = (fingerprint, now)
+        running = AgentObelisk.title
+        Log("Agents: writing the obelisk's inscription (\(members.count) agents)")
+        task = Task { [weak self] in
+            let request = AgentRunner.Request(prompt: AgentObelisk.prompt(members), schema: AgentObelisk.schema,
+                                              web: false, root: AgentScheduler.obeliskScratch, timeout: 300)
+            var ok = false
+            if let raw = try? await AgentScheduler.callModel(request, hermetic: true), let summary = AgentObelisk.parse(raw) {
+                AgentObelisk.store(.init(fingerprint: fingerprint, summary: summary, written: Date()))
+                ok = true
+            }
+            Log("Agents: obelisk inscription \(ok ? "written" : "failed; listing the agents for now")")
+            guard let self else { return }
+            self.running = nil
+            self.task = nil
+            self.changed()
+            self.tick()
+        }
+    }
+
+    /// An empty folder for the obelisk's run, so its read-only tools find nothing to read.
+    nonisolated static var obeliskScratch: URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sentient-agent-obelisk", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// Right-click → Rewrite Inscription.
+    func rewriteObelisk() {
+        obeliskForced = true
+        tick()
     }
 
     private func launch(_ contract: AgentContract) {
@@ -133,9 +186,10 @@ import Observation
 
     /// Read-only and hermetic: the vault is the working directory, no MCP servers or user config,
     /// web search only when the contract allows it.
-    static func callModel(_ request: AgentRunner.Request) async throws -> String {
+    static func callModel(_ request: AgentRunner.Request, hermetic: Bool = false) async throws -> String {
         var inv = CodexCLI.Invocation(prompt: request.prompt)
-        inv.feature = "agent"
+        inv.feature = hermetic ? "agent-obelisk" : "agent"
+        inv.toolsDisabled = hermetic           // the obelisk writes from the descriptions alone
         inv.sandbox = .readOnly
         inv.cwd = request.root.path
         inv.webSearch = request.web

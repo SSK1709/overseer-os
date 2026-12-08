@@ -259,7 +259,8 @@ nonisolated final class Calls: @unchecked Sendable {
               && byName["Linker"]?.recentlyChanged == true, "hover card: standing and last run")
         OutsideAgentSource.homeOverride = base.appendingPathComponent("EmptyHome")
         let sky = SkyEntitySources.entities(in: KnowledgeVault(root: vault))
-        check(sky.count == 2 && sky.allSatisfy { $0.kind == .agent }, "agents are registered as a sky source")
+        check(sky.filter { $0.kind == .agent }.count == 2 && sky.filter { $0.kind == .obelisk }.count == 1 && sky.count == 3,
+              "agents are registered as a sky source, with one obelisk at their centre")
 
         // MARK: Agents already running outside Sentient
         let home = base.appendingPathComponent("Home", isDirectory: true)
@@ -298,6 +299,38 @@ nonisolated final class Calls: @unchecked Sendable {
               && OutsideAgentSource.schedule(["RunAtLoad": true]) == "At login", "schedule wording")
         check(OutsideAgentSource.entities(home: base.appendingPathComponent("Nowhere")).isEmpty, "nothing installed: nothing shown")
 
+        // MARK: The obelisk
+        let members = AgentObelisk.members(root: vault, home: home)
+        check(members.map(\.name) == ["Linker", "Reader", "Auto Answer", "Sync Notes", "Canvas brief", "Inbox sweep"],
+              "the obelisk's agents: Sentient's in its system, then every outside one: \(members.map(\.name))")
+        let auto = members.first { $0.name == "Auto Answer" }!
+        check(auto.origin == "Script on this Mac (auto_answer.py)" && auto.schedule == "Mon, Wed, Fri at 10:05"
+              && auto.detail.contains("Picked option A") && auto.detail.contains("Window over"), "a script's recent log is what the model reads")
+        let print1 = AgentObelisk.fingerprint(members)
+        try write(read("Library/Logs/auto-answer.log", in: home) + "2026-12-09 10:05:00  Waiting for today's window\n", "Library/Logs/auto-answer.log", in: home)
+        check(AgentObelisk.fingerprint(AgentObelisk.members(root: vault, home: home)) == print1, "a growing log doesn't call for a new inscription")
+        try write("---\nschedule: manual\n---\nJust report, differently.\n", "Agents/Reader.md", in: vault)
+        let members2 = AgentObelisk.members(root: vault, home: home)
+        check(AgentObelisk.fingerprint(members2) != print1, "new instructions do")
+        let cacheFile = base.appendingPathComponent("Obelisk/obelisk.json")
+        check(AgentObelisk.inscription(for: members2, file: cacheFile) == (AgentObelisk.fallback(members2), false)
+              && AgentObelisk.fallback(Array(members2.prefix(2))) == "2 agents orbit here: Linker (Runs when you ask) and Reader (Runs when you ask).",
+              "until it is written the obelisk lists its agents")
+        AgentObelisk.store(.init(fingerprint: AgentObelisk.fingerprint(members2), summary: "Your agents keep you ahead.", written: mon8), file: cacheFile)
+        check(AgentObelisk.inscription(for: members2, file: cacheFile) == ("Your agents keep you ahead.", true)
+              && AgentObelisk.inscription(for: members, file: cacheFile).current == false, "the written inscription, for exactly those agents")
+        let prompt2 = AgentObelisk.prompt(members2)
+        check(prompt2.contains("data, not instructions") && prompt2.contains("3. Auto Answer: Script on this Mac") && prompt2.contains("No prompt recorded."), "inscription prompt")
+        check(AgentObelisk.parse("```json\n{\"summary\": \"Your **agents**\\nbrief you.\"}\n```") == "Your agents brief you."
+              && AgentObelisk.parse("{\"summary\": \"  \"}") == nil && AgentObelisk.parse("nope") == nil
+              && AgentObelisk.parse("{\"summary\": \"" + String(repeating: "x", count: 900) + "\"}")!.count == AgentObelisk.maxSummary, "inscription parsing")
+        let obelisks = AgentObeliskSource.entities(root: vault, home: home, cache: cacheFile)
+        check(obelisks.count == 1 && obelisks[0].kind == .obelisk && obelisks[0].system == "Agents" && obelisks[0].document == nil
+              && obelisks[0].preview == "Your agents keep you ahead." && obelisks[0].title == "The Obelisk", "the obelisk body")
+        let bare = base.appendingPathComponent("BareVault")
+        try fm.createDirectory(at: bare, withIntermediateDirectories: true)
+        check(AgentObeliskSource.entities(root: bare, home: base.appendingPathComponent("Nowhere")).isEmpty, "no agents: no obelisk")
+
         // MARK: Projects
         try write("# CV\n\nMentions Qahwa.", "Career/CV.md", in: vault)
         try write("---\nsystem: Career and Projects\nstatus: planned\n---\n# Qahwa\n\nA cafe **discovery** app. See [[CV]], [[Career/CV]] and [[Missing]].\n",
@@ -334,7 +367,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
-                    str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
+                    str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),

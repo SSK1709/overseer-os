@@ -85,6 +85,27 @@ last report's first line. Opening an agent opens its contract. Right-click: Appr
 Pause, Resume, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
 the template and opens it.
 
+## The obelisk
+
+The Agents system has no star: no agent (and no report note) is crowned. Every agent orbits a
+floating obelisk of light at its centre (`SkyEntityKind.obelisk`, `overseer-obelisk:agents`), which
+`StarchartOrbits` always puts at the centre of its system. `SkyRenderer.drawObelisk` draws a
+four-sided shard with a pyramidion: translucent faces lit from inside, a bright rim, a seam of light
+climbing its lit face, a burning apex, an aura and faint beam, a pool of light beneath it (it bobs
+above it) and motes drifting round it. It has no name label; its hover card is wider and taller.
+
+Its hover card is the inscription: a few sentences on what all the agents there do for you.
+`AgentObelisk` gathers the members: Sentient's agents whose `system` is Agents, plus every agent
+running outside Sentient. For each it collects the name, where it runs, its schedule, and what
+defines it (instructions, the recent log lines of a script, the prompt of a Claude routine or
+task). `AgentScheduler` asks the model to write the inscription. This is a hermetic run with no
+tools and no files; the descriptions are data, not instructions. It runs behind the same
+one-at-a-time lock as agent runs, whenever the members' fingerprint changes. The fingerprint covers
+names, origins, schedules and instructions or prompts, but not logs, so a growing log doesn't
+trigger a rewrite. A failed attempt is retried after an hour. The result is cached in the agent
+state folder (`obelisk.json`). Until the inscription is written, the card lists the agents and
+their schedules. Right-click the obelisk and choose "Rewrite Inscription" to ask again.
+
 ## Agents already running outside Sentient
 
 `OutsideAgentSource` shows, in the Agents system, the agents you already run on this Mac (the same
@@ -130,6 +151,7 @@ like `Agents/` (`AgentRegistry.preservedFolders`).
 | `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
 | `OutsideAgentSource.swift` | Agents already running outside Sentient, look-only. |
+| `AgentObelisk.swift` | The obelisk: its members, the inscription (prompt, parse, cache) and its sky source. |
 | `../Projects/ProjectSkySource.swift` | Projects as Starchart bodies. |
 
 ## Verification
@@ -143,5 +165,6 @@ schedules and their next times, contract parsing and its problems, approval by h
 and skip, state persistence and wipe, `preserve`, the prompt, output parsing, the report note's
 20-run limit, and whole runs with a fake model: no call without approval, granted edits only,
 nothing in `Agents/`, the 10-edit limit, failures, re-approval after an edit, the sky bodies, outside
-agents from a fixture home (scripts, app helpers left out, disabled jobs, routines, tasks) and projects.
+agents from a fixture home (scripts, app helpers left out, disabled jobs, routines, tasks), the obelisk
+(members, fingerprint, fallback, cache, prompt, parsing, its body) and projects.
 `Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent.

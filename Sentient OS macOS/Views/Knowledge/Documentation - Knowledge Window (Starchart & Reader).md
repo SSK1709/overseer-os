@@ -85,7 +85,8 @@ note while it has one. What differs by kind:
 | Hover card | Star / Planet · system | Agent (or Project) · system |
 
 Three sources are registered: projects (`ProjectSkySource`, `Overseer Projects/*.md`), agents already
-running outside Sentient (`OutsideAgentSource`, look-only), and Sentient's own agents (`AgentSkySource`): one body per `Agents/*.md` contract,
+running outside Sentient (`OutsideAgentSource`, look-only), the obelisk at their centre (`AgentObeliskSource`:
+the Agents system has no star; an obelisk stands there, and every agent orbits it), and Sentient's own agents (`AgentSkySource`): one body per `Agents/*.md` contract,
 threaded to its report note. The contract file is not drawn twice: `SkyGraph.merge` puts the agent
 in the contract note's place, keeping its threads. Right-click an agent to approve, run, pause or
 resume it, and empty sky for "New Agent…". See `Overseer/Agents/Documentation - Agents.md`.

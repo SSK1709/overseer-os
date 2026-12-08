@@ -7,6 +7,7 @@
 //    file:              a note in the vault (and sentient-example: in the onboarding example)
 //    overseer-agent:    an agent (its contract is a Markdown file, opened in its place)
 //    overseer-project:  a project
+//    overseer-obelisk:  the obelisk at the centre of the agents' solar system (no star there)
 //  Notes come from the vault walk in SkyGraph.build. Every other kind comes from a source
 //  (EntitySource.swift) as a SkyEntity, which build merges in: it joins a solar system by name,
 //  threads to notes or other entities by identity, and takes the same physics as a note. Only the
@@ -17,16 +18,18 @@
 import Foundation
 
 nonisolated enum SkyEntityKind: String, Sendable, CaseIterable {
-    case note, agent, project
+    case note, agent, project, obelisk
 
     static let agentScheme = "overseer-agent"
     static let projectScheme = "overseer-project"
+    static let obeliskScheme = "overseer-obelisk"
 
     /// The kind an identity names. Anything that isn't an Overseer scheme is a note.
     init(identity url: URL) {
         switch url.scheme {
         case Self.agentScheme: self = .agent
         case Self.projectScheme: self = .project
+        case Self.obeliskScheme: self = .obelisk
         default: self = .note
         }
     }
@@ -38,6 +41,7 @@ nonisolated enum SkyEntityKind: String, Sendable, CaseIterable {
         case .note: return nil
         case .agent: scheme = Self.agentScheme
         case .project: scheme = Self.projectScheme
+        case .obelisk: scheme = Self.obeliskScheme
         }
         let clean = slug.lowercased().unicodeScalars
             .map { CharacterSet.alphanumerics.contains($0) ? String($0) : "-" }.joined()
@@ -52,6 +56,7 @@ nonisolated enum SkyEntityKind: String, Sendable, CaseIterable {
         case .note: "Note"
         case .agent: "Agent"
         case .project: "Project"
+        case .obelisk: "Obelisk"
         }
     }
 }

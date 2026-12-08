@@ -119,6 +119,16 @@ import Foundation
               "only notes can be linked; entities open their own file")
         check(mixed.nodes[entitySky.orbits!.systems[projectsSystem].star].kind == .note,
               "a solar system's star is a note while it has one; entities orbit it")
+        let obeliskID = SkyEntityKind.obelisk.identity("agents")!
+        let agentSky = SkyGraph.build(from: vault, entities: [
+            SkyEntity(id: SkyEntityKind.agent.identity("Big")!, title: "Big", preview: "", system: "Agents", weight: 9000),
+            SkyEntity(id: obeliskID, title: "The Obelisk", preview: "Your agents.", system: "Agents", weight: 10),
+            SkyEntity(id: SkyEntityKind.agent.identity("Small")!, title: "Small", preview: "", system: "Agents")])
+        let agentOrbits = NightSkyModel.preview(graph: agentSky, minimumZoom: 0.1)
+        let agentSystem = agentOrbits.orbits!.systems.first { agentSky.nodes[$0.star].kind == .obelisk }
+        check(SkyEntityKind(identity: obeliskID) == .obelisk && agentSystem != nil
+              && agentSystem!.planets.map { agentSky.nodes[$0].kind } == [.agent, .agent],
+              "the obelisk is the agents' centre, however rich an agent is; every agent orbits it")
         entitySky.beginLinkDrag(ai, at: .zero)
         check(entitySky.linkDrag == nil, "a link drag cannot start from an agent")
 
@@ -324,6 +334,7 @@ def main() -> None:
             str(APP / "Overseer/OverseerPresence.swift"),
             str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
             str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/OutsideAgentSource.swift"),
+            str(APP / "Overseer/Agents/AgentObelisk.swift"),
             str(APP / "Overseer/Projects/ProjectSkySource.swift"),
             str(support), str(fixture), "-o", str(binary),
         ], check=True, timeout=60)

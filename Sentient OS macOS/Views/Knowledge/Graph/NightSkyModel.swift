@@ -50,6 +50,9 @@ struct SkyHoverInfo: Equatable {
     let recentlyChanged: Bool
     var needsReview = false
     let anchor: CGPoint          // the star's screen position when hover began
+    var kind: SkyEntityKind = .note
+    /// The obelisk's card is wider and taller: its preview is the summary of every agent.
+    var isObelisk: Bool { kind == .obelisk }
 }
 
 final class NightSkyModel: ObservableObject {
@@ -767,7 +770,8 @@ final class NightSkyModel: ObservableObject {
                                      preview: n.preview,
                                      recentlyChanged: n.recentlyChanged,
                                      needsReview: attentionSet.contains(h),
-                                     anchor: toScreen(orbits.pos[h], size: size))
+                                     anchor: toScreen(orbits.pos[h], size: size),
+                                     kind: n.kind)
             if !n.isRoot { sound(.hover) }
         } else {
             hoverInfo = nil
@@ -779,6 +783,11 @@ final class NightSkyModel: ObservableObject {
         guard let graph else { return "" }
         let n = graph.nodes[i]
         if n.isRoot { return "The black hole · Overview" }
+        if n.kind == .obelisk {
+            let planets = system(of: i).flatMap { s in orbits?.systems.indices.contains(s) == true ? orbits?.systems[s].planets : nil } ?? []
+            let count = planets.filter { graph.nodes[$0].kind == .agent }.count
+            return "Obelisk · \(count) agent\(count == 1 ? "" : "s")"
+        }
         if n.kind != .note {
             return n.kind.label + (system(of: i).flatMap(systemName).map { " · \($0)" } ?? " · near the hole")
         }
@@ -824,7 +833,8 @@ final class NightSkyModel: ObservableObject {
     /// star, flipping near the window's edges.
     func hoverCardRect(in size: CGSize) -> CGRect? {
         guard let info = hoverInfo else { return nil }
-        let w = min(250, max(1, size.width - 32)), h: CGFloat = info.needsReview ? 126 : 112
+        let w = min(info.isObelisk ? 300 : 250, max(1, size.width - 32))
+        let h: CGFloat = info.isObelisk ? 190 : (info.needsReview ? 126 : 112)
         var x = info.anchor.x + 24
         if x + w > size.width - 16 { x = info.anchor.x - 24 - w }
         var y = info.anchor.y + 26
