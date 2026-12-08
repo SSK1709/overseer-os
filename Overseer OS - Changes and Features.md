@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (every agent's status at once; closing a card dissolves it).
+Last updated: 8 December 2026 (the black hole became a star, with flares, CMEs, prominences and loops).
 
 ---
 
@@ -23,7 +23,7 @@ Last updated: 8 December 2026 (every agent's status at once; closing a card diss
 7. [Overseer actions: what Sidekick can do in Sentient](#7-overseer-actions-what-sidekick-can-do-in-sentient)
 8. [Sidekick knows what you're looking at](#8-sidekick-knows-what-youre-looking-at)
 9. [The command palette in the notch](#9-the-command-palette-in-the-notch)
-10. [Presence: the black hole shows what Sidekick is doing](#10-presence-the-black-hole-shows-what-sidekick-is-doing)
+10. [Presence: the star shows what Sidekick is doing](#10-presence-the-star-shows-what-sidekick-is-doing)
 11. [Agents](#11-agents)
 12. [The Derelict: deleted notes, and bringing them back](#12-the-derelict-deleted-notes-and-bringing-them-back)
 13. [Quick Notes](#13-quick-notes)
@@ -76,11 +76,11 @@ scheduled, and the login item enabled.
 *(A: living constellation, J: visual identity)*
 
 ### What it is
-The default face of the Knowledge page. Your knowledge base is drawn as a galaxy inside a black
-hole's glowing disk. Each top-level folder is a **solar system**: its richest note is the star,
+The default face of the Knowledge page. Your knowledge base is drawn as a galaxy round a star (it
+was Sentient OS's black hole; the fork replaced it). Each top-level folder is a **solar system**: its richest note is the star,
 the other notes are planets orbiting it, and the sparsest notes are small dwarf planets on
-eccentric orbits. Notes at the top level drift near the hole as rogue planets, and the README is
-the black hole itself. Every `[[wikilink]]` between notes is a thread of light.
+eccentric orbits. Notes at the top level drift near the star as rogue planets, and the README is
+the star itself. Every `[[wikilink]]` between notes is a thread of light.
 
 ### How to use it
 - **Open it:** Home → Knowledge. Reader View / Starchart in the toolbar swaps faces (⌘⇧G).
@@ -93,17 +93,26 @@ the black hole itself. Every `[[wikilink]]` between notes is a thread of light.
 - **Sound:** the speaker button at the top right mutes it (remembered).
 
 ### How it works
-- **A physical black hole.** The disk is a thin disk seen at about 39°, its colour the blackbody
-  colour of a real accretion disk's temperature profile: white-hot near the inner edge, orange to
-  deep red outward. The side turning toward you is brighter and bluer (Doppler beaming), light is
-  redshifted near the hole, the far side is lensed into an arc over the top, and a photon ring
-  circles the shadow. This is a Metal shader (`StarchartSpace.metal`); nebulae are baked once into a
-  texture, and the starfield is one cell per pixel.
-- **Orbits.** The systems circle the hole once in 9 minutes, in one, two or three bands (biggest
+- **A realistic star.** A Metal shader (`StarchartSpace.metal`) draws a Sun-like star:
+  - **Photosphere:** a ~5800 K blackbody surface, gold at the centre and deepening to orange at
+    the edge (limb darkening), covered in boiling granulation, with bright faculae near the limb.
+    No sunspots.
+  - **Chromosphere:** a thin rose rim, ragged with spicules.
+  - **Corona:** pearly light with streamers and plumes, fading outward.
+  - **Prominences and coronal loops:** glowing arches and plumes of plasma standing off the limb,
+    slowly shifting.
+  - **Solar flares:** they come at random, every half minute or so, and no two are alike: most are
+    modest and a few are fierce. Each flashes white-hot on the surface, swells, then fades, and a
+    flare near the edge leaves a post-flare arcade of loops behind it. Small microflares flicker
+    in between.
+  - **Coronal mass ejections:** now and then a flare launches a cloud that balloons out from the
+    limb, a bright front around a dark cavity, and drifts away over about 16 seconds.
+  - Nebulae are baked once into a texture, and the starfield is one cell per pixel.
+- **Orbits.** The systems circle the star once in 9 minutes, in one, two or three bands (biggest
   outermost, turning together so they never collide). Planets orbit their star Kepler-style: the
   innermost in about 26 seconds. Everything slows to a stop while your pointer rests on a body.
 - **Up close.** Zooming in flies the camera over 1 second and then follows the system round the
-  hole. Orbits are drawn, planets become slowly turning glowing hexagons lit from the star's side,
+  star. Orbits are drawn, planets become slowly turning glowing hexagons lit from the star's side,
   and the star sharpens to a hard white point.
 - **Arrival.** Every time it opens, the Starchart arrives out of black: a 3.4-second zoom from far
   out, with the entrance sounds and music starting on the same frame.
@@ -354,28 +363,29 @@ path as Sidekick's show, history and review actions.
 
 ---
 
-## 10. Presence: the black hole shows what Sidekick is doing
+## 10. Presence: the star shows what Sidekick is doing
 *(J: visual identity)*
 
 ### What it is
-One state for the whole app, shown on the black hole and the threads.
+One state for the whole app, shown on the star and the threads.
 
 | State | When | What you see |
 |---|---|---|
-| idle | nothing happening | resting disk, the odd spark along a thread |
-| attentive | Sidekick's field is open | faint white tint at the hole |
-| thinking | a request is starting | cyan inner disk, faster spin, light relaying along every thread |
+| idle | nothing happening | the star at rest, the odd spark along a thread |
+| attentive | Sidekick's field is open | faint white tint in the corona |
+| thinking | a request is starting | cyan corona, a brighter, livelier star, light relaying along every thread |
 | acting | a request is running | the same, brighter and busier |
-| waiting | Sidekick asked you something | amber inner disk, the hole beats with amber rings, a chime |
-| done / failed | the finish | green or red rings across the disk |
-| updating | the knowledge base is being built | violet inner disk, light flowing down the threads into the hole |
+| waiting | Sidekick asked you something | amber corona, the star beats with amber rings, a chime |
+| done / failed | the finish | green or red rings out from the star |
+| updating | the knowledge base is being built | violet corona, light flowing down the threads into the star |
 
 ### How to use it
 Open the Starchart while Sidekick works. The HUD names the state under the title.
 
 ### How it works
 The state is read inside each frame and eased over about 0.4 s, never published per frame. The
-shader recolours the inner disk and the shadow's rim; light pulses relay from body to body along
+shader tints the corona and the halo just off the limb, and the star burns brighter with each
+heartbeat; light pulses relay from body to body along
 the threads. Under Reduce Motion the look applies without animation.
 
 ### Possible next steps
@@ -750,6 +760,9 @@ From the direction plan:
   with notes appearing and links forming. History only goes back to when the Chronicle started.
 - **G · Live system view** (apps as planets, CPU and memory as effects): the plan recommends
   dropping it, as Activity Monitor does this better and constant sampling costs battery.
+
+Possible next steps for the star: let a big flare's light flash briefly across the nearest
+planets, and occasionally show a sunspot-free active region as brighter plage on the disc.
 
 Smaller pieces the plan also suggested: drop to file, emergent projects, contextual gravity
 (related notes drifting closer while you work), morning replay, sonification.
