@@ -118,6 +118,12 @@ nonisolated enum AgentBrowser {
         return text
     }
 
+    /// Which copy of the browser gets the page: the earliest-started running copy (the one with
+    /// the user's windows), else the installed one.
+    static func browserCopy(installed: URL?, running: [(url: URL, launched: Date)]) -> URL? {
+        running.min { $0.launched < $1.launched }?.url ?? installed
+    }
+
     // MARK: Asking the agent for it
 
     static let schemaProperty = """

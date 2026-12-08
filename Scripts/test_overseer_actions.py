@@ -70,6 +70,12 @@ extension URL { nonisolated static var sentientSupport: URL { FileManager.defaul
     func showHistory(url: URL) { histories.append(url) }
     func showReview() { reviews += 1 }
     func vaultChanged() { changes += 1 }
+    var agentRuns: [(String, String?)] = []
+    func runAgent(named name: String, asked: String?) -> OverseerAgentRun {
+        guard name.lowercased() == "stress quran opener" else { return OverseerAgentRun(name: nil, report: nil, problem: nil, agents: ["Stress Quran Opener", "Paused One"]) }
+        agentRuns.append((name, asked))
+        return OverseerAgentRun(name: "Stress Quran Opener", report: "Agents/Reports/Stress Quran Opener.md", problem: nil, agents: [])
+    }
 }
 
 @main struct Tests {
@@ -110,7 +116,7 @@ extension URL { nonisolated static var sentientSupport: URL { FileManager.defaul
 
         // Registry shape: every action listed with a risk-labelled schema.
         let schemas = OverseerActionRegistry.schemas
-        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 13, "schema count")
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 14, "schema count")
         check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
         check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
         for schema in schemas {
@@ -351,6 +357,15 @@ extension URL { nonisolated static var sentientSupport: URL { FileManager.defaul
         check(await fails("overseer_add_note", ["kind": "quick", "text": "x"], context) { $0 == .editorBusy }, "busy editor")
         ui.editorBusy = false
         check(OverseerActionRegistry.instructions.contains("A solar system note or a quick note?"), "Sidekick asks which kind")
+        // Running an agent: through the app, with what the user said; never Sidekick doing its work.
+        let ran = try await call("overseer_run_agent", ["name": "stress quran opener", "asked": "im stressed"], context)
+        check(ran["started"] as? Bool == true && ran["agent"] as? String == "Stress Quran Opener"
+              && ui.agentRuns.count == 1 && ui.agentRuns[0].1 == "im stressed", "an agent runs, with what the user said: \(ran)")
+        check(await fails("overseer_run_agent", ["name": "Nope"], context) { if case .failed(let why) = $0 { why.contains("Stress Quran Opener") } else { false } },
+              "an unknown agent lists the real ones")
+        check(await fails("overseer_run_agent", ["name": "x", "extra": 1], context) { if case .arguments = $0 { true } else { false } }, "arguments are checked")
+        check(OverseerActionRegistry.instructions.contains("overseer_run_agent") && OverseerActionRegistry.instructions.contains("no shell commands like open -a"),
+              "Sidekick is told to run agents rather than do their work")
         // Knowledge insights: read-only, the stored reading as it stands against the notes.
         try? fm.removeItem(at: KnowledgeInsights.folder)
         let none = try await call("overseer_knowledge_insights", [:], context)

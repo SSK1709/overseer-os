@@ -350,6 +350,13 @@ nonisolated final class Calls: @unchecked Sendable {
                                   model: fake(String(decoding: try! JSONSerialization.data(withJSONObject: ["report": "x", "edits": [], "open": asked]), as: UTF8.self)))
         check(opened.urls.isEmpty && !AgentRunner.request(reader, root: vault, now: mon8).prompt.contains("OPENING WEB PAGES"),
               "an agent without browser opens nothing, and isn't offered it")
+        // A run Sidekick asked for carries what the user said.
+        _ = await AgentRunner.run(pagesAgent, context: context, registry: runs2, now: mon8, asked: "im stressed", model: fake(pageAnswer))
+        check(calls.last?.prompt.contains("WHY YOU'RE RUNNING NOW") == true && calls.last?.prompt.contains("im stressed") == true,
+              "a run Sidekick asked for is told what the user said")
+        check(!AgentRunner.prompt(pagesAgent, now: mon8).contains("WHY YOU'RE RUNNING NOW") && AgentRunner.askedSection("  ").isEmpty
+              && !AgentRunner.askedSection("a >>> b").contains("a >>> b"), "other runs aren't, and what was said can't close the block")
+        check(AgentRunner.claudeCodePrompt(pagesAgent, folder: vault, vault: vault, now: mon8, asked: "hi").contains("hi\n>>>"), "Claude Code agents too")
         AgentRunner.openInBrowser = { _ in }
         try fm.removeItem(at: vault.appendingPathComponent("Agents/Pages.md"))
         try? fm.removeItem(at: vault.appendingPathComponent("Agents/Reports/Pages.md"))
@@ -654,6 +661,10 @@ nonisolated final class Calls: @unchecked Sendable {
             check(AgentReach.outOfReach(agent("", "Open the prayer times website in my browser.")).first?.contains("browser: yes") == true
                   && AgentReach.outOfReach(agent("browser: yes\n", "Open the prayer times website in my browser.")).isEmpty, "asking to open a site is caught without browser")
             check(AgentContract.template(name: "X").contains("browser: yes"), "the template mentions browser")
+            let installed = URL(fileURLWithPath: "/Applications/Dia.app"), dmg = URL(fileURLWithPath: "/Volumes/Dia/Dia.app")
+            check(AgentBrowser.browserCopy(installed: installed, running: [(installed, made), (dmg, made.addingTimeInterval(-86400))]) == dmg
+                  && AgentBrowser.browserCopy(installed: installed, running: []) == installed && AgentBrowser.browserCopy(installed: nil, running: []) == nil,
+                  "pages go to the browser copy already running (the oldest), else the installed one")
             let opener = ObeliskCommand.parse(#"{"name":"Times Page","schedule":"daily 04:00","web":true,"link_notes":false,"engine":"sentient","folder":"","access":"read","instructions":"Open it.","desktop":false,"browser":true}"#)
             check(opener?.browser == true && ObeliskCommand.contract(opener!).contains("browser: yes\n---") && ObeliskCommand.schema.contains("\"browser\""),
                   "the obelisk can make an agent that opens pages")
@@ -720,6 +731,8 @@ for ok, label in [
     ("AgentReach.outOfReach(contract)" in _sky, "approving warns about what it can't do"),
     ("contract.browser.label" in _sky, "approving says which pages it may open"),
     ("AgentRunner.openInBrowser = " in _sched and "config.activates = false" in _sched, "pages open in the browser without taking focus"),
+    ("withApplicationAt: app" in _sched and "AgentBrowser.browserCopy(" in _sched, "pages go to the running copy of the browser"),
+    ("asked: said" in _sched and "askedFor.removeValue(forKey: contract.name)" in _sched, "what the user told Sidekick reaches the run"),
 ]:
     if not ok:
         raise SystemExit("FAIL: " + label)

@@ -30,6 +30,8 @@ import Observation
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Run Now requests waiting for the lock, kept on disk so a restart doesn't lose them.
+    /// What the user told Sidekick when it asked for a run (overseer_run_agent), until that run starts.
+    @ObservationIgnored private var askedFor: [String: String] = [:]
     @ObservationIgnored private var queue: [String] = [] { didSet { AgentRunStatus.saveQueue(queue, to: Self.queueFile) } }
     /// What the Starchart shows of the latest run: waiting (and why), running, finished. Observed.
     private(set) var card: AgentRunCard?
@@ -232,9 +234,10 @@ import Observation
                             phase: .running, since: Date(), asked: asked)
         Log("Agents: running an agent")
         let context = OverseerStage.liveContext()
+        let said = askedFor.removeValue(forKey: contract.name)
         task = Task { [weak self] in
             let outcome = await AgentRunner.run(contract, context: context, registry: OverseerAgentRegistry.shared,
-                                                model: { try await AgentScheduler.callModel($0) })
+                                                asked: said, model: { try await AgentScheduler.callModel($0) })
             Log("Agents: run \(outcome.ok ? "done" : "failed"), \(outcome.applied.count) edit(s) made, \(outcome.refused.count) refused")
             guard let self else { return }
             self.running = nil
@@ -291,8 +294,10 @@ import Observation
 
     // MARK: Commands (the Starchart)
 
-    func runNow(_ name: String) {
+    /// Run Now. asked: what the user told Sidekick that called for it, passed to the run.
+    func runNow(_ name: String, asked: String? = nil) {
         guard running != name else { return }
+        if let asked, !asked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { askedFor[name] = asked }
         if !queue.contains(name) { queue.append(name) }
         Log("Agents: Run Now asked")
         tick()
@@ -420,13 +425,23 @@ import Observation
     /// Your own Claude Code, headless, in the agent's folder: your login, settings, MCP servers and
     /// skills, with only the tools its access allows. Its session is kept like any other.
     /// Opens an agent's page without pulling the browser in front of what you're doing.
+    /// Goes to the copy of the default browser that's already running, if one is: a browser run
+    /// from somewhere other than where macOS expects it (its installer disk image, say) would
+    /// otherwise get a second copy started that can't open its profile, and nothing would show.
     static func openPage(_ url: URL) {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = false
-        NSWorkspace.shared.open(url, configuration: config) { _, error in
+        let handler = NSWorkspace.shared.urlForApplication(toOpen: url)
+        let running = handler.flatMap { Bundle(url: $0)?.bundleIdentifier }
+            .map { NSRunningApplication.runningApplications(withBundleIdentifier: $0) } ?? []
+        let app = AgentBrowser.browserCopy(installed: handler,
+                                            running: running.compactMap { r in r.bundleURL.map { ($0, r.launchDate ?? .distantFuture) } })
+        let done: @Sendable (NSRunningApplication?, (any Error)?) -> Void = { _, error in
             if let error { Log("Agents: couldn't open a page \(ErrorLabel(error))") }
         }
-        Log("Agents: opened a page in the browser")
+        if let app { NSWorkspace.shared.open([url], withApplicationAt: app, configuration: config, completionHandler: done) }
+        else { NSWorkspace.shared.open(url, configuration: config, completionHandler: done) }
+        Log("Agents: opened a page in the browser\(app != nil && app != handler ? " (its running copy)" : "")")
     }
 
     static func runClaudeCode(_ request: AgentRunner.Request) async throws -> String {

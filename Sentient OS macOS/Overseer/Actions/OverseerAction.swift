@@ -33,6 +33,26 @@ protocol OverseerInterface: AnyObject, Sendable {
     func showReview()
     /// An action changed the knowledge base: refresh what is on screen and schedule a mirror push.
     func vaultChanged()
+    /// Run Now for one of the user's agents, passing on what they said. Nil name: no such agent.
+    func runAgent(named name: String, asked: String?) -> OverseerAgentRun
+}
+
+extension OverseerInterface {
+    func runAgent(named name: String, asked: String?) -> OverseerAgentRun {
+        OverseerAgentRun(name: nil, report: nil, problem: "Agents can't be run from here.", agents: [])
+    }
+}
+
+/// What asking an agent to run came to.
+nonisolated struct OverseerAgentRun: Sendable, Equatable {
+    /// The agent's exact name, or nil when none matched.
+    let name: String?
+    /// Its report note, vault-relative.
+    let report: String?
+    /// Why it won't run (not approved, paused, needs fixing), or nil when it's on its way.
+    let problem: String?
+    /// Every agent's name, for when none matched.
+    let agents: [String]
 }
 
 nonisolated struct OverseerActionContext: Sendable {

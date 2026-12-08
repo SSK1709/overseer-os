@@ -41,6 +41,10 @@ nonisolated enum OverseerActionRegistry {
       this as Research"), never as a side effect; hide_others only if they asked for that too.
     - overseer_restore_note and overseer_link_notes change notes. Use them only when the user asked for
       that change, and report exactly what the result says changed.
+    - overseer_run_agent runs one of the user's agents (Agents/*.md). When the user's request is what an
+      agent is for (its instructions say when it should run, like "when I tell Sidekick I'm stressed"),
+      run it with this instead of doing its work yourself (no shell commands like open -a), passing
+      what they said as asked. Then reply briefly: it starts once your task ends.
     - overseer_add_note adds a note. When the user asks you to add, make or jot down a note and hasn't
       said which kind, ask them first, as your whole reply: "A solar system note or a quick note?"
       Then call it with kind "quick" (their Quick Notes list, like the Notes app) or "solar_system"

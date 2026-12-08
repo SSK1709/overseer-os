@@ -46,6 +46,22 @@ final class OverseerStage: OverseerInterface {
         HomeWindowOpening.open(.knowledge)
     }
 
+    func runAgent(named name: String, asked: String?) -> OverseerAgentRun {
+        let contracts = OverseerAgentRegistry.contracts(root: VaultGenerator.vaultRoot)
+        let wanted = name.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: ".md", with: "")
+        guard let contract = contracts.first(where: { $0.name.lowercased() == wanted })
+                ?? contracts.first(where: { $0.path.lowercased() == wanted + ".md" || $0.path.lowercased() == "agents/" + wanted + ".md" }) else {
+            return OverseerAgentRun(name: nil, report: nil, problem: nil, agents: contracts.map(\.name))
+        }
+        let standing = OverseerAgentRegistry.shared.status(contract)
+        guard standing.isApproved else {
+            return OverseerAgentRun(name: contract.name, report: contract.reportPath,
+                                    problem: "It can't run: \(standing.label.lowercased()). The user can fix that by right-clicking it in the Starchart.", agents: [])
+        }
+        AgentScheduler.shared.runNow(contract.name, asked: asked)
+        return OverseerAgentRun(name: contract.name, report: contract.reportPath, problem: nil, agents: [])
+    }
+
     func showReview() {
         spotlight = Spotlight(urls: [], open: nil, review: true)
         HomeWindowOpening.open(.knowledge)

@@ -11,7 +11,7 @@
 import Foundation
 
 nonisolated enum KnowledgeActions {
-    static let all: [OverseerAction] = [showNotes, openHistory, openReview, changes, noteHistory, restoreNote, linkNotes, addNote, insights]
+    static let all: [OverseerAction] = [showNotes, openHistory, openReview, changes, noteHistory, restoreNote, linkNotes, addNote, insights, runAgent]
 
     private static var noteProperty: [String: Any] { ["type": "string", "minLength": 1, "maxLength": 500,
         "description": "A vault-relative path such as \"Projects/Atlas.md\", or a note's exact title."] }
@@ -254,5 +254,28 @@ nonisolated enum KnowledgeActions {
             default:
                 throw OverseerActionError.arguments("kind must be quick or solar_system")
             }
+        })
+
+    static let runAgent = OverseerAction(
+        name: "overseer_run_agent", risk: .arrange,
+        summary: "Run one of the user's agents (Agents/<Name>.md) now, as if they pressed Run Now. Use it when the user asks for an agent, or when what they say is what an agent's instructions say it is for (\"runs when I tell Sidekick I'm stressed\"): run the agent rather than doing its work yourself, so it acts within what the user approved (it can only open the pages, show the card or make the edits its contract allows). Pass what they said as asked. It starts once your current task ends, so finish your turn promptly and tell the user it's on its way; its result goes to its report note and a notification. Only approved agents run.",
+        properties: { [
+            "name": ["type": "string", "minLength": 1, "maxLength": 120, "description": "The agent's name: its file name in Agents/ without .md."],
+            "asked": ["type": "string", "maxLength": 1000, "description": "What the user said that called for it, in their words."],
+        ] },
+        required: ["name"],
+        perform: { data, context in
+            let arguments = try OverseerArguments(data, allowed: ["name", "asked"])
+            let name = try arguments.string("name", max: 120)
+            let asked = try arguments.optionalString("asked", max: 1000)
+            let run = await context.ui.runAgent(named: name, asked: asked)
+            guard let exact = run.name else {
+                throw OverseerActionError.failed("there's no agent named \"\(name)\" (agents: \(run.agents.isEmpty ? "none" : run.agents.joined(separator: ", ")))")
+            }
+            if let problem = run.problem {
+                return try OverseerJSON.encode(["agent": exact, "started": false, "why": problem])
+            }
+            return try OverseerJSON.encode(["agent": exact, "started": true, "report": run.report ?? "",
+                                            "note": "It runs in the background once your task ends; Sentient shows its progress and notifies the user. Don't do its work yourself."])
         })
 }
