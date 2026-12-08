@@ -170,6 +170,9 @@ struct NightSkyView: View {
             _ = StarchartNebula.image                       // baked once, before the first frame needs it
             StarchartWarmup.run()                           // shaders compiled, fonts loaded, off the animation
             if on { StarchartSound.shared.preload() }      // decoded before the first entrance
+            #if DEBUG
+            if on { model.installZoomBench() }
+            #endif
         }
         .onChange(of: attention, initial: true) { _, urls in model.setAttention(urls) }
         // The Starchart's entrance and exit (sounds and music), whenever it comes and goes.
@@ -409,6 +412,10 @@ private struct SkyDoorRim: View {
                 Capsule(style: .continuous).strokeBorder(rim, lineWidth: 1).opacity(0.8)
             }
             .saturation(0.65)
+            // Drawn by the GPU. In the toolbar, SwiftUI otherwise paints this on the CPU on the
+            // main thread, conic gradient, blur and all, 30 times a second: profiled at about a
+            // ninth of the main thread while the Starchart animated, enough to drop zoom frames.
+            .padding(4).drawingGroup().padding(-4)      // room for the blur inside the group
         }
         .allowsHitTesting(false)
     }

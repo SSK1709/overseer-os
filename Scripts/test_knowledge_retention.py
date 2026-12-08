@@ -507,5 +507,16 @@ def main() -> None:
         subprocess.run([str(binary), str(directory)], check=True, timeout=30)
 
 
+def check_gpu_drawn_chrome() -> None:
+    # The door's moving rim sits in the toolbar, where SwiftUI paints on the CPU on the main thread.
+    # Repainting its conic gradient and blur 30 times a second took about a ninth of the main thread
+    # while the Starchart animated and dropped zoom frames: it must stay a GPU drawing group.
+    view = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
+    rim = view.split("private struct SkyDoorRim", 1)[1].split("\n}\n", 1)[0]
+    assert "AngularGradient" in rim and ".drawingGroup()" in rim, "FAIL: the door's rim must be drawn by the GPU (.drawingGroup())"
+    print("ok: the toolbar door's moving rim is drawn by the GPU")
+
+
 if __name__ == "__main__":
+    check_gpu_drawn_chrome()
     main()

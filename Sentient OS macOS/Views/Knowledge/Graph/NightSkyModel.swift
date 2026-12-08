@@ -692,6 +692,33 @@ final class NightSkyModel: ObservableObject {
         redrawIfStatic()
     }
 
+    #if DEBUG
+    /// DEBUG: zoom into every solar system and back out, for profiling, when another process posts
+    /// `com.overseeros.debug.starchartZoomBench` (Scripts/profile_starchart_zooms.sh does, while it
+    /// records a Time Profiler trace).
+    private var zoomBench: NSObjectProtocol?
+    func installZoomBench() {
+        guard zoomBench == nil else { return }
+        zoomBench = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.overseeros.debug.starchartZoomBench"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runZoomBench() }
+        }
+    }
+    private func runZoomBench() {
+        Task { @MainActor [weak self] in
+            guard let count = self?.orbits?.systems.count else { return }
+            Log("Starchart bench: start (\(count) systems)")
+            for s in 0..<count {
+                self?.enterSystem(s)
+                try? await Task.sleep(for: .seconds(2.5))
+                self?.leaveSystem()
+                try? await Task.sleep(for: .seconds(2))
+            }
+            Log("Starchart bench: end")
+        }
+    }
+    #endif
+
     /// A zoom or pan animation is under way (frame diagnostics).
     var isMovingCamera: Bool { cameraMove != nil }
 
