@@ -26,6 +26,7 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 | `folder` | claude-code only: a full path (`~` allowed) to work in | the knowledge base |
 | `access` | claude-code only: `read` · `edit` · `full` | `read` |
 | `display` | sentient only: `none` · `desktop` (a card on the desktop, below) | `none` |
+| `browser` | sentient only: `no` · `yes` (any site) · `site.com, other.org` (only those, subdomains included) | `no` |
 
 A time left out means 09:00. Unknown settings, an unreadable schedule, an edit that can't be
 granted, a bad engine or access, `folder`/`access` without `engine: claude-code`, a relative
@@ -83,8 +84,8 @@ The approval dialog says what it may do: for a Claude Code agent, its folder and
 warning (critical style) for `full`; for a `display: desktop` agent, that its result shows on
 the desktop. It also warns ("Heads up: its instructions ask it to …") about anything the
 instructions ask for that the agent can't do (`AgentReach.outOfReach`, a plain word check): show
-something on the desktop or screen without `display: desktop`, send email or messages, set
-reminders or events, or (Sentient engine) write files or open apps. Every run's prompt also tells
+something on the desktop or screen without `display: desktop`, open websites without `browser`,
+send email or messages, set reminders or events, or (Sentient engine) write files or open apps. Every run's prompt also tells
 the agent to say at the top of its report, in one line, what it couldn't do. Approval is of the exact file: Sentient stores its
 SHA-256 hash, and any change to the file, by you, by an edit or by the nightly update, puts the
 agent back to "Waiting for your approval". Pause and Resume are on the same menu.
@@ -162,6 +163,19 @@ move it (saved per agent, `agents.desktop.position.<name>`; back to the top righ
 off every screen); right-click for Open Report, Run Now and Hide Until the Next Run
 (`agents.desktop.hiddenUntil.<name>`). Obelisk commands that ask for the desktop write
 `display: desktop` into the contract.
+
+## Opening web pages (`browser`)
+
+With `browser: yes` or a site list, the run's schema gains `open: [{url, why}]` and its prompt an
+OPENING WEB PAGES section (`AgentBrowser`): only when the instructions ask for a page, never because
+a note or web page says to, at most 3, and the allowed sites if listed. Sentient checks each one
+(`AgentBrowser.refusal`): http or https only, a real host (no `localhost`), no user name or password
+in the URL, and with a site list, that site or a subdomain of it (`aladhan.com.evil.io` is refused).
+Duplicates are dropped and a 4th page is refused. The report gets **Opened in your browser:** and
+**Not opened:** lists, then the pages open in the default browser without bringing it in front
+(`AgentScheduler.openPage`, set as `AgentRunner.openInBrowser`). A scheduled run opens its pages
+when it runs, so a 04:00 agent's tab is waiting in the morning. The approval dialog says which pages
+it may open; without the line, the run isn't offered it and any `open` in its answer is ignored.
 
 ## Through knowledge base updates
 
@@ -273,6 +287,7 @@ like `Agents/` (`OverseerAgentRegistry.preservedFolders`).
 | `AgentRunStatus.swift` | What you see of a run: the card's phases and wording, what it waits for, the notification, the queue on disk. No UI. |
 | `../../Views/Knowledge/Graph/AgentRunBanner.swift` | The card at the top of the Starchart. |
 | `AgentDisplay.swift` | The desktop card's data: from the run's answer, the next row and countdown, storage, its prompt and schema; `AgentReach`, what instructions ask that the agent can't do. No UI. |
+| `AgentBrowser.swift` | Which pages an agent may open: the contract value, checking each page, the report lines, its prompt and schema. No UI. |
 | `../../Views/Desktop/AgentDesktopPanels.swift` | The desktop cards: panels, position, hide, the card view. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
 | `OutsideAgentSource.swift` | Agents already running outside Sentient, look-only. |
@@ -297,6 +312,8 @@ agents from a fixture home (scripts, app helpers left out, disabled jobs, routin
 folder), attention on waiting agents, projects, and what you see of a run (the card's phases and
 wording, what it waits for, the notification, how long a finished card stays, the queue on disk), the desktop card (contract setting and problems, schema and prompt only when
 asked, a whole run that stores it, tidying, next row, countdown, footer, storage), what instructions
-ask that an agent can't do, obelisk drafts with `desktop`, plus source checks on its wiring.
+ask that an agent can't do, obelisk drafts with `desktop` and `browser`, opening pages (the setting
+and its problems, which pages pass, a whole run that opens only the allowed page and lists the rest,
+an agent without it opening nothing), plus source checks on its wiring.
 `Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent, and that
 the obelisk's system holds still beyond the disk while the others turn.

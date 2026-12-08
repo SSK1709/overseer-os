@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (agents on the desktop).
+Last updated: 8 December 2026 (agents open web pages).
 
 ---
 
@@ -409,6 +409,7 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 | `folder` | Claude Code only: a full path to work in | the knowledge base |
 | `access` | Claude Code only: `read`, `edit`, `full` | `read` |
 | `display` | Sentient only: `none`, `desktop` | `none` |
+| `browser` | Sentient only: `no`, `yes`, or a list of sites | `no` |
 
 ### How to use it
 - **Create one:** right-click empty sky → **New Agent…** (a template opens), or click the obelisk
@@ -429,6 +430,10 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   small card, behind your windows and on every Space. Rows with a time (prayer times, classes)
   count down: the next one is lit with "in 1 h 12 min" and past ones dim, without the agent running
   again. Drag the card anywhere; right-click it for Open Report, Run Now or Hide Until the Next Run.
+- **Let it open web pages:** add `browser: yes` (any site) or `browser: aladhan.com` (only that
+  site) to the contract, or ask the obelisk for an agent that opens a site. When its instructions
+  call for a page, it opens in your browser (up to 3 a run) without jumping in front of what you're
+  doing, and the report lists what it opened.
 - **Read its reports:** `Agents/Reports/<Name>.md`, newest run first (last 20 runs), from the reader
   or the obelisk panel.
 
@@ -450,8 +455,11 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   answer also carries a small card (title, a line, up to 12 rows with optional times). Sentient
   stores it and draws it in a panel at the desktop's level; it goes when the agent is paused,
   changed until re-approved, or deleted.
+- **Opening pages:** the agent only asks; Sentient checks each page (web pages only, no passwords
+  in the link, only the listed sites if there are any, at most 3) before opening it, and writes
+  down what it refused. Agents without `browser` are never offered it.
 - **What it can't do:** approving an agent warns about anything its instructions ask that it can't
-  do (show something on screen without `display: desktop`, send messages, set reminders, write
+  do (show something on screen without `display: desktop`, open sites without `browser`, send messages, set reminders, write
   files), and each run says so at the top of its report instead of quietly skipping it.
 - **In the sky:** agents orbit the obelisk (or their own system); waiting ones pulse and chime;
   the hover card shows where each stands and its last report.
