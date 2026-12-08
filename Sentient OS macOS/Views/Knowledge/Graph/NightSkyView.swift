@@ -46,6 +46,7 @@ struct NightSkyView: View {
     var interactive = false
     /// Notes that need the user (AI changes awaiting review): they pulse in the chart.
     var attention: Set<URL> = []
+    @State private var scheduler = AgentScheduler.shared
     @State private var muted = StarchartSound.shared.muted
     private var presence: OverseerPresence { OverseerPresence.current() }
     private struct LoadKey: Equatable {
@@ -145,6 +146,22 @@ struct NightSkyView: View {
                         }
                     }
                     .animation(.easeOut(duration: 0.25), value: model.obeliskOpen)
+                    // An agent run you asked for (or a scheduled one): waiting, running, finished.
+                    ZStack {
+                        if showsHUD, interactive, isActive && entranceReady {
+                            TimelineView(.periodic(from: .now, by: 30)) { context in
+                                if AgentRunStatus.isVisible(scheduler.card, now: context.date), let card = scheduler.card {
+                                    AgentRunBanner(card: card,
+                                                   onOpenReport: { url in model.willOpen(); onOpen(url) },
+                                                   onShowAgent: { id in model.select([id]) })
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                                        .padding(.top, 16)
+                                        .transition(.opacity.combined(with: .move(edge: .top)))
+                                }
+                            }
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.25), value: scheduler.card)
                     ZStack {
                         if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
                             SkyHoverCard(info: model.hoverInfo!, width: card.width)
@@ -562,7 +579,7 @@ private struct ObeliskPanel: View {
                 }
             }
             MonoCaps("\(row.origin) · \(row.schedule)", size: 7.5, tracking: 1.2, color: Theme.Ink.label)
-            Text(scheduler.running == row.name ? "Running now…" : row.standing)
+            Text(scheduler.running == row.name ? "Running now…" : scheduler.isQueued(row.name) ? "Waiting to run…" : row.standing)
                 .font(.system(size: 11, weight: row.waiting ? .semibold : .regular))
                 .foregroundStyle(row.waiting ? amber : Theme.Ink.body)
             if !row.last.isEmpty {
@@ -869,6 +886,12 @@ private final class SkyEventNSView: NSView {
             add("Approve “\(name)”…", "checkmark.seal") { [weak self] in self?.approve(contract) }
         case .paused:
             add("Resume “\(name)”", "play") { scheduler.setPaused(name, false) }
+        case .manual where scheduler.isQueued(name), .scheduled where scheduler.isQueued(name):
+            let item = NSMenuItem(title: "Waiting to run…", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+            add("Cancel Run", "xmark.circle") { scheduler.cancelRun(name) }
+            add("Pause", "pause") { scheduler.setPaused(name, true) }
         case .manual, .scheduled:
             add("Run “\(name)” Now", "play.circle") { scheduler.runNow(name) }
             add("Pause", "pause") { scheduler.setPaused(name, true) }

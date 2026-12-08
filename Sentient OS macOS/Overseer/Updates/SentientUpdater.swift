@@ -15,7 +15,6 @@
 import AppKit
 import CoreGraphics
 import Observation
-import UserNotifications
 
 @MainActor
 @Observable
@@ -118,15 +117,7 @@ final class SentientUpdater {
         guard UserDefaults.standard.string(forKey: Self.noticeKey) != key,
               let (title, body) = SentientUpdates.notice(status) else { return }
         UserDefaults.standard.set(key, forKey: Self.noticeKey)
-        Task {
-            let center = UNUserNotificationCenter.current()
-            let allowed = await center.notificationSettings().authorizationStatus
-            guard allowed == .authorized || allowed == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            try? await center.add(UNNotificationRequest(identifier: "sentient-updates", content: content, trigger: nil))
-        }
+        Task { await Notify.overseer(title: title, body: body) }
     }
 
     /// Seconds since the last keyboard or mouse event anywhere.

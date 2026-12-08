@@ -28,7 +28,15 @@ import Observation
 
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var queue: [String] = []           // Run Now requests waiting for the lock
+    /// Run Now requests waiting for the lock, kept on disk so a restart doesn't lose them.
+    @ObservationIgnored private var queue: [String] = [] { didSet { AgentRunStatus.saveQueue(queue, to: Self.queueFile) } }
+    /// What the Starchart shows of the latest run: waiting (and why), running, finished. Observed.
+    private(set) var card: AgentRunCard?
+    /// While something waits, it's checked every few seconds rather than every minute.
+    @ObservationIgnored private var waitTimer: Timer?
+    nonisolated static var queueFile: URL {
+        URL.sentientSupport.appendingPathComponent("Agents", isDirectory: true).appendingPathComponent("queue.json")
+    }
     @ObservationIgnored private let registry = OverseerAgentRegistry.shared
     /// The obelisk's last attempt (fingerprint, when), so a failing model isn't asked every minute.
     @ObservationIgnored private var obeliskAttempt: (String, Date)?
@@ -41,6 +49,15 @@ import Observation
 
     func start() {
         guard timer == nil else { return }
+        let saved = AgentRunStatus.loadQueue(Self.queueFile)
+        if !saved.isEmpty {
+            queue = saved
+            if let first = saved.first, let c = contracts().first(where: { $0.name == first }) {
+                card = AgentRunCard(name: c.name, agentID: c.id, report: root.appendingPathComponent(c.reportPath),
+                                    phase: .waiting("Sentient's startup"), since: Date(), asked: true)
+            }
+            Log("Agents: \(saved.count) Run Now request(s) kept through a restart")
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { @MainActor in AgentScheduler.shared.tick() }
         }
@@ -59,16 +76,43 @@ import Observation
 
     func contracts() -> [AgentContract] { OverseerAgentRegistry.contracts(root: root) }
 
+    /// What's in the way of a run right now, first thing first.
+    var blockers: [AgentRunStatus.Blocker] {
+        var list: [AgentRunStatus.Blocker] = []
+        if let running {
+            if running == AgentObelisk.title { list.append(.job("the obelisk's inscription")) }
+            else if running == KnowledgeInsights.title { list.append(.job("reading your notes for insights")) }
+            else { list.append(.agent(running)) }
+        }
+        if OverseerPresence.coordinator?.run.isRunning == true { list.append(.sidekick) }
+        if VaultActivity.shared.editorBusy { list.append(.editor) }
+        switch ProcessingCoordinator.shared.state {
+        case .loadingModel, .processing, .preparing, .stopping: list.append(.knowledgeUpdate)
+        default: break
+        }
+        return list
+    }
+
     func tick(now: Date = Date()) {
+        defer { updateWaiting() }
         guard running == nil, !busy else { return }
         let all = contracts()
         while let name = queue.first {
             queue.removeFirst()
-            if let c = all.first(where: { $0.name == name }), registry.status(c, now: now).isApproved { launch(c); return }
+            guard let c = all.first(where: { $0.name == name }) else {
+                if card?.name == name { card?.phase = .failed("Its file is gone from Agents/."); card?.since = now }
+                continue
+            }
+            let standing = registry.status(c, now: now)
+            if standing.isApproved { launch(c, asked: true); return }
+            if card?.name == name {
+                card?.phase = .failed("It can't run: \(standing.label.lowercased()). Right-click it in the Starchart.")
+                card?.since = now
+            }
         }
         for c in all {
             switch registry.due(c, now: now) {
-            case .run: launch(c); return
+            case .run: launch(c, asked: false); return
             case .skip:
                 registry.update(c.name) { $0.skippedUntil = now }
                 Log("Agents: skipped a missed run (more than 6 hours late)")
@@ -179,8 +223,10 @@ import Observation
 
     var readingInsights: Bool { running == KnowledgeInsights.title }
 
-    private func launch(_ contract: AgentContract) {
+    private func launch(_ contract: AgentContract, asked: Bool) {
         running = contract.name
+        card = AgentRunCard(name: contract.name, agentID: contract.id, report: root.appendingPathComponent(contract.reportPath),
+                            phase: .running, since: Date(), asked: asked)
         Log("Agents: running an agent")
         let context = OverseerStage.liveContext()
         task = Task { [weak self] in
@@ -190,18 +236,59 @@ import Observation
             guard let self else { return }
             self.running = nil
             self.task = nil
+            if self.card?.name == contract.name {
+                let summary = OverseerAgentRegistry.shared.state(contract.name).lastSummary ?? ""
+                self.card?.phase = outcome.ok ? .done(summary)
+                    : .failed(outcome.summary.isEmpty ? "The run failed. Try Run Now again." : outcome.summary)
+                self.card?.since = Date()
+                if let card = self.card, let (title, body) = AgentRunStatus.notice(card) {
+                    Task { await Notify.overseer(title: title, body: body, open: card.report) }
+                }
+            }
             self.changed()
             self.tick()
         }
         changed()
     }
 
+    /// Keeps a waiting card's reason current, and checks every 3 s while something waits.
+    private func updateWaiting() {
+        if let first = queue.first, running != first, let c = contracts().first(where: { $0.name == first }) {
+            let why = AgentRunStatus.reason(blockers) ?? "the next check"
+            let phase = AgentRunCard.Phase.waiting(why)
+            if card?.name != first || card?.phase != phase {
+                card = AgentRunCard(name: c.name, agentID: c.id, report: root.appendingPathComponent(c.reportPath),
+                                    phase: phase, since: card?.name == first ? card?.since ?? Date() : Date(), asked: true)
+            }
+        }
+        if queue.isEmpty { waitTimer?.invalidate(); waitTimer = nil }
+        else if waitTimer == nil {
+            waitTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+                Task { @MainActor in AgentScheduler.shared.tick() }
+            }
+        }
+    }
+
+    /// Close the card (it stays closed until the next run).
+    func dismissCard() { if card?.isLive == false { card = nil } }
+
+    /// Take back a Run Now that hasn't started.
+    func cancelRun(_ name: String) {
+        queue.removeAll { $0 == name }
+        if card?.name == name, card?.phase != .running { card = nil }
+        changed()
+    }
+
+    func isQueued(_ name: String) -> Bool { queue.contains(name) && running != name }
+
     private func changed() { revision += 1 }
 
     // MARK: Commands (the Starchart)
 
     func runNow(_ name: String) {
-        if !queue.contains(name) && running != name { queue.append(name) }
+        guard running != name else { return }
+        if !queue.contains(name) { queue.append(name) }
+        Log("Agents: Run Now asked")
         tick()
     }
 

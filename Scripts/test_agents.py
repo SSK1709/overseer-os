@@ -503,6 +503,32 @@ nonisolated final class Calls: @unchecked Sendable {
         check((try? Derelict.rebirth(lost[0], root: graveyard, chronicle: history)) == nil && read("People/Gone Fact.md", in: graveyard).contains("Someone else"),
               "never over a note that took its place")
 
+        // What you see of a run: the card, the reasons it waits, the notification, the queue on disk.
+        do {
+            let t0 = Date(timeIntervalSince1970: 1_900_000_000)
+            let id = URL(string: "overseer-agent:Prayer")!, report = URL(fileURLWithPath: "/kb/Agents/Reports/Prayer.md")
+            var card = AgentRunCard(name: "Prayer", agentID: id, report: report, phase: .waiting("Sidekick's task"), since: t0, asked: true)
+            check(card.isLive && card.title == "Waiting to run" && card.detail == "Starts when Sidekick's task finishes.", "a waiting run says what it waits for")
+            check(AgentRunStatus.reason([.sidekick, .editor]) == "Sidekick's task" && AgentRunStatus.reason([.agent("Brief")]) == "“Brief”"
+                  && AgentRunStatus.reason([.knowledgeUpdate]) == "the knowledge update" && AgentRunStatus.reason([.editor]) == "the note you're editing"
+                  && AgentRunStatus.reason([]) == nil, "the first thing in the way is named")
+            card.phase = .running
+            check(card.isLive && card.detail.contains("Agents/Reports/Prayer.md") && AgentRunStatus.notice(card) == nil, "running: where the report goes; no notification yet")
+            card.phase = .done("Maghrib is next at 4:17 PM")
+            check(!card.isLive && card.detail == "Maghrib is next at 4:17 PM" && AgentRunStatus.notice(card)?.0 == "Prayer finished"
+                  && AgentRunStatus.notice(card)?.1 == "Maghrib is next at 4:17 PM", "finished: what it found, and a notification")
+            check(AgentRunStatus.isVisible(card, now: t0.addingTimeInterval(9 * 60)) && !AgentRunStatus.isVisible(card, now: t0.addingTimeInterval(11 * 60))
+                  && !AgentRunStatus.isVisible(nil), "a finished card stays 10 minutes")
+            card.phase = .waiting("x")
+            check(AgentRunStatus.isVisible(card, now: t0.addingTimeInterval(86_400)), "a waiting card stays until it runs")
+            card.phase = .failed("The run failed: offline")
+            check(AgentRunStatus.notice(card)?.0 == "Prayer didn't finish" && card.title == "Didn't finish", "a failure is said, and notified")
+            let qf = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("queue/queue.json")
+            AgentRunStatus.saveQueue(["Prayer", "Brief", "Prayer"], to: qf)
+            check(AgentRunStatus.loadQueue(qf) == ["Prayer", "Brief"], "Run Now requests are kept on disk, once each")
+            AgentRunStatus.saveQueue([], to: qf)
+            check(!FileManager.default.fileExists(atPath: qf.path) && AgentRunStatus.loadQueue(qf).isEmpty, "an empty queue leaves no file")
+        }
         print("Agents: \(checks) checks passed")
     }
 }
@@ -514,7 +540,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     source.write_text(FIXTURE)
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
-                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
+                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRunStatus.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
                     str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Agents/ObeliskCommand.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
@@ -530,3 +556,25 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     work = directory / "work"
     work.mkdir()
     subprocess.run([str(executable), str(work)], check=True, timeout=60)
+
+# The live wiring of a run's status (source checks).
+_app = APP
+_sched = (_app / "Overseer/Agents/AgentScheduler.swift").read_text()
+_sky = (_app / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
+_kv = (_app / "Views/Knowledge/KnowledgeView.swift").read_text()
+_notify = (_app / "System/Notify.swift").read_text()
+_n = 0
+for ok, label in [
+    ("didSet { AgentRunStatus.saveQueue(queue, to: Self.queueFile) }" in _sched and "AgentRunStatus.loadQueue(Self.queueFile)" in _sched, "the Run Now queue survives a restart"),
+    ("withTimeInterval: 3" in _sched and "func updateWaiting()" in _sched, "a waiting run is rechecked every 3 s"),
+    ("Notify.overseer(title: title, body: body, open: card.report)" in _sched, "a run's end is notified, opening its report"),
+    (".failed(\"It can't run:" in _sched, "Run Now on an agent that can't run says so"),
+    ("AgentRunBanner(card: card" in _sky and "AgentRunStatus.isVisible(scheduler.card" in _sky, "the Starchart shows the card"),
+    ("Cancel Run" in _sky and "Waiting to run…" in _sky, "the right-click menu and the obelisk say it's waiting"),
+    ("reviewURLs.union(runningAgent)" in _kv, "the agent pulses in the sky while it waits or runs"),
+    ("|| notification.request.content.userInfo[Notify.overseerKey] != nil" in _notify, "Overseer notifications show while Sentient is in front"),
+]:
+    if not ok:
+        raise SystemExit("FAIL: " + label)
+    _n += 1
+print(f"PASS: {_n} agent run status source checks")

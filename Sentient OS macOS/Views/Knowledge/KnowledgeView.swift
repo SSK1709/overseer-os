@@ -177,6 +177,12 @@ struct KnowledgeView: View {
 
     /// The Starchart takes the whole window (the planetarium moment). The top-left
     /// "Reader" door, Esc, and ⌘⇧G all lead back.
+    /// The agent waiting or running right now pulses in the sky (Overseer).
+    private var runningAgent: Set<URL> {
+        guard let card = AgentScheduler.shared.card, card.isLive else { return [] }
+        return [card.agentID]
+    }
+
     private var skyPane: some View {
         NightSkyView(vault: vault, vaultLoaded: loaded, model: skyModel,
                      entranceReady: entranceReady, isActive: isPresented,
@@ -186,7 +192,7 @@ struct KnowledgeView: View {
                                            link: { sources, target in Task { await linkFromSky(sources, to: target) } },
                                            ask: { askSidekick(about: $0) }),
                      interactive: true,
-                     attention: reviewURLs)
+                     attention: reviewURLs.union(runningAgent))
             .overlay(alignment: .top) { linkNoticeView }
     }
 

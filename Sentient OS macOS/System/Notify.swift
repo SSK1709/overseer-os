@@ -142,6 +142,35 @@ enum Notify {
     }
 }
 
+// MARK: - Overseer
+
+extension Notify {
+    /// The userInfo key for Overseer's notifications: a path to open in Knowledge when clicked
+    /// (empty for none). They show as banners even while Sentient is in front.
+    nonisolated static let overseerKey = "overseerOpen"
+
+    /// An Overseer notification (an agent run ending, a Sentient OS update); clicking it opens
+    /// `open` in Knowledge, lit in the Starchart.
+    static func overseer(title: String, body: String, open: URL? = nil) async {
+        let center = UNUserNotificationCenter.current()
+        let status = await center.notificationSettings().authorizationStatus
+        guard status == .authorized || status == .provisional,
+              ProcessInfo.processInfo.environment["SENTIENT_SELFTEST"] == nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo[overseerKey] = open?.path ?? ""
+        try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    @MainActor fileprivate static func openOverseer(_ path: String) {
+        guard !path.isEmpty else { HomeWindowOpening.open(.knowledge); return }
+        let url = URL(fileURLWithPath: path)
+        OverseerStage.shared.spotlight(urls: [url], open: url)
+    }
+}
+
 /// Retained by Notify because UNUserNotificationCenter keeps only a weak delegate.
 private final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -150,13 +179,17 @@ private final class NotificationDelegate: NSObject, UNUserNotificationCenterDele
         switch response.notification.request.content.userInfo["destination"] as? String {
         case "knowledgeSources": await Notify.openSources()
         case "lifetimeUpgrade": await Notify.openUpgrade()
-        default: break
+        default:
+            if let path = response.notification.request.content.userInfo[Notify.overseerKey] as? String {
+                await Notify.openOverseer(path)
+            }
         }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
         willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         notification.request.content.userInfo["destination"] as? String == "knowledgeSources"
+            || notification.request.content.userInfo[Notify.overseerKey] != nil
             ? [.banner, .sound] : []
     }
 }
