@@ -473,7 +473,7 @@ import Foundation
             check(withQuick.allNotes.contains { $0.url.standardizedFileURL == first.url.standardizedFileURL }
                   && !sky.nodes.contains { $0.url.path.contains("/" + QuickNotes.folder + "/") },
                   "quick notes are vault notes, but stay out of the sky")
-            check(AgentRegistry.preservedFolders.contains(QuickNotes.folder) && QuickNotes.contains("Quick Notes/x.md")
+            check(OverseerAgentRegistry.preservedFolders.contains(QuickNotes.folder) && QuickNotes.contains("Quick Notes/x.md")
                   && !QuickNotes.contains("Projects/x.md"), "knowledge updates keep Quick Notes; the Derelict knows the folder")
             try FileManager.default.removeItem(at: QuickNotes.directory(root: root))
         }
@@ -498,7 +498,7 @@ def main() -> None:
             str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
-            str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
+            str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
             str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/OutsideAgentSource.swift"),
             str(APP / "Overseer/Agents/AgentObelisk.swift"),
             str(APP / "Overseer/Projects/ProjectSkySource.swift"),

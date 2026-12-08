@@ -1,5 +1,5 @@
 //
-//  AgentRegistry.swift
+//  OverseerAgentRegistry.swift
 //  Sentient OS macOS
 //
 //  The agents the knowledge base defines (`Agents/*.md`, top level only) and what Sentient
@@ -50,8 +50,8 @@ nonisolated enum AgentStanding: Sendable, Equatable {
     }
 }
 
-nonisolated final class AgentRegistry: @unchecked Sendable {
-    static let shared = AgentRegistry(stateFile: URL.sentientSupport
+nonisolated final class OverseerAgentRegistry: @unchecked Sendable {
+    static let shared = OverseerAgentRegistry(stateFile: URL.sentientSupport
         .appendingPathComponent("Agents", isDirectory: true).appendingPathComponent("state.json"))
 
     /// A run missed by more than this (the Mac was off) is skipped rather than run late.

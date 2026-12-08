@@ -29,7 +29,7 @@ import Observation
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var queue: [String] = []           // Run Now requests waiting for the lock
-    @ObservationIgnored private let registry = AgentRegistry.shared
+    @ObservationIgnored private let registry = OverseerAgentRegistry.shared
     /// The obelisk's last attempt (fingerprint, when), so a failing model isn't asked every minute.
     @ObservationIgnored private var obeliskAttempt: (String, Date)?
     @ObservationIgnored private var obeliskForced = false
@@ -57,7 +57,7 @@ import Observation
         }
     }
 
-    func contracts() -> [AgentContract] { AgentRegistry.contracts(root: root) }
+    func contracts() -> [AgentContract] { OverseerAgentRegistry.contracts(root: root) }
 
     func tick(now: Date = Date()) {
         guard running == nil, !busy else { return }
@@ -184,7 +184,7 @@ import Observation
         Log("Agents: running an agent")
         let context = OverseerStage.liveContext()
         task = Task { [weak self] in
-            let outcome = await AgentRunner.run(contract, context: context, registry: AgentRegistry.shared,
+            let outcome = await AgentRunner.run(contract, context: context, registry: OverseerAgentRegistry.shared,
                                                 model: { try await AgentScheduler.callModel($0) })
             Log("Agents: run \(outcome.ok ? "done" : "failed"), \(outcome.applied.count) edit(s) made, \(outcome.refused.count) refused")
             guard let self else { return }
@@ -336,7 +336,7 @@ import Observation
 
     /// Factory reset: forget approvals and runs (the vault, and so the contracts, goes separately).
     static func eraseForReset() {
-        AgentRegistry.shared.wipe()
+        OverseerAgentRegistry.shared.wipe()
         try? FileManager.default.removeItem(at: KnowledgeInsights.folder)
     }
 }

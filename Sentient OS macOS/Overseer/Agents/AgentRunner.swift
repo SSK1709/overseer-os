@@ -248,7 +248,7 @@ nonisolated enum AgentRunner {
     // MARK: A run
 
     /// Run an approved agent once: model, edits, report, state. Never throws; a failure is the outcome.
-    static func run(_ contract: AgentContract, context: OverseerActionContext, registry: AgentRegistry,
+    static func run(_ contract: AgentContract, context: OverseerActionContext, registry: OverseerAgentRegistry,
                     now: Date = Date(), model: Model) async -> Outcome {
         guard registry.status(contract, now: now).isApproved else {
             return Outcome(ok: false, summary: "Not run: it needs your approval or is paused.", applied: [], refused: [])

@@ -44,7 +44,7 @@ nonisolated enum AgentObelisk {
     // MARK: Members
 
     static func members(root: URL, home: URL) -> [Member] {
-        let own = AgentRegistry.contracts(root: root).filter { $0.system.lowercased() == system.lowercased() }.map { c in
+        let own = OverseerAgentRegistry.contracts(root: root).filter { $0.system.lowercased() == system.lowercased() }.map { c in
             Member(name: c.name, origin: c.engine == .claudeCode ? "Sentient agent run by Claude Code" : "Sentient agent",
                    schedule: c.schedule.label, stable: c.hash, detail: "Instructions:\n" + c.instructions)
         }
@@ -138,11 +138,11 @@ nonisolated enum AgentObelisk {
         let rows: [Row]
     }
 
-    static func report(root: URL, home: URL, registry: AgentRegistry = .shared, cache: URL = cacheFile,
+    static func report(root: URL, home: URL, registry: OverseerAgentRegistry = .shared, cache: URL = cacheFile,
                        now: Date = Date()) -> Report {
         let members = members(root: root, home: home)
         let inscription = inscription(for: members, file: cache)
-        var rows: [Row] = AgentRegistry.contracts(root: root).filter { $0.system.lowercased() == system.lowercased() }.map { c in
+        var rows: [Row] = OverseerAgentRegistry.contracts(root: root).filter { $0.system.lowercased() == system.lowercased() }.map { c in
             let standing = registry.status(c, now: now)
             let state = registry.state(c.name)
             let last = c.problems.first ?? state.lastSummary ?? "Hasn't run yet."

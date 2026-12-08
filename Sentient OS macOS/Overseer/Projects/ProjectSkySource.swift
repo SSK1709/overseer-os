@@ -16,7 +16,7 @@
 //
 //  The file itself is shown as the project rather than as a note (SkyGraph.merge), and opening the
 //  project opens it. The folder is kept through knowledge base updates like Agents/
-//  (AgentRegistry.preserve, called from VaultGenerator.swapStagingIntoVault).
+//  (OverseerAgentRegistry.preserve, called from VaultGenerator.swapStagingIntoVault).
 //  Registered in SkyEntitySources.all. Doc: Overseer/Agents/Documentation - Agents.md (Projects)
 //
 

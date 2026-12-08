@@ -7,7 +7,7 @@
 //  its preview, newest edit first, pinned ones on top. A pinned note carries `pinned: true` in its
 //  frontmatter. They stay out of the sky and the Derelict, but they're notes like any other
 //  (search, the reader, Sidekick can read them), and knowledge updates keep the folder untouched
-//  (AgentRegistry.preservedFolders). Deleting one moves it to the macOS Trash as a recorded change.
+//  (OverseerAgentRegistry.preservedFolders). Deleting one moves it to the macOS Trash as a recorded change.
 //  Pure (files and text); the drop-down is QuickNotesPanel, Sidekick's way in is
 //  `overseer_add_note` (KnowledgeActions).
 //  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md

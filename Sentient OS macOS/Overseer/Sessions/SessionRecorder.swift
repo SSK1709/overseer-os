@@ -176,12 +176,12 @@ final class SessionRecorder {
             SessionMemory.Change(at: $0.at, path: $0.path, kind: $0.kind.rawValue, by: $0.reason?.rawValue)
         }
         inputs.reviewsWaiting = chronicle.pendingReviews().count
-        for contract in AgentRegistry.contracts(root: root) {
-            let state = AgentRegistry.shared.state(contract.name)
+        for contract in OverseerAgentRegistry.contracts(root: root) {
+            let state = OverseerAgentRegistry.shared.state(contract.name)
             if let at = state.lastRun {
                 inputs.agents.append(.init(name: contract.name, at: at, outcome: state.lastOutcome, summary: state.lastSummary))
             }
-            if AgentRegistry.shared.status(contract) == .needsApproval { inputs.agentsWaiting.append(contract.name) }
+            if OverseerAgentRegistry.shared.status(contract) == .needsApproval { inputs.agentsWaiting.append(contract.name) }
         }
         if let insights = KnowledgeInsights.current(root: root) {
             inputs.insightsWritten = insights.written

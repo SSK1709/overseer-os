@@ -169,7 +169,7 @@ nonisolated final class Calls: @unchecked Sendable {
 
         // MARK: Registry: approval by hash, pause, due
         let base = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        let registry = AgentRegistry(stateFile: base.appendingPathComponent("State/state.json"))
+        let registry = OverseerAgentRegistry(stateFile: base.appendingPathComponent("State/state.json"))
         let daily = contract("---\nschedule: daily 09:00\n---\nGo.", "Daily")
         check(registry.status(daily, now: mon8, calendar: cal) == .needsApproval, "new agents wait for approval")
         check(registry.due(daily, now: date(2026, 12, 9, 9), calendar: cal) == .wait, "unapproved never due")
@@ -203,7 +203,7 @@ nonisolated final class Calls: @unchecked Sendable {
         let invalid = contract("---\nschedule: whenever\n---\nx", "Broken")
         registry.approve(invalid)
         check(registry.status(invalid) == .invalid && registry.state("Broken").approvedHash == nil, "an invalid contract can't be approved")
-        let reloaded = AgentRegistry(stateFile: base.appendingPathComponent("State/state.json"))
+        let reloaded = OverseerAgentRegistry(stateFile: base.appendingPathComponent("State/state.json"))
         check(reloaded.state("daily").approvedHash == daily.hash && reloaded.state("Daily").lastRun == date(2026, 12, 7, 9, 1), "state persists (names any case)")
         reloaded.wipe()
         check(reloaded.state("Daily").approvedHash == nil && !fm.fileExists(atPath: base.appendingPathComponent("State").path), "wipe forgets")
@@ -215,13 +215,13 @@ nonisolated final class Calls: @unchecked Sendable {
         try write("model wrote this", "Agents/Mine.md", in: staging)
         try write("model's agent", "Agents/Sneaky.md", in: staging)
         try write("# Note", "People/A.md", in: staging)
-        try AgentRegistry.preserve(in: staging, from: live)
+        try OverseerAgentRegistry.preserve(in: staging, from: live)
         check(read("Agents/Mine.md", in: staging) == "---\n---\nmine" && read("Agents/Reports/Mine.md", in: staging) == "old report"
               && !fm.fileExists(atPath: staging.appendingPathComponent("Agents/Sneaky.md").path)
               && read("People/A.md", in: staging) == "# Note", "staging's Agents is exactly the live one")
         let empty = base.appendingPathComponent("EmptyLive")
         try fm.createDirectory(at: empty, withIntermediateDirectories: true)
-        try AgentRegistry.preserve(in: staging, from: empty)
+        try OverseerAgentRegistry.preserve(in: staging, from: empty)
         check(!fm.fileExists(atPath: staging.appendingPathComponent("Agents").path), "the model can't add an Agents folder")
 
         // MARK: Prompt and output
@@ -251,13 +251,13 @@ nonisolated final class Calls: @unchecked Sendable {
         let chronicle = Chronicle(directory: base.appendingPathComponent("Chronicle", isDirectory: true))
         let ui = FakeUI()
         let context = OverseerActionContext(root: vault, chronicle: chronicle, ui: ui)
-        let runs2 = AgentRegistry(stateFile: base.appendingPathComponent("RunState/state.json"))
+        let runs2 = OverseerAgentRegistry(stateFile: base.appendingPathComponent("RunState/state.json"))
         try write("# Atlas\n\nThe project.\n", "Projects/Atlas.md", in: vault)
         try write("# Mira\n\nA person.\n", "People/Mira.md", in: vault)
         try write("# Zed\n\nAnother.\n", "People/Zed.md", in: vault)
         try write("---\nschedule: manual\nedits: link_notes\n---\nLink people to projects.\n", "Agents/Linker.md", in: vault)
         try write("---\nschedule: manual\n---\nJust report.\n", "Agents/Reader.md", in: vault)
-        let found = AgentRegistry.contracts(root: vault)
+        let found = OverseerAgentRegistry.contracts(root: vault)
         check(found.map(\.name) == ["Linker", "Reader"], "contracts are Agents/*.md, top level")
         let linker = found[0], reader = found[1]
 
@@ -308,7 +308,7 @@ nonisolated final class Calls: @unchecked Sendable {
         check(!garbled.ok && garbled.summary.contains("wasn't the report"), "unreadable answers fail plainly")
 
         try write("---\nschedule: manual\n---\nJust report, changed.\n", "Agents/Reader.md", in: vault)
-        let changed = AgentRegistry.contracts(root: vault)[1]
+        let changed = OverseerAgentRegistry.contracts(root: vault)[1]
         let before = calls.count
         _ = await AgentRunner.run(changed, context: context, registry: runs2, now: mon8, model: fake(answer("x")))
         check(calls.count == before, "an edited contract doesn't run until approved again")
@@ -317,7 +317,7 @@ nonisolated final class Calls: @unchecked Sendable {
         try fm.createDirectory(at: ccFolder, withIntermediateDirectories: true)
         let builderText = "---\nschedule: manual\nengine: claude-code\nfolder: \(ccFolder.path)\naccess: read\n---\nCheck the build."
         try write(builderText, "Agents/Builder.md", in: vault)
-        let builder = AgentRegistry.contracts(root: vault).first { $0.name == "Builder" }!
+        let builder = OverseerAgentRegistry.contracts(root: vault).first { $0.name == "Builder" }!
         let ccRequest = AgentRunner.request(builder, root: vault, now: mon8)
         check(ccRequest.engine == .claudeCode && ccRequest.root.standardizedFileURL == ccFolder.standardizedFileURL && ccRequest.vault == vault
               && ccRequest.timeout == AgentRunner.claudeCodeTimeout && ccRequest.schema.isEmpty, "Claude Code works in the agent's folder")
@@ -462,7 +462,7 @@ nonisolated final class Calls: @unchecked Sendable {
         try write("mine", "Overseer Projects/Qahwa.md", in: live2)
         try write("rewritten", "Overseer Projects/Qahwa.md", in: staging2)
         try write("new", "Overseer Projects/Other.md", in: staging2)
-        try AgentRegistry.preserve(in: staging2, from: live2)
+        try OverseerAgentRegistry.preserve(in: staging2, from: live2)
         check(read("Overseer Projects/Qahwa.md", in: staging2) == "mine" && !fm.fileExists(atPath: staging2.appendingPathComponent("Overseer Projects/Other.md").path),
               "projects are kept through knowledge base updates too")
 
@@ -514,7 +514,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     source.write_text(FIXTURE)
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
-                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
+                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
                     str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Agents/ObeliskCommand.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),

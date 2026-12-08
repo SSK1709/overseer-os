@@ -153,7 +153,7 @@ def main() -> None:
             str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
-            str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
+            str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
             str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/OutsideAgentSource.swift"),
             str(APP / "Overseer/Agents/AgentObelisk.swift"),
             str(APP / "Overseer/Projects/ProjectSkySource.swift"),

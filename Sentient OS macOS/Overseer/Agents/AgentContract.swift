@@ -24,7 +24,7 @@
 //  undoable). engine: claude-code: your own Claude Code (`claude -p`, with your login, MCP servers
 //  and skills) works in `folder` with the tools `access` allows; its final message is the report.
 //  Pure parsing and scheduling: no I/O, so tests can drive it directly.
-//  Used by AgentRegistry, AgentRunner, AgentScheduler. Doc: Overseer/Agents/Documentation - Agents.md
+//  Used by OverseerAgentRegistry, AgentRunner, AgentScheduler. Doc: Overseer/Agents/Documentation - Agents.md
 //
 
 import Foundation

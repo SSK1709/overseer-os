@@ -857,7 +857,7 @@ private final class SkyEventNSView: NSView {
             menu.addItem(item)
             return
         }
-        switch AgentRegistry.shared.status(contract) {
+        switch OverseerAgentRegistry.shared.status(contract) {
         case .invalid:
             let item = NSMenuItem(title: contract.problems.first ?? "Needs fixing", action: nil, keyEquivalent: "")
             item.isEnabled = false

@@ -18,8 +18,8 @@ struct AgentSkySource: SkyEntitySource {
         Self.entities(root: vault.root)
     }
 
-    nonisolated static func entities(root: URL, registry: AgentRegistry = .shared, now: Date = Date()) -> [SkyEntity] {
-        AgentRegistry.contracts(root: root).compactMap { contract -> SkyEntity? in
+    nonisolated static func entities(root: URL, registry: OverseerAgentRegistry = .shared, now: Date = Date()) -> [SkyEntity] {
+        OverseerAgentRegistry.contracts(root: root).compactMap { contract -> SkyEntity? in
             guard let id = SkyEntityKind.agent.identity(contract.name) else { return nil }
             let state = registry.state(contract.name)
             let standing = registry.status(contract, now: now)
