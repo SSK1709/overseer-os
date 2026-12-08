@@ -3,7 +3,8 @@
 //  Sentient OS macOS
 //
 //  Data for the Knowledge window's Starchart (the graph view): every vault note becomes a star,
-//  every resolved [[wikilink]] a thread. One pass over the on-disk vault reads each body once,
+//  every resolved [[wikilink]] a thread, and every entity a source supplies (an agent, a project;
+//  SkyEntity.swift) joins them as a body of its own kind. One pass over the on-disk vault reads each body once,
 //  extracting links (resolved through KnowledgeVault.titleIndex), a clean hover-card preview
 //  line, and a "changed last night" flag. Top-level folders become solar systems (domains),
 //  ordered biggest-first for palette assignment; the root README is the sun.
@@ -15,8 +16,9 @@
 
 import Foundation
 
-/// One star: a vault note plus everything the sky needs to draw it.
+/// One body: a vault note (or another kind of entity) plus everything the sky needs to draw it.
 struct SkyNode: Identifiable {
+    /// Its identity: the note's file URL, or an entity's `overseer-…:` id (SkyEntity.swift).
     let url: URL
     let title: String            // filename stem — the same name the sidebar shows
     let domain: Int              // index into SkyGraph.domains · -1 = the root README (the sun)
@@ -30,8 +32,15 @@ struct SkyNode: Identifiable {
     /// 0…1 — how much this note holds: log-scaled words vs the vault's largest note, blended
     /// 65/35 with its connection count. Drives a nanite's size, glow and color saturation.
     var richness: Double = 0
+    /// What it is. Notes are `.note`; anything else came from an entity source.
+    var kind: SkyEntityKind = .note
+    /// The file that defines a non-note body (an agent's contract), if it has one.
+    var document: URL? = nil
 
     var id: URL { url }
+    /// The file opening it shows in the reader (and whose history it has): the note itself, or the
+    /// entity's defining document. Nil when there is nothing to open.
+    var openURL: URL? { kind == .note ? url : document }
 }
 
 /// One thread: an undirected, deduplicated wikilink between two stars (node indices).
@@ -51,8 +60,10 @@ struct SkyGraph {
 
     // MARK: Build from the real vault
 
-    static func build(from vault: KnowledgeVault) -> SkyGraph {
+    /// `entities` defaults to every registered source's (EntitySource.swift).
+    static func build(from vault: KnowledgeVault, entities: [SkyEntity]? = nil) -> SkyGraph {
         let notes = vault.allNotes                       // includes the README
+        let extra = entities ?? SkyEntitySources.entities(in: vault)
         let rootPath = vault.root.standardizedFileURL.path
 
         // Solar systems = top-level folders, biggest first (ties alphabetical, so palette
@@ -64,6 +75,7 @@ struct SkyGraph {
             noteDomainNames.append(d)
             if let d { domainCounts[d, default: 0] += 1 }
         }
+        for e in extra { if let d = e.system { domainCounts[d, default: 0] += 1 } }
         let domains = domainCounts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             .map(\.key)
         let domainIndex = Dictionary(uniqueKeysWithValues: domains.enumerated().map { ($1, $0) })
@@ -115,6 +127,36 @@ struct SkyGraph {
                            twinklePhase: Double(h % 6283) / 1000.0,
                            twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1,
                            wordCount: words[i])
+        }
+        return merge(extra, into: nodes, pairs: pairs, domains: domains, domainIndex: domainIndex)
+    }
+
+    /// Entities after the notes: each joins its named solar system (or drifts near the hole), and
+    /// its links thread to notes or other entities by identity; links to nothing are dropped.
+    private static func merge(_ entities: [SkyEntity], into notes: [SkyNode], pairs: Set<EdgePair>,
+                              domains: [String], domainIndex: [String: Int]) -> SkyGraph {
+        var nodes = notes
+        var pairs = pairs
+        var index: [URL: Int] = [:]
+        for (i, n) in nodes.enumerated() { index[n.url.standardizedFileURL] = i }
+        for e in entities where index[e.id] == nil {
+            let h = stableHash(e.id.absoluteString)
+            index[e.id] = nodes.count
+            nodes.append(SkyNode(url: e.id, title: e.title,
+                                 domain: e.system.flatMap { domainIndex[$0] } ?? -1,
+                                 degree: 0, isRoot: false, recentlyChanged: e.recentlyChanged,
+                                 preview: e.preview,
+                                 twinklePhase: Double(h % 6283) / 1000.0,
+                                 twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1,
+                                 wordCount: max(0, e.weight), kind: e.kind, document: e.document))
+        }
+        for e in entities {
+            guard let i = index[e.id] else { continue }
+            for target in e.links {
+                let key = target.isFileURL ? target.standardizedFileURL : target
+                guard let j = index[key], j != i else { continue }
+                pairs.insert(EdgePair(a: min(i, j), b: max(i, j)))
+            }
         }
         return finish(nodes: nodes, pairs: pairs, domains: domains)
     }

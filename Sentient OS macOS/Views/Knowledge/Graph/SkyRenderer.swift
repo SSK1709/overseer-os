@@ -5,7 +5,8 @@
 //  All Canvas drawing for the Starchart, painter's order: orbit rings (the hovered or open solar
 //  system) → solar-system names → the center breath → threads (resting, then ignited) → photon
 //  pulses → bodies (points of light in their system's hue; stars with diffraction spikes, which
-//  sharpen inside an open system, where planets become glowing hexagons) → the attention pulse →
+//  sharpen inside an open system, where planets become glowing hexagons; agents and projects add a
+//  mark of their kind: a ring with a satellite, corner brackets) → the attention pulse →
 //  the command layer → note titles (semantic zoom).
 //  The space, the black hole and its disk are StarchartSpace.metal, underneath. Stateless: reads
 //  NightSkyModel each frame.
@@ -488,6 +489,45 @@ struct SkyRenderer {
                             spin: sim.spinPhase(i), t: t, phase: n.twinklePhase, glow: g,
                             alpha: close * dim * starReveal)
             }
+
+            // Other kinds wear a mark of their own over the same light (notes wear none).
+            if n.kind != .note {
+                drawKindMark(light, kind: n.kind, at: p, r: r, t: t, phase: n.twinklePhase,
+                             alpha: (0.55 + 0.45 * g) * dim * starReveal)
+            }
+        }
+    }
+
+    /// An agent: a thin dawn-cyan ring with a small satellite turning round it. A project: four
+    /// corner brackets, as if framed. Drawn additively over the body's own light.
+    private static func drawKindMark(_ light: GraphicsContext, kind: SkyEntityKind, at p: CGPoint, r: CGFloat,
+                                     t: TimeInterval, phase: Double, alpha: Double) {
+        guard alpha > 0.01 else { return }
+        let ink = Color(red: dawn.r, green: dawn.g, blue: dawn.b, opacity: 0.75 * alpha)
+        switch kind {
+        case .note:
+            return
+        case .agent:
+            let ringR = min(max(5, r * 2.3), 44)
+            light.stroke(circle(p, ringR), with: .color(ink.opacity(0.55 * alpha)), lineWidth: 0.7)
+            let a = t * 0.9 + phase
+            let sat = CGPoint(x: p.x + ringR * CGFloat(cos(a)), y: p.y + ringR * CGFloat(sin(a)))
+            let sr = min(max(1.0, r * 0.22), 2.2)          // a small, bright point, never a blob
+            light.fill(circle(sat, sr * 2), with: .radialGradient(Gradient(stops: [
+                .init(color: .white.opacity(0.95 * alpha), location: 0),
+                .init(color: Color(red: dawn.r, green: dawn.g, blue: dawn.b, opacity: 0.5 * alpha), location: 0.35),
+                .init(color: Color(red: dawn.r, green: dawn.g, blue: dawn.b, opacity: 0), location: 1)]),
+                center: sat, startRadius: 0, endRadius: sr * 2))
+        case .project:
+            let e = min(max(6, r * 1.9), 44), arm = e * 0.45
+            var path = Path()
+            for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                let c = CGPoint(x: p.x + CGFloat(sx) * e, y: p.y + CGFloat(sy) * e)
+                path.move(to: CGPoint(x: c.x - CGFloat(sx) * arm, y: c.y))
+                path.addLine(to: c)
+                path.addLine(to: CGPoint(x: c.x, y: c.y - CGFloat(sy) * arm))
+            }
+            light.stroke(path, with: .color(ink), lineWidth: 0.8)
         }
     }
 

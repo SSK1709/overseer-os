@@ -98,14 +98,17 @@ final class StarchartOrbits {
         alpha = entrance ? 1 : 0
         let count = graph.nodes.count
 
-        // Members per folder, richest first; the richest is the star.
+        // Members per folder, richest first; the richest note is the star (other kinds orbit it).
         var members = [[Int]](repeating: [], count: graph.domains.count)
         for (i, n) in graph.nodes.enumerated() where !n.isRoot && n.domain >= 0 && n.domain < members.count {
             members[n.domain].append(i)
         }
         for d in members.indices {
-            members[d].sort { graph.nodes[$0].richness != graph.nodes[$1].richness
-                ? graph.nodes[$0].richness > graph.nodes[$1].richness : $0 < $1 }
+            members[d].sort {
+                let a = graph.nodes[$0], b = graph.nodes[$1]
+                if (a.kind == .note) != (b.kind == .note) { return a.kind == .note }
+                return a.richness != b.richness ? a.richness > b.richness : $0 < $1
+            }
         }
         let filled = members.indices.filter { !members[$0].isEmpty }
 

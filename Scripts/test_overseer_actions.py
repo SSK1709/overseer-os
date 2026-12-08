@@ -174,6 +174,14 @@ import Foundation
         let systemWindow = inSystem.stateJSON(root: vault, chronicle: empty)["knowledge_window"] as? [String: Any] ?? [:]
         check(systemWindow["open_solar_system"] as? String == "People" && sky.stateJSON(root: vault, chronicle: empty)
               .description.contains("open_solar_system") == false, "open solar system reaches the context")
+        let entities = OverseerContext(knowledge: .init(mode: .starchart, note: nil, editing: false,
+            pointedAt: URL(string: "overseer-agent:morning-brief"),
+            selected: [URL(string: "overseer-project:launch")!, URL(string: "https://example.com/x")!,
+                       vault.appendingPathComponent("People/Mira.md")]), knowledgeVisible: true)
+        let entityWindow = entities.stateJSON(root: vault, chronicle: empty)["knowledge_window"] as? [String: Any] ?? [:]
+        check(entityWindow["star_under_pointer"] as? String == "overseer-agent:morning-brief"
+              && entityWindow["selected_stars"] as? [String] == ["overseer-project:launch", "People/Mira.md"],
+              "agents and projects are named by id; other URLs stay out \(entityWindow)")
         let reader = OverseerContext(knowledge: .init(mode: .reader, note: vault.appendingPathComponent("Projects/Atlas.md"),
                                                       editing: true, pointedAt: vault.appendingPathComponent("People/Mira.md")))
         let readerState = reader.stateJSON(root: vault, chronicle: chronicle)

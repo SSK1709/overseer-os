@@ -779,6 +779,9 @@ final class NightSkyModel: ObservableObject {
         guard let graph else { return "" }
         let n = graph.nodes[i]
         if n.isRoot { return "The black hole · Overview" }
+        if n.kind != .note {
+            return n.kind.label + (system(of: i).flatMap(systemName).map { " · \($0)" } ?? " · near the hole")
+        }
         guard let s = system(of: i), let name = systemName(s) else { return "Rogue planet" }
         if orbits?.systems[s].star == i { return "Star · \(name)" }
         return (orbits?.orbit(of: i)?.dwarf == true ? "Dwarf planet · " : "Planet · ") + name
@@ -798,9 +801,22 @@ final class NightSkyModel: ObservableObject {
     /// Kept for callers that release gestures when the page goes away; bodies are not draggable.
     func endDrag() {}
 
+    /// A body's identity (a note's file URL, or an entity's `overseer-…:` id).
     func nodeURL(_ i: Int) -> URL? {
         guard let graph, graph.nodes.indices.contains(i) else { return nil }
         return graph.nodes[i].url
+    }
+
+    /// The file opening this body shows (a note, or an entity's defining document), if any.
+    func openURL(_ i: Int) -> URL? {
+        guard let graph, graph.nodes.indices.contains(i) else { return nil }
+        return graph.nodes[i].openURL
+    }
+
+    /// Only notes can be linked (a link is a [[wikilink]] written into a note).
+    func isNote(_ i: Int) -> Bool {
+        guard let graph, graph.nodes.indices.contains(i) else { return false }
+        return graph.nodes[i].kind == .note && !graph.nodes[i].isRoot
     }
 
     /// The hover card's frame — ONE source of truth shared by the SwiftUI overlay (position) and
@@ -875,6 +891,8 @@ final class NightSkyModel: ObservableObject {
 
     func isSelected(_ i: Int) -> Bool { selectedSet.contains(i) }
 
+    func isNote(_ url: URL) -> Bool { SkyEntityKind(identity: url) == .note }
+
     func nodeTitle(_ url: URL) -> String {
         graph?.nodes.first { $0.url == url }?.title ?? url.deletingPathExtension().lastPathComponent
     }
@@ -890,7 +908,7 @@ final class NightSkyModel: ObservableObject {
     // MARK: ⌥-drag to link
 
     func beginLinkDrag(_ i: Int, at s: CGPoint) {
-        guard graph?.nodes.indices.contains(i) == true, graph?.nodes[i].isRoot == false else { return }
+        guard isNote(i) else { return }
         dismissHover()
         linkDrag = LinkDrag(from: i, pointer: s, target: nil)
         redrawIfStatic()
@@ -900,7 +918,7 @@ final class NightSkyModel: ObservableObject {
         guard var drag = linkDrag else { return }
         drag.pointer = s
         let hit = hitTest(s, size: size)
-        drag.target = (hit != drag.from && hit.map { graph?.nodes[$0].isRoot == false } == true) ? hit : nil
+        drag.target = (hit != drag.from && hit.map(isNote) == true) ? hit : nil
         linkDrag = drag
         redrawIfStatic()
     }

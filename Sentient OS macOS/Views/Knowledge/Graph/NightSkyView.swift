@@ -487,7 +487,7 @@ private final class SkyEventNSView: NSView {
         let flags = event.modifierFlags
         toggleOnClick = commands != nil && (flags.contains(.command) || flags.contains(.shift))
         if let i = model?.hitTest(p, size: bounds.size) {
-            if commands != nil && flags.contains(.option) {
+            if commands != nil && flags.contains(.option) && model?.isNote(i) == true {
                 dragMode = .link
                 model?.beginLinkDrag(i, at: p)
             } else {
@@ -521,7 +521,7 @@ private final class SkyEventNSView: NSView {
             if toggleOnClick { model.toggleSelection(i) }
             else if model.systemsZoom, model.focusedSystem == nil, let s = model.system(of: i) {
                 model.enterSystem(s)                                    // a body far off: fly to its system
-            } else if let url = model.nodeURL(i) {
+            } else if let url = model.openURL(i) {          // a note, or an entity's own file
                 model.willOpen()
                 onOpen?(url)
             }
@@ -557,17 +557,20 @@ private final class SkyEventNSView: NSView {
         let selection = model.selection
         if let i = model.hitTest(p, size: bounds.size), let url = model.nodeURL(i), !(model.graph?.nodes[i].isRoot ?? true) {
             let title = model.nodeTitle(url)
-            add("Open “\(title)”", "doc.plaintext") { [weak self] in self?.model?.willOpen(); self?.onOpen?(url) }
+            let file = model.openURL(i)                   // nil for an entity with no file of its own
+            if let file {
+                add("Open “\(title)”", "doc.plaintext") { [weak self] in self?.model?.willOpen(); self?.onOpen?(file) }
+            }
             if model.focusedSystem == nil, model.systemsZoom, let s = model.system(of: i), let name = model.systemName(s) {
                 add("Zoom into \(name)", "plus.magnifyingglass") { [weak model] in model?.enterSystem(s) }
             }
-            add("Show History", "clock.arrow.circlepath") { commands.history(url) }
+            if let file { add("Show History", "clock.arrow.circlepath") { commands.history(file) } }
             menu.addItem(.separator())
             add(model.isSelected(i) ? "Deselect" : "Select", model.isSelected(i) ? "circle.slash" : "circle.dashed") { [weak model] in
                 model?.toggleSelection(i)
             }
-            let others = selection.filter { $0 != url }
-            if !others.isEmpty {
+            let others = selection.filter { $0 != url && model.isNote($0) }
+            if model.isNote(i), !others.isEmpty {
                 let what = others.count == 1 ? "“\(model.nodeTitle(others[0]))”" : "\(others.count) selected stars"
                 add("Link \(what) to “\(title)”", "link") { commands.link(others, url) }
             }

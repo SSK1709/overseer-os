@@ -55,7 +55,9 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `VaultTree.swift` | Data: scans the folder into a `VaultNode` tree (folders including empty ones, `.md` notes, dotfiles skipped, README pinned out as "Overview"), builds the title index (lowercased filename stem → URL, the wikilink AND graph-edge resolver), and reads a note (strips YAML frontmatter, promotes the first `# H1` to the title). |
 | `NoteHistoryView.swift` | The reader's History sheet (clock icon): the open note's recorded versions, the lines changed in each, and Restore. Data from the Chronicle; see `Chronicle/Documentation - Chronicle (Knowledge History).md`. |
 | `MarkdownView.swift` | A hand-rolled block renderer for the vault's small verified subset (`#`/`##`/`###`, paragraphs, `- ` bullets, `---`, fenced code and box-drawing trees, inline bold / italic / code / links); `[[wikilinks]]` render as sky-blue links over a custom `sentient-wiki:` URL scheme (unresolved ones dim and inert). |
-| `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. |
+| `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. Merges entities from the registered sources after the notes. |
+| `Graph/SkyEntity.swift` | The entity model: `SkyEntityKind` (note, agent, project) read from the identity's URL scheme (`file:` notes, `overseer-agent:`, `overseer-project:`), clean slug identities, and `SkyEntity`, the value a source supplies (title, preview, solar system by name, links by identity, defining document, weight). |
+| `Graph/EntitySource.swift` | `SkyEntitySource` and the registry `SkyEntitySources.all` (empty until the agent registry adds the first). Keeps only titled entities of the source's own kind, once each. |
 | `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the hole (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
 | `Graph/StarchartSpace.metal` | The backdrop per pixel: deep space, nebulae (sampled from the baked texture), a one-cell-per-pixel starfield with weak lensing near the hole, and the black hole: a thin disk from the innermost stable orbit (1.15 shadow radii) outward, blackbody colour from the Novikov–Thorne profile, Doppler beaming and gravitational redshift, turbulent log-spiral streaks, the lensed far side over and under the shadow, the near side crossing in front of it, the photon ring, the presence halo and waves, and a veil while a system is open. |
 | `Graph/NightSkyModel.swift` | The brain: the graph + orbits + camera, advanced once per frame from the Canvas closure (no per-frame published writes), hit-testing (only the open system's bodies inside one), hover / focus / highlight blends, photon pulses, pan and zoom-at-cursor, entering and leaving a solar system (a 1 s camera flight, then following it), the attention set, the sound hooks, and `load()` (a rebuild keeps the clocks and the open system so re-entering never replays the entrance). |
@@ -63,6 +65,26 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `Graph/StarchartNebula.swift` | Bakes the nebula once (StarchartSpace.metal's `starchartNebula`, at 8 points per pixel over −1024…5120 × −1024…3072 pt, stored ×4 for 8-bit precision) and hands it to the shader as a texture. |
 | `Graph/StarchartSound.swift` | The sound design (below): cues decoded into buffers off the main thread by `preload()` and played through an AVAudioEngine on a serial queue (woken on entry, paused after exit), hover throttled with three voices, the music faded in and out and paused while Sentient is in the background, the remembered mute switch. Sounds live in `Graph/Sounds/` (the music is AAC; the cues are WAV). |
 | `Graph/NightSkyView.swift` | `TimelineView` + the shader + `Canvas`, the AppKit event catcher (two-finger scroll and drag pan, pinch / wheel / ⌘-scroll zoom, hover, click a system to zoom in, click a body inside to open it, empty click or Esc zooms out), the hover card, HUD whispers (the open system's name, the mute switch, the way back out), the empty state, `SkyDoor`. |
+
+## Entities (more than notes)
+
+Every body in the sky has a kind, and its identity is a URL whose scheme says which: `file:` notes
+(and `sentient-example:` in the onboarding example), `overseer-agent:` agents, `overseer-project:`
+projects. Notes come from the vault walk; every other kind comes from a `SkyEntitySource`, asked
+once per graph build off the main thread. An entity joins the solar system it names (founding one
+if no note lives there), or drifts near the hole; its links thread to notes or other entities by
+identity (unknown ones are dropped); and it moves exactly like a note. A system's star is always a
+note while it has one. What differs by kind:
+
+| | Note | Agent / project |
+|---|---|---|
+| Look | Point of light; a hexagon in an open system | The same, plus a mark: an agent wears a thin dawn-cyan ring with a satellite turning round it, a project four corner brackets |
+| Click / Open / History | The note | Its defining document (an agent's contract); nothing if it has none |
+| ⌥-drag and "Link … to" | Yes | No (a link is a wikilink written into a note) |
+| Select, Ask Sidekick | Yes | Yes; Sidekick's context names it by id (`overseer-agent:morning-brief`) |
+| Hover card | Star / Planet · system | Agent (or Project) · system |
+
+No source is registered yet, so today the sky is notes only. The agent registry is the first source.
 
 ## The reader and editor
 

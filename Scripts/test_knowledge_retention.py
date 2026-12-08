@@ -64,6 +64,55 @@ import Foundation
         let model = NightSkyModel()
         await model.load(vault: vault)
         check(model.graph?.nodes.count == 3 && model.graph?.edges.count == 3, "real fixture vault builds its notes and wikilinks")
+        // Entity model: other kinds join the sky by identity, with notes unchanged.
+        let alpha = vault.allNotes.first { $0.name == "Alpha" }!.url
+        let beta = vault.allNotes.first { $0.name == "Beta" }!.url
+        let agentID = SkyEntityKind.agent.identity("Morning  Brief!")!
+        let projectID = SkyEntityKind.project.identity("Launch")!
+        check(agentID.absoluteString == "overseer-agent:morning-brief" && SkyEntityKind(identity: agentID) == .agent
+              && SkyEntityKind(identity: projectID) == .project && SkyEntityKind(identity: alpha) == .note
+              && SkyEntityKind.note.identity("x") == nil && SkyEntityKind.agent.identity("!!") == nil,
+              "kinds are read from identity schemes; slugs are clean")
+        check(model.graph!.nodes.allSatisfy { $0.kind == .note && $0.openURL == $0.url },
+              "with no sources registered the sky is notes only, each opening itself")
+        let mixed = SkyGraph.build(from: vault, entities: [
+            SkyEntity(id: agentID, title: "Morning Brief", preview: "Writes the day's brief.", system: "Projects",
+                      links: [alpha, URL(string: "overseer-project:nowhere")!], document: beta),
+            SkyEntity(id: projectID, title: "Launch", preview: "Ship it.", system: "Launch", links: [agentID]),
+            SkyEntity(id: agentID, title: "Duplicate", preview: "")])
+        let ai = mixed.nodes.firstIndex { $0.url == agentID }!
+        let pi = mixed.nodes.firstIndex { $0.url == projectID }!
+        check(mixed.nodes.count == 5 && mixed.nodes[ai].kind == .agent && mixed.nodes[pi].kind == .project
+              && mixed.nodes[ai].title == "Morning Brief", "entities join the notes once each, with their kind")
+        check(mixed.domains.contains("Launch") && mixed.nodes[ai].domain == mixed.domains.firstIndex(of: "Projects")
+              && mixed.nodes[pi].domain == mixed.domains.firstIndex(of: "Launch"),
+              "an entity joins its named solar system, or founds one")
+        check(mixed.edges.count == 5 && mixed.adjacency[ai].contains(mixed.nodes.firstIndex { $0.url == alpha }!)
+              && mixed.adjacency[pi] == [ai], "entity links thread to notes and entities; dangling links are dropped")
+        check(mixed.nodes[ai].openURL == beta && mixed.nodes[pi].openURL == nil,
+              "an entity opens its defining document, or nothing")
+        struct FakeAgents: SkyEntitySource {
+            let kind = SkyEntityKind.agent
+            let id: URL
+            func entities(in vault: KnowledgeVault) -> [SkyEntity] {
+                [SkyEntity(id: id, title: "Kept", preview: ""),
+                 SkyEntity(id: id, title: "Repeat", preview: ""),
+                 SkyEntity(id: SkyEntityKind.agent.identity("untitled")!, title: "  ", preview: ""),
+                 SkyEntity(id: SkyEntityKind.project.identity("stray")!, title: "Wrong kind", preview: "")]
+            }
+        }
+        check(SkyEntitySources.entities(in: vault, sources: [FakeAgents(id: agentID)]).map(\.title) == ["Kept"],
+              "sources keep only titled entities of their own kind, once")
+        let entitySky = NightSkyModel.preview(graph: mixed, minimumZoom: 0.1)
+        let projectsSystem = entitySky.system(of: ai)!
+        check(!entitySky.isNote(ai) && !entitySky.isNote(pi) && entitySky.isNote(mixed.nodes.firstIndex { $0.url == alpha }!)
+              && entitySky.openURL(ai) == beta && entitySky.openURL(pi) == nil,
+              "only notes can be linked; entities open their own file")
+        check(mixed.nodes[entitySky.orbits!.systems[projectsSystem].star].kind == .note,
+              "a solar system's star is a note while it has one; entities orbit it")
+        entitySky.beginLinkDrag(ai, at: .zero)
+        check(entitySky.linkDrag == nil, "a link drag cannot start from an agent")
+
         model.orbits?.settle()
         model.tick(now: 100, size: viewport)
         let selected = model.graph!.nodes.firstIndex { !$0.isRoot }!
@@ -260,7 +309,7 @@ def main() -> None:
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-enable-upcoming-feature", "NonisolatedNonsendingByDefault", "-parse-as-library",
-            str(APP / "Views/Knowledge/VaultTree.swift"), str(APP / "Views/Knowledge/Graph/SkyGraph.swift"),
+            str(APP / "Views/Knowledge/VaultTree.swift"), str(APP / "Views/Knowledge/Graph/SkyGraph.swift"), str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
             str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
