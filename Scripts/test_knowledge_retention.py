@@ -375,6 +375,25 @@ import Foundation
             let people = sky.orbits!.systems.indices.first { sky.systemName($0) == "People" }!
             sky.enterSystem(people)
             for _ in 0..<120 { sky.tick(now: now, size: size); now += 1.0 / 60 }
+            for n in ["Ravi", "Sana", "Theo"] {
+                try "# \(n)\n\nAbout \(n), who knows [[Mira]].".write(to: root.appendingPathComponent("People/\(n).md"), atomically: true, encoding: .utf8)
+            }
+            await sky.load(vault: KnowledgeVault.load()!)
+            for _ in 0..<30 { sky.tick(now: now, size: size); now += 1.0 / 60 }
+            func bodies() -> [URL: CGPoint] {
+                Dictionary(uniqueKeysWithValues: sky.graph!.nodes.indices.filter { sky.focusedSystem.map(sky.members(of:))?.contains($0) == true }
+                    .map { (sky.graph!.nodes[$0].url, sky.orbits!.pos[$0]) })
+            }
+            let star = sky.orbits!.systems[sky.focusedSystem!].star
+            let starURL = sky.graph!.nodes[star].url
+            let held = bodies()
+            let victim = held.keys.first { $0 != starURL && $0.lastPathComponent != "Omar.md" }!
+            try FileManager.default.removeItem(at: victim)
+            await sky.load(vault: KnowledgeVault.load()!)
+            let kept = bodies()
+            check(kept.count == held.count - 1 && kept.allSatisfy { url, p in held[url].map { hypot($0.x - p.x, $0.y - p.y) < 0.01 } ?? false }
+                  && sky.graph!.nodes[sky.orbits!.systems[sky.focusedSystem!].star].url == starURL,
+                  "deleting a planet leaves every other body of its solar system exactly where it was")
             try FileManager.default.removeItem(at: root.appendingPathComponent("People/Omar.md"))
             await sky.load(vault: KnowledgeVault.load()!)
             var drift: CGFloat = 0
@@ -394,11 +413,15 @@ import Foundation
                 Dictionary(uniqueKeysWithValues: sky.orbits!.systems.indices.map { (sky.systemName($0)!, sky.orbits!.systemCenter($0)) })
             }
             let placed = centers()
+            func hues() -> [String: Int] { Dictionary(uniqueKeysWithValues: sky.graph!.domains.indices.map { (sky.graph!.domains[$0], sky.graph!.hue($0)) }) }
+            let huesBefore = hues()
             for n in ["Rome", "Oslo", "Nara"] { try FileManager.default.removeItem(at: root.appendingPathComponent("Travel/\(n).md")) }
             await sky.load(vault: KnowledgeVault.load()!)
             let after = centers()
             check(placed.allSatisfy { name, c in after[name].map { hypot($0.x - c.x, $0.y - c.y) < 0.5 } ?? false },
                   "deleting notes never reshuffles the galaxy's solar systems")
+            check(hues() == huesBefore && Set(huesBefore.values).count == huesBefore.count,
+                  "a solar system keeps its colour when deletions change which folder is biggest")
             for folder in ["People", "Ideas", "Travel"] { try FileManager.default.removeItem(at: root.appendingPathComponent(folder)) }
         }
         // Quick Notes: kept like the Notes app, out of the sky.

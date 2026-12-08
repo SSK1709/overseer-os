@@ -159,36 +159,32 @@ final class StarchartOrbits {
             let slots = max(domains.count, 1)
             let arcRoom = 2 * .pi * r / CGFloat(slots) * 0.42
             for (j, d) in domains.enumerated() {
-                let star = members[d][0]
-                let planets = Array(members[d].dropFirst())
-                let wanted = 16 + 5.2 * CGFloat(planets.count)
-                let extent = max(18, min(wanted, 84, radialRoom, arcRoom))
+                let wanted = 16 + 5.2 * CGFloat(members[d].count - 1)
+                let cap = min(84, radialRoom, arcRoom)
                 let angle = -Double.pi / 2 + 2 * .pi * Double(j) / Double(slots) + Double(b) * .pi / Double(slots)
-                systemOf[star] = systems.count
-                for (k, p) in planets.enumerated() {
-                    systemOf[p] = systems.count
-                    orbits[p] = Self.planetOrbit(graph.nodes[p], k: k, of: planets.count, extent: extent)
-                }
-                systems.append(StarchartSystem(domain: d, star: star, planets: planets, band: r, angle: angle, extent: extent))
+                let placed = Self.placeSystem(members[d], name: graph.domains[d], graph: graph, previous: previous,
+                                              extent: max(18, min(wanted, cap)), cap: max(18, cap), orbits: &orbits)
+                systemOf[placed.star] = systems.count
+                for p in placed.planets { systemOf[p] = systems.count }
+                systems.append(StarchartSystem(domain: d, star: placed.star, planets: placed.planets, band: r, angle: angle,
+                                               extent: placed.extent))
             }
         }
         // Detached systems: beyond the outermost band, up and to the left on screen, holding still.
         let diskEdge = (systems.map { $0.band + $0.extent }.max() ?? 330) + 95
         var parked: [Double: Int] = [:]                 // systems already parked at each angle
         for d in detached {
-            let star = members[d][0]
-            let angle = graph.nodes[star].kind == .wreck ? Self.derelictAngle : Self.detachedAngle
+            let angle = graph.nodes[members[d][0]].kind == .wreck ? Self.derelictAngle : Self.detachedAngle
             let j = parked[angle, default: 0]
             parked[angle] = j + 1
-            let planets = Array(members[d].dropFirst())
-            let extent = max(30, min(16 + 7 * CGFloat(planets.count), 96))
-            systemOf[star] = systems.count
-            for (k, p) in planets.enumerated() {
-                systemOf[p] = systems.count
-                orbits[p] = Self.planetOrbit(graph.nodes[p], k: k, of: planets.count, extent: extent)
-            }
+            let placed = Self.placeSystem(members[d], name: graph.domains[d], graph: graph, previous: previous,
+                                          extent: max(30, min(16 + 7 * CGFloat(members[d].count - 1), 96)), cap: 96,
+                                          orbits: &orbits)
+            let extent = placed.extent
+            systemOf[placed.star] = systems.count
+            for p in placed.planets { systemOf[p] = systems.count }
             let band = max(400, diskEdge) + 70 + extent + CGFloat(j) * (2 * extent + 40)
-            systems.append(StarchartSystem(domain: d, star: star, planets: planets, band: band,
+            systems.append(StarchartSystem(domain: d, star: placed.star, planets: placed.planets, band: band,
                                            angle: angle, extent: extent, fixed: true))
         }
         // Rogue bodies: top-level notes outside any folder, on their own ring near the hole.
@@ -207,6 +203,35 @@ final class StarchartOrbits {
         reachRadius = max(outerRadius, (systems.filter(\.fixed).map { $0.band + $0.extent + 30 }.max() ?? 0))
         pos = [CGPoint](repeating: .zero, count: count)
         recompute()
+    }
+
+    /// A system's star, planets and orbits. Against the sky it replaces (`previous`), a reload
+    /// changes only what changed: the star stays the star while it is still here, every surviving
+    /// planet keeps its own orbit, and only a new planet gets a fresh one. Without this, deleting
+    /// one note re-ranked every planet after it, and the whole system rearranged itself at once.
+    private static func placeSystem(_ members: [Int], name: String, graph: SkyGraph, previous: StarchartOrbits?,
+                                    extent fresh: CGFloat, cap: CGFloat, orbits: inout [StarchartOrbit?])
+        -> (star: Int, planets: [Int], extent: CGFloat) {
+        var star = members[0]
+        var old: StarchartSystem?
+        if let previous {
+            old = previous.systems.first { previous.graph.domains.indices.contains($0.domain) && previous.graph.domains[$0.domain] == name }
+            if let old, !graph.nodes[star].kind.isLandmark {
+                let url = previous.graph.nodes[old.star].url
+                if let kept = members.first(where: { graph.nodes[$0].url == url }) { star = kept }
+            }
+        }
+        let planets = members.filter { $0 != star }
+        let extent = old.map { min(max($0.extent, fresh), max($0.extent, cap)) } ?? fresh
+        var oldOrbit: [URL: StarchartOrbit] = [:]
+        if let previous, let old {
+            for p in old.planets { if let o = previous.orbits[p] { oldOrbit[previous.graph.nodes[p].url] = o } }
+        }
+        for (k, p) in planets.enumerated() {
+            orbits[p] = oldOrbit[graph.nodes[p].url] ?? planetOrbit(graph.nodes[p], k: k, of: planets.count, extent: extent)
+        }
+        let innermostFirst = planets.sorted { (orbits[$0]?.a ?? 0, $0) < (orbits[$1]?.a ?? 0, $1) }
+        return (star, innermostFirst, extent)
     }
 
     /// Planet k of m: richer planets orbit closer. Spacing fills the system's extent; phases are

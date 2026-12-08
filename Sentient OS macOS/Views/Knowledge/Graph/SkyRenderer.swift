@@ -21,7 +21,8 @@ struct SkyRenderer {
 
     typealias RGB = (r: Double, g: Double, b: Double)
 
-    /// Ten desaturated solar-system hues (assigned biggest-domain-first, wrapping if needed).
+    /// Ten desaturated solar-system hues, indexed by SkyGraph.hue(domain) (a system keeps its hue
+    /// across reloads; see NightSkyModel.load).
     /// Kept as components so cores can be mixed toward white without Color introspection.
     private static let palette: [RGB] = [
         (1.00, 0.80, 0.55),  // gold
@@ -168,7 +169,7 @@ struct SkyRenderer {
             guard alpha > 0.01, sim.systems.indices.contains(s) else { return }
             let sys = sim.systems[s]
             let c = sim.pos[sys.star]
-            let tint = domainColor(sys.domain, alpha: 1)
+            let tint = domainColor(model.graph?.hue(sys.domain) ?? sys.domain, alpha: 1)
             for p in sys.planets {
                 guard let o = sim.orbit(of: p) else { continue }
                 let path = orbitPath(o, around: c, transform: transform)
@@ -328,13 +329,13 @@ struct SkyRenderer {
                 let shading: GraphicsContext.Shading
                 if sinks {
                     let note = e.a == root ? e.b : e.a
-                    let c = domainColor(graph.nodes[note].domain, alpha: 0.9 * intensity)
+                    let c = domainColor(graph.hue(graph.nodes[note].domain), alpha: 0.9 * intensity)
                     shading = sinkingShading(from: pa, to: pb, outerColor: c, innerColor: c,
                                              fadeLength: fadeLength)
                 } else {
                     shading = .linearGradient(
-                        Gradient(colors: [domainColor(graph.nodes[e.a].domain, alpha: 0.9 * intensity),
-                                          domainColor(graph.nodes[e.b].domain, alpha: 0.9 * intensity)]),
+                        Gradient(colors: [domainColor(graph.hue(graph.nodes[e.a].domain), alpha: 0.9 * intensity),
+                                          domainColor(graph.hue(graph.nodes[e.b].domain), alpha: 0.9 * intensity)]),
                         startPoint: pa, endPoint: pb)
                 }
                 var wide = ctx
@@ -479,16 +480,16 @@ struct SkyRenderer {
             let haloR = r * (4.5 + 2.5 * s) * (1 + 0.9 * g) * CGFloat(isStar ? 1 - 0.3 * close : 1)
             let ha = (0.14 + 0.46 * s) * bright * boost * (1 + 1.6 * g) * point
             light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
-                .init(color: naniteColor(n.domain, richness: s, alpha: ha), location: 0),
-                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.45), location: 0.08),
-                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.14), location: 0.25),
-                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.04), location: 0.5),
+                .init(color: naniteColor(graph.hue(n.domain), richness: s, alpha: ha), location: 0),
+                .init(color: naniteColor(graph.hue(n.domain), richness: s, alpha: ha * 0.45), location: 0.08),
+                .init(color: naniteColor(graph.hue(n.domain), richness: s, alpha: ha * 0.14), location: 0.25),
+                .init(color: naniteColor(graph.hue(n.domain), richness: s, alpha: ha * 0.04), location: 0.5),
                 .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: haloR))
 
             drawChangedBreath(light, n: n, at: p, r: r, t: t, alpha: dim * starReveal)
 
             if isStar {
-                drawSpikes(light, at: p, r: r, domain: n.domain, s: s,
+                drawSpikes(light, at: p, r: r, domain: graph.hue(n.domain), s: s,
                            alpha: (0.6 + 0.3 * s) * bright * (1 + 0.8 * g),
                            breathe: 1 + 0.06 * sin(t * 0.7 + n.twinklePhase), glow: g, sharp: 0.5 + 0.5 * close)
             }
@@ -501,17 +502,17 @@ struct SkyRenderer {
             let coreStops: [Gradient.Stop] = [
                 .init(color: .white.opacity(ca), location: 0),
                 .init(color: .white.opacity(ca * (0.62 + 0.3 * hot)), location: 0.07 + 0.12 * hot),
-                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.5), location: 0.2 + 0.15 * hot),
-                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.18), location: 0.45 + 0.1 * hot),
-                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.05), location: 0.72),
-                .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)]
+                .init(color: coreColor(graph.hue(n.domain), richness: s, alpha: ca * 0.5), location: 0.2 + 0.15 * hot),
+                .init(color: coreColor(graph.hue(n.domain), richness: s, alpha: ca * 0.18), location: 0.45 + 0.1 * hot),
+                .init(color: coreColor(graph.hue(n.domain), richness: s, alpha: ca * 0.05), location: 0.72),
+                .init(color: coreColor(graph.hue(n.domain), richness: s, alpha: 0), location: 1)]
             light.fill(circle(p, coreR), with: .radialGradient(Gradient(stops: coreStops),
                 center: p, startRadius: 0, endRadius: coreR))
 
             // Up close, a planet is an ethereal hexagon, its lit edge facing its star.
             if close > 0.02, !isStar, let si = systemIndex, sim.systems.indices.contains(si) {
                 let star = model.toScreen(sim.pos[sim.systems[si].star], size: size)
-                drawHexNode(ctx, at: p, r: r * 1.05, toward: star, domain: n.domain, richness: s,
+                drawHexNode(ctx, at: p, r: r * 1.05, toward: star, domain: graph.hue(n.domain), richness: s,
                             spin: sim.spinPhase(i), t: t, phase: n.twinklePhase, glow: g,
                             alpha: close * dim * starReveal)
             }

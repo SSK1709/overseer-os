@@ -243,8 +243,9 @@ final class NightSkyModel: ObservableObject {
             if !preservesPreviewGraph { clearVault() }
             return
         }
-        let g = await Task.detached(priority: .userInitiated) { SkyGraph.build(from: vault) }.value
+        var g = await Task.detached(priority: .userInitiated) { SkyGraph.build(from: vault) }.value
         guard !Task.isCancelled, revision == loadRevision else { return }
+        g.hues = SkyGraph.hues(for: g.domains, previous: graph)   // a system keeps its colour
         preservesPreviewGraph = false
         let oldGraph = graph, oldPos = orbits?.pos
         let focusedDomain = focusedSystem.flatMap { orbits?.systems.indices.contains($0) == true ? orbits?.systems[$0].domain : nil }

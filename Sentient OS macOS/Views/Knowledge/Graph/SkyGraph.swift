@@ -57,6 +57,26 @@ struct SkyGraph {
     let edges: [SkyEdge]
     let adjacency: [[Int]]       // node index → neighbor node indices
     let domains: [String]        // solar-system names, biggest first
+    /// Each domain's palette slot. A fresh graph colours biggest-first; NightSkyModel.load carries
+    /// the previous sky's slots over by name, so a system keeps its colour when notes come and go.
+    var hues: [Int] = []
+    func hue(_ d: Int) -> Int { hues.indices.contains(d) ? hues[d] : d }
+
+    /// Slots for `domains`: a name the previous graph had keeps its slot, the rest take the lowest
+    /// free ones, biggest first.
+    static func hues(for domains: [String], previous: SkyGraph?) -> [Int] {
+        guard let previous else { return Array(domains.indices) }
+        var slot: [String: Int] = [:]
+        for (d, name) in previous.domains.enumerated() { slot[name] = previous.hue(d) }
+        var taken = Set(domains.compactMap { slot[$0] })
+        var next = 0
+        return domains.map { name in
+            if let s = slot[name] { return s }
+            while taken.contains(next) { next += 1 }
+            taken.insert(next)
+            return next
+        }
+    }
     let rootIndex: Int?          // the README's node index, if the vault has one
     let maxDegree: Int           // for star-brightness normalization (≥ 1)
 

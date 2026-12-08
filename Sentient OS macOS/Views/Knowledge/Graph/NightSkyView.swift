@@ -53,7 +53,7 @@ struct NightSkyView: View {
         let ready: Bool
         let active: Bool
         let agents: Int          // AgentScheduler.revision: an agent was approved, paused or ran
-        let notes: Int           // a note was deleted or reborn: the Derelict changes
+        let notes: [URL]         // which notes exist: one deleted or reborn (even as another is added) reloads the sky
     }
 
     /// Read when the obelisk's panel opens, and again whenever an agent changes (not per frame).
@@ -182,7 +182,7 @@ struct NightSkyView: View {
         // Starchart as the window's default, this view mounts before the async vault
         // scan finishes, so the graph must build the moment the vault lands.
         .task(id: LoadKey(root: vault?.root, ready: entranceReady, active: isActive,
-                           agents: AgentScheduler.shared.revision, notes: vault?.allNotes.count ?? 0)) {
+                           agents: AgentScheduler.shared.revision, notes: vault?.allNotes.map(\.url) ?? [])) {
             guard entranceReady, isActive else { return }
             await model.load(vault: vault)
         }
