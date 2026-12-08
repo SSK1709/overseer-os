@@ -169,6 +169,17 @@ then fades in. More than 12 at once is a bulk change (the knowledge update) and 
 static sky (animations off) skips it. Right-click a note → Move to Trash… sends it to the macOS
 Trash as a recorded change (History shows it), so it dissolves and can be reborn.
 
+**Coalescing.** The other way round: an agent that appears in the sky (created from New Agent… or
+the obelisk, reborn, renamed) gathers out of light where it will be (`NightSkyModel.spawnBirths`,
+drawn by `SkyRenderer.drawBirths`). For 2 s, 44 motes spiral in on tightening curves with short
+trails, a stream of cyan light runs to it from the obelisk along a bowed path, and a core gathers
+and brightens; then a white flash and a ring as the body forms (`birthReveal` fades the body, its
+attention ring and its name in around the flash), and a few sparks settle by 3.8 s. The obelisk
+glows with it (`birthGlow`: rising with the light, peaking at the flash, easing back; added to its
+glow in `drawStars` plus a bloom), and its `.obelisk` sound plays as it starts. It waits for the sky
+to be showing (like dissolving), never runs on the first load, and skips more than 6 at once or a
+static sky.
+
 **Quick Notes.** Under the top-right "The Starchart" capsule sits a "Quick Notes" capsule of the
 same look; it drops down `QuickNotesPanel`, laid out like the iPhone's Notes app: a large title,
 search (every word, case ignored), sections (Pinned, Today, Yesterday, Previous 7 Days, Previous 30

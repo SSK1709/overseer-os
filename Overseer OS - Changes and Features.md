@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (Sidekick runs agents; pages open in the running browser).
+Last updated: 8 December 2026 (new agents coalesce out of light).
 
 ---
 
@@ -139,7 +139,10 @@ turning round it), **projects** (four corner brackets), the **obelisk** at the c
 Agents system, the **Derelict** wreck, and **lost notes** (section 12).
 
 ### How to use it
-- **Agents** appear in the system their contract names (section 11).
+- **Agents** appear in the system their contract names (section 11). A new one doesn't just pop in:
+  it coalesces out of light. Motes spiral in to where it will be while a stream of light runs to it
+  from the obelisk, which glows brighter as the light gathers; then a flash, a ring, and the agent is
+  there. About 4 seconds.
 - **Projects:** create `Overseer Projects/<Name>.md` with frontmatter such as
   `system: Career and Projects` and `status: planned`. It appears in that solar system as a project.
 - **Agents already running on your Mac** outside Sentient (your scheduled scripts in
@@ -155,9 +158,12 @@ Every body has an identity URL whose scheme says what it is: `file:` notes, `ove
 non-note bodies off the main thread at each graph build; each joins the system it names and moves
 exactly like a note. The Agents system is held out of orbit, beyond the disk at the upper left, and
 doesn't turn. The obelisk's inscription is written by one model run whenever its agents change, and
-cached.
+cached. New agents are found by comparing the sky before and after a reload; the animation
+waits until the sky is showing and is skipped on the first load, with animations off, or for more
+than 6 at once.
 
 ### Possible next steps
+- The same coalescing for new projects and notes created from Sentient.
 - Project bodies that show status (planned, active, done) by colour, with a progress ring.
 - Projects that form on their own from notes and apps used together (the plan's "emergent projects").
 - Clicking an outside agent to open its script or log.

@@ -206,6 +206,9 @@ last report's first line. Opening an agent opens its contract. Right-click: Appr
 Pause, Resume, "Waiting to run…" with Cancel Run, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
 the template and opens it.
 
+A new agent coalesces out of light in its place, with light streaming to it from the obelisk, which
+glows in step (see Coalescing in `Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md`).
+
 An agent waiting for approval pulses (`SkyNode.needsAttention`, from the entity; `SkyRenderer`
 beats its glow) and gets the amber attention ring. Every waiting body keeps one shared beat
 (`NightSkyModel.attentionPeriod`, 2.2 s): its ring is born on the beat, and the `.nextNode` chime
