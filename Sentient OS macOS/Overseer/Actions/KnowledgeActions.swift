@@ -11,7 +11,7 @@
 import Foundation
 
 nonisolated enum KnowledgeActions {
-    static let all: [OverseerAction] = [showNotes, openHistory, openReview, changes, noteHistory, restoreNote, linkNotes, addNote]
+    static let all: [OverseerAction] = [showNotes, openHistory, openReview, changes, noteHistory, restoreNote, linkNotes, addNote, insights]
 
     private static var noteProperty: [String: Any] { ["type": "string", "minLength": 1, "maxLength": 500,
         "description": "A vault-relative path such as \"Projects/Atlas.md\", or a note's exact title."] }
@@ -64,6 +64,16 @@ nonisolated enum KnowledgeActions {
             await context.ui.showReview()
             return try OverseerJSON.encode(["displayed": true, "awaiting_review": pending.count,
                                             "notes": pending.prefix(20).map { ["path": $0.path, "change": $0.kind.rawValue] }])
+        })
+
+    static let insights = OverseerAction(
+        name: "overseer_knowledge_insights", risk: .read,
+        summary: "What Sentient noticed reading the whole knowledge base: notes that should link to each other, possible duplicates, facts that may be out of date, emerging topics across solar systems, and a one-line summary of each solar system. Each suggestion is checked against the notes as they are now. Changes nothing.",
+        properties: { [:] },
+        required: [],
+        perform: { data, context in
+            _ = try OverseerArguments(data, allowed: [])
+            return try OverseerJSON.encode(KnowledgeInsights.json(KnowledgeInsights.current(root: context.root)))
         })
 
     // MARK: Read the Chronicle

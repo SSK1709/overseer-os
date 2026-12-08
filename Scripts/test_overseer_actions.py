@@ -15,6 +15,11 @@ APP = ROOT / "Sentient OS macOS"
 FIXTURE = r'''
 import Foundation
 
+nonisolated enum WritingStyle { static let fileName = ".fixture-writing-style.md" }
+nonisolated enum AgentContract { static let folder = "Agents" }
+enum ProjectSkySource { nonisolated static let folder = "Overseer Projects" }
+extension URL { nonisolated static var sentientSupport: URL { FileManager.default.temporaryDirectory.appendingPathComponent("overseer-test-support-\(ProcessInfo.processInfo.processIdentifier)") } }
+
 @MainActor final class FakeUI: OverseerInterface {
     var editorBusy = false
     var shown: [([URL], URL?)] = []
@@ -65,7 +70,7 @@ import Foundation
 
         // Registry shape: every action listed with a risk-labelled schema.
         let schemas = OverseerActionRegistry.schemas
-        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 8, "schema count")
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 9, "schema count")
         check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
         check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
         for schema in schemas {
@@ -306,6 +311,19 @@ import Foundation
         check(await fails("overseer_add_note", ["kind": "quick", "text": "x"], context) { $0 == .editorBusy }, "busy editor")
         ui.editorBusy = false
         check(OverseerActionRegistry.instructions.contains("A solar system note or a quick note?"), "Sidekick asks which kind")
+        // Knowledge insights: read-only, the stored reading as it stands against the notes.
+        try? fm.removeItem(at: KnowledgeInsights.folder)
+        let none = try await call("overseer_knowledge_insights", [:], context)
+        check(none["read"] as? Bool == false, "insights before any reading say so")
+        KnowledgeInsights.store(.init(fingerprint: "x", written: Date(), notesRead: 2,
+                                      links: [.init(from: "Projects/Atlas.md", to: "Projects/Launch Plan.md", why: "Same launch."),
+                                              .init(from: "Projects/Atlas.md", to: "Projects/Gone.md", why: "No such note.")]))
+        let insights = try await call("overseer_knowledge_insights", [:], context)
+        check((insights["missing_links"] as? [[String: Any]])?.map { $0["to"] as? String } == ["Projects/Launch Plan.md"],
+              "insights name only notes that exist (\(insights))")
+        check(OverseerActionRegistry.all.first { $0.name == "overseer_knowledge_insights" }?.risk == .read
+              && OverseerActionRegistry.instructions.contains("overseer_knowledge_insights"), "insights are a read action Sidekick is told about")
+        try? fm.removeItem(at: KnowledgeInsights.folder)
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -318,7 +336,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
-                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/OverseerContext.swift"),
+                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),
                     str(APP / "Overseer/OverseerPresence.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),

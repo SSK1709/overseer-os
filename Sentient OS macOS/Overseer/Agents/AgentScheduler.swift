@@ -8,6 +8,8 @@
 //  agent behind the same lock. A scheduled run missed by more than six hours (the Mac was off) is
 //  skipped, not run late. Also the commands the Starchart offers on an agent: approve, run, pause,
 //  resume, and New Agent.
+//  Also reads the knowledge base for insights (KnowledgeInsights) when the notes changed and the
+//  last reading is old enough, behind the same lock.
 //  The live calls are here: `callModel`, a read-only hermetic structured run over the vault, and
 //  `runClaudeCode`, the user's own Claude Code for agents with engine: claude-code.
 //  Started from AppState.startAfterHome. Doc: Overseer/Agents/Documentation - Agents.md
@@ -31,6 +33,9 @@ import Observation
     /// The obelisk's last attempt (fingerprint, when), so a failing model isn't asked every minute.
     @ObservationIgnored private var obeliskAttempt: (String, Date)?
     @ObservationIgnored private var obeliskForced = false
+    /// Knowledge insights' last attempt, and a Refresh waiting for the lock.
+    @ObservationIgnored private var insightsAttempt: (String, Date)?
+    @ObservationIgnored private var insightsForced = false
 
     private var root: URL { VaultGenerator.vaultRoot }
 
@@ -72,6 +77,7 @@ import Observation
             }
         }
         writeObeliskIfStale(now: now)
+        readInsightsIfDue(now: now)
     }
 
     // MARK: The obelisk's inscription
@@ -122,6 +128,56 @@ import Observation
         obeliskForced = true
         tick()
     }
+
+    // MARK: Knowledge insights
+
+    /// Read the whole knowledge base for insights (KnowledgeInsights) when the notes changed and the
+    /// last reading is old enough, or on Refresh: one model run, behind the same lock as agent runs.
+    private func readInsightsIfDue(now: Date) {
+        guard running == nil else { return }
+        let cached = KnowledgeInsights.cached()
+        if !insightsForced, let cached, now.timeIntervalSince(cached.written) < KnowledgeInsights.minInterval { return }
+        let notes = KnowledgeInsights.corpus(root: root)
+        let fingerprint = KnowledgeInsights.fingerprint(notes)
+        if insightsForced {
+            insightsForced = false
+            guard notes.count >= 2 else { return }
+        } else {
+            guard KnowledgeInsights.due(fingerprint: fingerprint, notes: notes.count, cached: cached, now: now) else { return }
+            if let (last, at) = insightsAttempt, last == fingerprint, now.timeIntervalSince(at) < 3600 { return }
+        }
+        insightsAttempt = (fingerprint, now)
+        running = KnowledgeInsights.title
+        Log("Agents: reading the knowledge base for insights (\(notes.count) notes)")
+        changed()
+        task = Task { [weak self] in
+            let request = AgentRunner.Request(prompt: KnowledgeInsights.prompt(notes, now: Date()), schema: KnowledgeInsights.schema,
+                                              web: false, root: AgentScheduler.obeliskScratch, timeout: 600)
+            var found: Int?
+            if let raw = try? await AgentScheduler.callModel(request, hermetic: true, feature: "knowledge-insights"),
+               let insights = KnowledgeInsights.parse(raw, notes: notes, fingerprint: fingerprint, now: Date()) {
+                KnowledgeInsights.store(insights)
+                found = insights.count
+            }
+            Log("Agents: knowledge insights \(found.map { "read, \($0) suggestion(s)" } ?? "failed")")
+            guard let self else { return }
+            self.running = nil
+            self.task = nil
+            self.changed()
+            self.tick()
+        }
+    }
+
+    /// The Insights drop-down's Refresh: read the knowledge base again as soon as the lock is free.
+    func refreshInsights() {
+        insightsForced = true
+        tick()
+    }
+
+    /// A suggestion was acted on or dismissed: everything showing insights reloads.
+    func insightsChanged() { changed() }
+
+    var readingInsights: Bool { running == KnowledgeInsights.title }
 
     private func launch(_ contract: AgentContract) {
         running = contract.name
@@ -279,5 +335,8 @@ import Observation
     }
 
     /// Factory reset: forget approvals and runs (the vault, and so the contracts, goes separately).
-    static func eraseForReset() { AgentRegistry.shared.wipe() }
+    static func eraseForReset() {
+        AgentRegistry.shared.wipe()
+        try? FileManager.default.removeItem(at: KnowledgeInsights.folder)
+    }
 }

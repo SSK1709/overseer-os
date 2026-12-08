@@ -930,6 +930,9 @@ struct KnowledgeView: View {
                                      exists: { vault?.resolve($0) != nil },
                                      onNavigate: { title in if let u = vault?.resolve(title) { requestFollow(u) } },
                                      onExternal: { NSWorkspace.shared.open($0) })
+                        if let sel = selection, let root = vault?.root {
+                            RelatedNotesView(url: sel, root: root, onOpen: { requestFollow($0) })
+                        }
                     }
                     .frame(maxWidth: 720, alignment: .leading)
                     .padding(.horizontal, 46).padding(.top, 18).padding(.bottom, 90)

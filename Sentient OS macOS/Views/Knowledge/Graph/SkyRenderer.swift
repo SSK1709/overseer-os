@@ -318,6 +318,20 @@ struct SkyRenderer {
         ctx.stroke(same, with: .color(.white.opacity(0.075 * reveal * dim * away)), lineWidth: 0.8)
         ctx.stroke(cross, with: .color(.white.opacity(0.05 * reveal * dim * away)), lineWidth: 0.8)
 
+        // Ghost threads: links the knowledge insights suggest, faint and dashed.
+        if !model.ghostLinks.isEmpty {
+            var ghosts = Path()
+            var vis = 0.0
+            for (a, b) in model.ghostLinks where sim.pos.indices.contains(a) && sim.pos.indices.contains(b) {
+                let pa = model.toScreen(sim.pos[a], size: size), pb = model.toScreen(sim.pos[b], size: size)
+                guard (pb - pa).length > 2 else { continue }
+                ghosts.move(to: pa); ghosts.addLine(to: pb)
+                vis = max(vis, min(systemVisibility(a, model: model), systemVisibility(b, model: model)))
+            }
+            ctx.stroke(ghosts, with: .color(Color(red: 0.78, green: 0.86, blue: 1).opacity(0.22 * reveal * dim * max(vis, away))),
+                       style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [2.5, 5]))
+        }
+
         // Ignited threads: the focused star's edges light up as domain→domain gradients.
         func ignite(_ center: Int, intensity: Double) {
             guard intensity > 0.02 else { return }
@@ -487,6 +501,7 @@ struct SkyRenderer {
                 .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: haloR))
 
             drawChangedBreath(light, n: n, at: p, r: r, t: t, alpha: dim * starReveal)
+            if model.staleFacts[i] != nil { drawStaleMark(ctx, at: p, r: r, alpha: dim * starReveal) }
 
             if isStar {
                 drawSpikes(light, at: p, r: r, domain: graph.hue(n.domain), s: s,
@@ -1257,6 +1272,13 @@ struct SkyRenderer {
         light.fill(circle(p, aR), with: .radialGradient(
             Gradient(colors: [Color(red: dawn.r, green: dawn.g, blue: dawn.b, opacity: aA), .clear]),
             center: p, startRadius: 0, endRadius: aR))
+    }
+
+    /// Knowledge insights think a fact in this note may be out of date: a thin, broken amber ring.
+    private static func drawStaleMark(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, alpha: Double) {
+        let ringR = max(r * 2.2, 6)
+        ctx.stroke(circle(p, ringR), with: .color(Color(red: 1, green: 0.74, blue: 0.32).opacity(0.45 * alpha)),
+                   style: StrokeStyle(lineWidth: 0.9, dash: [ringR * 0.5, ringR * 0.35]))
     }
 
     /// Diffraction spikes: four long rays plus four short diagonals, each a thin tapered sliver

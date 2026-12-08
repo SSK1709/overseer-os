@@ -394,6 +394,19 @@ import Foundation
             check(kept.count == held.count - 1 && kept.allSatisfy { url, p in held[url].map { hypot($0.x - p.x, $0.y - p.y) < 0.01 } ?? false }
                   && sky.graph!.nodes[sky.orbits!.systems[sky.focusedSystem!].star].url == starURL,
                   "deleting a planet leaves every other body of its solar system exactly where it was")
+            // Knowledge insights in the sky: ghost threads, out-of-date marks, the system's summary.
+            let folks = sky.graph!.nodes.indices.filter { sky.graph!.nodes[$0].kind == .note && sky.graph!.nodes[$0].url.path.contains("/People/") }
+            let pa = "People/" + sky.graph!.nodes[folks[0]].url.lastPathComponent, pb = "People/" + sky.graph!.nodes[folks[1]].url.lastPathComponent
+            sky.setInsights(.init(fingerprint: "x", written: Date(), notesRead: 5,
+                                  links: [.init(from: pa, to: pb, why: "Friends."), .init(from: pa, to: "People/Nobody.md", why: "Gone.")],
+                                  stale: [.init(note: pb, fact: "Lives in Rome", why: "Moved.")],
+                                  systems: [.init(system: "People", summary: "Your folks.")]), root: root)
+            check(sky.ghostLinks.count == 1 && sky.ghostLinks[0] == (folks[0], folks[1]) && sky.staleFacts == [folks[1]: "Lives in Rome"]
+                  && sky.systemSummary(sky.focusedSystem!) == "Your folks.", "insights become ghost threads, out-of-date marks and a summary")
+            await sky.load(vault: KnowledgeVault.load()!)
+            check(sky.ghostLinks.count == 1 && sky.staleFacts.count == 1, "insights are matched to the bodies again on every load")
+            sky.setInsights(nil, root: root)
+            check(sky.ghostLinks.isEmpty && sky.staleFacts.isEmpty && sky.systemSummary(sky.focusedSystem!) == nil, "no insights, no marks")
             try FileManager.default.removeItem(at: root.appendingPathComponent("People/Omar.md"))
             await sky.load(vault: KnowledgeVault.load()!)
             var drift: CGFloat = 0
@@ -482,7 +495,7 @@ def main() -> None:
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-enable-upcoming-feature", "NonisolatedNonsendingByDefault", "-parse-as-library",
             str(APP / "Views/Knowledge/VaultTree.swift"), str(APP / "Views/Knowledge/Graph/SkyGraph.swift"), str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
-            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"),
+            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
             str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),

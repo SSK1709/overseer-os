@@ -17,6 +17,8 @@ APP = ROOT / "Sentient OS macOS"
 FIXTURE = r'''
 import Foundation
 
+nonisolated enum WritingStyle { static let fileName = ".fixture-writing-style.md" }
+
 extension URL { nonisolated static var sentientSupport: URL { FileManager.default.temporaryDirectory } }
 struct KnowledgeVault { let root: URL; var titleIndex: [String: URL] = [:] }
 extension Chronicle { nonisolated static let shared = Chronicle(directory: FileManager.default.temporaryDirectory.appendingPathComponent("agents-test-chronicle-\(ProcessInfo.processInfo.processIdentifier)")) }
@@ -505,7 +507,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
                     str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
                     str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Agents/ObeliskCommand.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
-                    str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
+                    str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),

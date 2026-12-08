@@ -28,6 +28,9 @@ nonisolated enum OverseerActionRegistry {
       see or browse a note's history themselves ("show me the history of X").
     - overseer_show_notes: open Knowledge with the notes lit in the Starchart. Use it only when
       the user wants to see notes, never in the middle of work in another app.
+    - overseer_knowledge_insights: suggested links, possible duplicates, facts that may be out of date,
+      emerging topics and a summary of each solar system. Use it for "what's out of date in my notes",
+      "what should I connect", "what are my notes about". Suggest; link only if the user asks.
     - overseer_restore_note and overseer_link_notes change notes. Use them only when the user asked for
       that change, and report exactly what the result says changed.
     - overseer_add_note adds a note. When the user asks you to add, make or jot down a note and hasn't

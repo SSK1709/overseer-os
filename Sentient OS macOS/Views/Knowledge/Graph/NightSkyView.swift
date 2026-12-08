@@ -60,6 +60,7 @@ struct NightSkyView: View {
     @State private var obeliskReport: AgentObelisk.Report?
     /// The Quick Notes drop-down under "The Starchart" capsule (QuickNotesPanel).
     @State private var quickNotesOpen = false
+    @State private var insightsOpen = false
 
     private func readObeliskReport() {
         obeliskReport = model.obeliskOpen ? AgentObelisk.report(root: VaultGenerator.vaultRoot,
@@ -176,7 +177,7 @@ struct NightSkyView: View {
             if inside { model.didEnter() } else { model.didExit() }
         }
         .onDisappear { model.didExit() }
-        .onChange(of: model.obeliskOpen) { _, open in readObeliskReport(); if open { quickNotesOpen = false } }
+        .onChange(of: model.obeliskOpen) { _, open in readObeliskReport(); if open { quickNotesOpen = false; insightsOpen = false } }
         .onChange(of: AgentScheduler.shared.revision) { _, _ in if model.obeliskOpen { readObeliskReport() } }
         // Reruns on every sky entry (silent refresh) AND when the vault first arrives — with the
         // Starchart as the window's default, this view mounts before the async vault
@@ -185,6 +186,10 @@ struct NightSkyView: View {
                            agents: AgentScheduler.shared.revision, notes: vault?.allNotes.map(\.url) ?? [])) {
             guard entranceReady, isActive else { return }
             await model.load(vault: vault)
+            guard let root = vault?.root else { return }
+            let insights = await Task.detached(priority: .utility) { KnowledgeInsights.current(root: root) }.value
+            guard !Task.isCancelled else { return }
+            model.setInsights(insights, root: root)
         }
     }
 
@@ -199,6 +204,14 @@ struct NightSkyView: View {
                     Text(name)
                         .font(.system(size: 16))
                         .foregroundStyle(Theme.Ink.statusInk.opacity(0.85))
+                    if let summary = model.systemSummary(s) {
+                        Text(summary)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Theme.Ink.body)
+                            .frame(maxWidth: 340, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .transition(.opacity)
+                    }
                 } else {
                     MonoCaps("The Starchart", size: 9, tracking: 3, color: Theme.Ink.label)
                     Text("Your life, from above.")
@@ -285,14 +298,27 @@ struct NightSkyView: View {
             }
             QuickNotesCapsule(open: quickNotesOpen) {
                 quickNotesOpen.toggle()
-                if quickNotesOpen { model.closeObelisk() }
+                if quickNotesOpen { model.closeObelisk(); insightsOpen = false }
             }
             if quickNotesOpen {
                 QuickNotesPanel(onClose: { quickNotesOpen = false })
                     .transition(.quickNotesUnfold)
             }
+            if commands != nil {
+                KnowledgeInsightsCapsule(open: insightsOpen, count: model.insights?.count ?? 0) {
+                    insightsOpen.toggle()
+                    if insightsOpen { model.closeObelisk(); quickNotesOpen = false }
+                }
+                if insightsOpen {
+                    KnowledgeInsightsPanel(onOpen: { url in insightsOpen = false; model.willOpen(); onOpen(url) },
+                                           onShow: { urls in insightsOpen = false; model.spotlight(urls) },
+                                           onClose: { insightsOpen = false })
+                        .transition(.quickNotesUnfold)
+                }
+            }
         }
         .animation(.spring(duration: 0.32, bounce: 0.12), value: quickNotesOpen)
+        .animation(.spring(duration: 0.32, bounce: 0.12), value: insightsOpen)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.top, 14).padding(.trailing, 18)
     }
@@ -565,6 +591,12 @@ private struct SkyHoverCard: View {
             if info.needsReview {
                 MonoCaps("AI change waiting for your review", size: 7.5, tracking: 1.5,
                          color: Color(red: 1, green: 0.74, blue: 0.32))
+            }
+            if let stale = info.stale {
+                VStack(alignment: .leading, spacing: 2) {
+                    MonoCaps("May be out of date", size: 7.5, tracking: 1.5, color: Color(red: 1, green: 0.74, blue: 0.32))
+                    Text("“\(stale)”").font(.system(size: 10.5).italic()).foregroundStyle(Theme.Ink.body).lineLimit(2)
+                }
             }
         }
         .padding(12)

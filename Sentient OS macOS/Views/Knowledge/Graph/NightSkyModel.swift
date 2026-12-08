@@ -49,6 +49,8 @@ struct SkyHoverInfo: Equatable {
     let preview: String
     let recentlyChanged: Bool
     var needsReview = false
+    /// Knowledge insights: a fact in this note that may be out of date.
+    var stale: String? = nil
     let anchor: CGPoint          // the star's screen position when hover began
     var kind: SkyEntityKind = .note
     /// The obelisk's card is wider and taller: its preview is the summary of every agent.
@@ -107,6 +109,13 @@ final class NightSkyModel: ObservableObject {
     // Notes that need the user (AI changes waiting for review): they pulse.
     private var attentionURLs: Set<URL> = []
     private(set) var attentionSet: Set<Int> = []
+    /// Knowledge insights (KnowledgeInsights): suggested links drawn as ghost threads, notes with a
+    /// fact that may be out of date, and each solar system's summary. Paths are matched to bodies on
+    /// every load.
+    private(set) var insights: KnowledgeInsights.Insights?
+    private var insightsRoot: URL?
+    private(set) var ghostLinks: [(Int, Int)] = []
+    private(set) var staleFacts: [Int: String] = [:]
 
     // Selection (indices of `selection` in the current graph) and the ⌥-drag link gesture.
     private(set) var selectedSet: Set<Int> = []
@@ -273,6 +282,7 @@ final class NightSkyModel: ObservableObject {
         resolveSpotlight()
         resolveSelection()
         resolveAttention()
+        resolveInsights()
     }
 
     private func clearVault() {
@@ -842,6 +852,7 @@ final class NightSkyModel: ObservableObject {
                                      preview: n.preview,
                                      recentlyChanged: n.recentlyChanged,
                                      needsReview: n.kind == .note && attentionSet.contains(h),
+                                     stale: staleFacts[h],
                                      anchor: toScreen(orbits.pos[h], size: size),
                                      kind: n.kind)
             if !n.isRoot { sound(.hover) }
@@ -910,7 +921,7 @@ final class NightSkyModel: ObservableObject {
     func hoverCardRect(in size: CGSize) -> CGRect? {
         guard let info = hoverInfo else { return nil }
         let w = min(info.isObelisk ? 300 : 250, max(1, size.width - 32))
-        let h: CGFloat = info.isObelisk ? 190 : (info.needsReview ? 126 : 112)
+        let h: CGFloat = info.isObelisk ? 190 : 112 + (info.needsReview ? 14 : 0) + (info.stale != nil ? 34 : 0)
         var x = info.anchor.x + 24
         if x + w > size.width - 16 { x = info.anchor.x - 24 - w }
         var y = info.anchor.y + 26
@@ -1059,6 +1070,29 @@ final class NightSkyModel: ObservableObject {
             sound(.nextNode)
         }
         redrawIfStatic()
+    }
+
+    // MARK: Knowledge insights
+
+    func setInsights(_ insights: KnowledgeInsights.Insights?, root: URL?) {
+        self.insights = insights
+        insightsRoot = root
+        resolveInsights()
+        redrawIfStatic()
+    }
+
+    /// A solar system's one-line summary, when the insights have one.
+    func systemSummary(_ s: Int) -> String? { systemName(s).flatMap { insights?.summary(of: $0) } }
+
+    private func resolveInsights() {
+        guard let graph, let insights, let root = insightsRoot?.standardizedFileURL else { ghostLinks = []; staleFacts = [:]; return }
+        var index: [URL: Int] = [:]
+        for i in graph.nodes.indices where graph.nodes[i].kind == .note { index[graph.nodes[i].url.standardizedFileURL] = i }
+        func body(_ path: String) -> Int? { index[root.appendingPathComponent(path).standardizedFileURL] }
+        ghostLinks = insights.links.compactMap { l in body(l.from).flatMap { a in body(l.to).map { (a, $0) } } }
+        var stale: [Int: String] = [:]
+        for s in insights.stale { if let i = body(s.note), stale[i] == nil { stale[i] = s.fact } }
+        staleFacts = stale
     }
 
     private func resolveAttention() {
