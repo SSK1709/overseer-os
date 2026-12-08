@@ -27,6 +27,37 @@ nonisolated enum SessionRecorder {
         return SessionMemory.json(briefing, log: log, remembersApps: false, now: Date(timeIntervalSince1970: 7300))
     }
 }
+import CoreGraphics
+final class WorkspaceManager {
+    static let shared = WorkspaceManager()
+    var workspaces: [Workspaces.Workspace] = []
+    var restores: [(UUID, Bool?)] = []
+    static func projects() -> [String] { ["Qahwa"] }
+    func setProject(_ id: UUID, _ project: String?) {
+        if let i = workspaces.firstIndex(where: { $0.id == id }) { workspaces[i].project = project }
+    }
+    func restore(_ id: UUID, hideOthers: Bool? = nil) async -> Workspaces.Report? {
+        guard let w = workspaces.first(where: { $0.id == id }) else { return nil }
+        restores.append((id, hideOthers))
+        var r = Workspaces.Report(name: w.name); r.windows = 2; r.placed = 1; r.unplaced = ["Xcode"]; r.notes = 1
+        return r
+    }
+    func saveCurrent(name: String, project: String? = nil, replacing: UUID? = nil) async -> Workspaces.Workspace? {
+        let live = [Workspaces.LiveApp(bundleID: "com.apple.TextEdit", name: "TextEdit",
+                                       windows: [.init(title: "Plan", document: "/tmp/Plan.txt", frame: CGRect(x: 0, y: 30, width: 600, height: 400))])]
+        if let replacing, let i = workspaces.firstIndex(where: { $0.id == replacing }) {
+            workspaces[i] = Workspaces.recapture(workspaces[i], apps: live, front: nil, notes: ["Projects/Atlas.md"], now: Date())
+            return workspaces[i]
+        }
+        let w = Workspaces.capture(name: name, project: project, apps: live, front: "com.apple.TextEdit", notes: [], now: Date())
+        workspaces.insert(w, at: 0)
+        return w
+    }
+    nonisolated static func sidekickJSON() async -> [String: Any] {
+        let list = await MainActor.run { shared.workspaces }
+        return Workspaces.json(list, accessibility: true)
+    }
+}
 extension URL { nonisolated static var sentientSupport: URL { FileManager.default.temporaryDirectory.appendingPathComponent("overseer-test-support-\(ProcessInfo.processInfo.processIdentifier)") } }
 
 @MainActor final class FakeUI: OverseerInterface {
@@ -79,7 +110,7 @@ extension URL { nonisolated static var sentientSupport: URL { FileManager.defaul
 
         // Registry shape: every action listed with a risk-labelled schema.
         let schemas = OverseerActionRegistry.schemas
-        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 10, "schema count")
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 13, "schema count")
         check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
         check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
         for schema in schemas {
@@ -340,6 +371,45 @@ extension URL { nonisolated static var sentientSupport: URL { FileManager.defaul
         check(await fails("overseer_since_you_left", ["x": 1], context) { if case .arguments = $0 { true } else { false } }, "since you left takes no arguments")
         check(OverseerActionRegistry.all.first { $0.name == "overseer_since_you_left" }?.risk == .read
               && OverseerActionRegistry.instructions.contains("overseer_since_you_left"), "since you left is a read action Sidekick is told about")
+        // Workspaces: list, save (no silent replace, projects must exist), restore by name.
+        let emptyList = try await call("overseer_workspaces", [:], context)
+        check((emptyList["workspaces"] as? [Any])?.isEmpty == true && emptyList["accessibility_allowed"] as? Bool == true, "no workspaces yet")
+        check(await fails("overseer_restore_workspace", ["name": "Thesis"], context) {
+            if case .failed(let d) = $0 { d.contains("no saved workspaces") } else { false } }, "restoring with none saved says so")
+        let savedW = try await call("overseer_save_workspace", ["name": "Thesis", "project": "qahwa"], context)
+        check(savedW["name"] as? String == "Thesis" && savedW["project"] as? String == "Qahwa" && savedW["replaced"] as? Bool == false,
+              "save links the project by its real name (\(savedW))")
+        check(await fails("overseer_save_workspace", ["name": "thesis"], context) {
+            if case .failed(let d) = $0 { d.contains("replace true") } else { false } }, "a same-named workspace isn't replaced silently")
+        check(await fails("overseer_save_workspace", ["name": "Other", "project": "Nope"], context) {
+            if case .failed(let d) = $0 { d.contains("Qahwa") } else { false } }, "an unknown project is refused, naming the real ones")
+        check(await fails("overseer_save_workspace", ["name": "Other", "replace": "yes"], context) {
+            if case .arguments = $0 { true } else { false } }, "replace must be a boolean")
+        let replaced = try await call("overseer_save_workspace", ["name": "THESIS", "replace": true], context)
+        check(replaced["replaced"] as? Bool == true && WorkspaceManager.shared.workspaces.count == 1
+              && WorkspaceManager.shared.workspaces[0].notes == ["Projects/Atlas.md"], "replace refills the same workspace")
+        let restoredW = try await call("overseer_restore_workspace", ["name": "thesis", "hide_others": true], context)
+        check(restoredW["windows_placed"] as? Int == 1 && restoredW["apps_not_placed"] as? [String] == ["Xcode"]
+              && (restoredW["summary"] as? String)?.contains("1 of 2 windows") == true, "restore reports what was placed (\(restoredW))")
+        check(WorkspaceManager.shared.restores.last?.1 == true, "hide_others is passed through")
+        _ = try await call("overseer_restore_workspace", ["name": "Thesis"], context)
+        check(WorkspaceManager.shared.restores.last?.1 == false, "others stay unless asked")
+        check(await fails("overseer_restore_workspace", ["name": "Nope"], context) {
+            if case .failed(let d) = $0 { d.contains("Thesis") } else { false } }, "an unknown name lists the saved ones")
+        let listed = try await call("overseer_workspaces", [:], context)
+        let entry = (listed["workspaces"] as? [[String: Any]])?.first
+        check(entry?["name"] as? String == "Thesis" && ((entry?["apps"] as? [[String: Any]])?.first?["documents"] as? [String]) == ["Plan.txt"],
+              "the list names apps and document file names (\(listed))")
+        let risks = Dictionary(uniqueKeysWithValues: OverseerActionRegistry.all.map { ($0.name, $0.risk) })
+        check(risks["overseer_workspaces"] == .read && risks["overseer_restore_workspace"] == .arrange && risks["overseer_save_workspace"] == .arrange
+              && OverseerActionRegistry.instructions.contains("overseer_restore_workspace"), "workspace actions' risks, and Sidekick is told about them")
+        // The palette offers workspaces.
+        let ws = [OverseerPalette.Workspace(id: UUID(), name: "Research", detail: "3 apps"), OverseerPalette.Workspace(id: UUID(), name: "Thesis", detail: "2 apps")]
+        func wtitles(_ q: String) -> [String] { OverseerPalette.items(for: q, notes: paletteNotes, pendingReviews: 0, workspaces: ws).map(\.title) }
+        check(wtitles("research").first == "Restore “Research”", "a workspace by name")
+        check(wtitles("restore th") == ["Restore “Thesis”"] && wtitles("workspaces").count == 2, "restore verb and the full list")
+        check(OverseerPalette.items(for: "thesis", notes: [], pendingReviews: 0, workspaces: ws).first?.action == .workspace(ws[1].id), "it restores that workspace")
+        check(wtitles("atlas") == titles("atlas"), "workspaces don't crowd notes they don't match")
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -354,6 +424,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Overseer/Actions/SessionActions.swift"), str(APP / "Overseer/Sessions/SessionMemory.swift"),
+                    str(APP / "Overseer/Actions/WorkspaceActions.swift"), str(APP / "Overseer/Workspaces/Workspaces.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),
                     str(APP / "Overseer/OverseerPresence.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),

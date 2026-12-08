@@ -11,7 +11,7 @@
 import Foundation
 
 nonisolated enum OverseerActionRegistry {
-    static let all: [OverseerAction] = KnowledgeActions.all + SessionActions.all
+    static let all: [OverseerAction] = KnowledgeActions.all + SessionActions.all + WorkspaceActions.all
     static var names: [String] { all.map(\.name) }
 
     static let instructions = """
@@ -34,6 +34,11 @@ nonisolated enum OverseerActionRegistry {
     - overseer_since_you_left: where the user left off and what happened while they were away (notes
       changed and by whom, agent runs, reviews waiting). Use it for "where was I", "what did I miss",
       "what was I working on". It knows apps and documents only if the user turned that on.
+    - overseer_workspaces lists the user's saved workspaces (apps, windows, documents and notes that
+      go together, some tied to a project). overseer_restore_workspace opens one: its apps and
+      documents, its windows back where they were, its notes in Knowledge. overseer_save_workspace
+      saves what's open now. Use them only when the user asks ("set up my thesis workspace", "save
+      this as Research"), never as a side effect; hide_others only if they asked for that too.
     - overseer_restore_note and overseer_link_notes change notes. Use them only when the user asked for
       that change, and report exactly what the result says changed.
     - overseer_add_note adds a note. When the user asks you to add, make or jot down a note and hasn't

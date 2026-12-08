@@ -376,10 +376,12 @@ final class CommandCoordinator {
     private(set) var paletteSelection: Int?
     @ObservationIgnored private var paletteNotes: [OverseerNotes.Note] = []
     @ObservationIgnored private var palettePendingReviews = 0
+    @ObservationIgnored private var paletteWorkspaces: [OverseerPalette.Workspace] = []
 
     /// Read the note titles and the review count once per field opening, off the main thread.
     private func loadPaletteSources() {
         let root = VaultGenerator.vaultRoot
+        paletteWorkspaces = WorkspaceManager.shared.workspaces.map { .init(id: $0.id, name: $0.name, detail: $0.detail) }
         Task { [weak self] in
             let (notes, pending) = await Task.detached(priority: .userInitiated) {
                 (OverseerNotes.list(root: root), Chronicle.shared.pendingReviews().count)
@@ -393,7 +395,8 @@ final class CommandCoordinator {
 
     private func refreshPalette() {
         let items = phase == .typing && !onboardingDemoArmed
-            ? OverseerPalette.items(for: notchDraft, notes: paletteNotes, pendingReviews: palettePendingReviews) : []
+            ? OverseerPalette.items(for: notchDraft, notes: paletteNotes, pendingReviews: palettePendingReviews,
+                                  workspaces: paletteWorkspaces) : []
         if items != paletteItems { paletteItems = items; paletteSelection = nil }
     }
 
@@ -426,6 +429,7 @@ final class CommandCoordinator {
         case .showInSky(let url): stage.spotlight(urls: [url], open: nil)
         case .starchart: stage.spotlight(urls: [], open: nil)
         case .review: stage.showReview()
+        case .workspace(let id): Task { await WorkspaceManager.shared.restore(id) }
         }
         return true
     }

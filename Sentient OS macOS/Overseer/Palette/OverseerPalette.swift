@@ -3,7 +3,7 @@
 //  Sentient OS macOS
 //
 //  The command palette in the notch: while the user types in Sidekick's field, a few matching
-//  notes and Sentient commands appear under it. ↓/↑ pick one and ⏎ runs it; with nothing picked,
+//  notes, saved workspaces and Sentient commands appear under it. ↓/↑ pick one and ⏎ runs it; with nothing picked,
 //  ⏎ still sends the text to Sidekick, so the palette never takes a request away. Matching is pure
 //  and fast (titles already in memory); running goes through OverseerStage like Sidekick's actions.
 //  Doc: Overseer/Documentation - Overseer (Actions).md
@@ -23,6 +23,7 @@ nonisolated enum OverseerPalette {
             case showInSky(URL)
             case starchart
             case review
+            case workspace(UUID)
         }
         let title: String
         let subtitle: String
@@ -35,8 +36,16 @@ nonisolated enum OverseerPalette {
             case .showInSky(let url): "sky:" + url.path
             case .starchart: "starchart"
             case .review: "review"
+            case .workspace(let id): "workspace:" + id.uuidString
             }
         }
+    }
+
+    /// A saved workspace, as the palette offers it (Overseer/Workspaces).
+    struct Workspace: Equatable, Sendable {
+        let id: UUID
+        let name: String
+        let detail: String
     }
 
     private struct Command {
@@ -45,7 +54,7 @@ nonisolated enum OverseerPalette {
     }
 
     /// Up to `maxRows` items for `query`, best first. Empty when the text looks like a request.
-    static func items(for query: String, notes: [OverseerNotes.Note], pendingReviews: Int) -> [Item] {
+    static func items(for query: String, notes: [OverseerNotes.Note], pendingReviews: Int, workspaces: [Workspace] = []) -> [Item] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2, trimmed.count <= maxQueryLength, !trimmed.contains("\n") else { return [] }
         let lower = trimmed.lowercased()
@@ -57,6 +66,14 @@ nonisolated enum OverseerPalette {
             ("find ", { item(.showInSky($0.url), $0, "Show in the Starchart", "sparkles") }),
             ("show ", { item(.showInSky($0.url), $0, "Show in the Starchart", "sparkles") }),
         ]
+        // "restore research" / "workspace research": only workspaces; "workspaces" alone lists them.
+        for prefix in ["restore ", "workspace "] where lower.hasPrefix(prefix) {
+            let rest = String(lower.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+            return workspaces.compactMap { w in score(rest, in: w.name.lowercased()).map { ($0, w) } }
+                .sorted { $0.0 > $1.0 }.prefix(maxRows).map { workspaceItem($0.1) }
+        }
+        if ["workspace", "workspaces"].contains(lower) { return workspaces.prefix(maxRows).map(workspaceItem) }
+
         for verb in verbs where lower.hasPrefix(verb.prefix) {
             let rest = String(lower.dropFirst(verb.prefix.count)).trimmingCharacters(in: .whitespaces)
             guard rest.count >= 2 else { return [] }
@@ -77,6 +94,9 @@ nonisolated enum OverseerPalette {
             if let score = command.words.compactMap({ score(lower, in: $0) }).max() {
                 results.append((score + 5, command.item))       // a named command beats a loose note match
             }
+        }
+        for w in workspaces {
+            if let score = score(lower, in: w.name.lowercased()) { results.append((score + 4, workspaceItem(w))) }
         }
         for note in ranked(notes, lower) {
             results.append((score(lower, in: note.title.lowercased()) ?? 0, item(.openNote(note.url), note, nil, "doc.plaintext")))
@@ -100,6 +120,10 @@ nonisolated enum OverseerPalette {
         if text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(query) }) { return 10 }
         if query.count >= 3, text.contains(query) { return 3 }
         return nil
+    }
+
+    private static func workspaceItem(_ w: Workspace) -> Item {
+        Item(title: "Restore “\(w.name)”", subtitle: "Workspace · " + w.detail, symbol: "square.stack.3d.up", action: .workspace(w.id))
     }
 
     private static func item(_ action: Item.Action, _ note: OverseerNotes.Note, _ verb: String?, _ symbol: String) -> Item {

@@ -389,6 +389,7 @@ struct HomeView: View {
                 .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
             if !kbOnly { proactiveDock }
             if !kbOnly { WelcomeBackCapsule() }   // Overseer: where you left off (Overseer/Sessions/)
+            if !kbOnly && !compact { WorkspacesCapsule() }   // Overseer: saved workspaces (Overseer/Workspaces/)
             Spacer()
             if !kbOnly && inConversation {
                 SidekickToolbarIconButton(symbol: "magnifyingglass") {

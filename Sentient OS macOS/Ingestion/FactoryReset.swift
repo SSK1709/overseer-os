@@ -75,6 +75,7 @@ enum FactoryReset {
         ChronicleRecorder.eraseForReset()              // the vault's history goes with it
         AgentScheduler.eraseForReset()                 // agent approvals and run state
         SessionRecorder.eraseForReset()                // where you left off, apps you used
+        WorkspaceManager.eraseForReset()               // saved workspaces
         ProactiveCycle.resetAll()
         Diagnostics.removeForCleanup(OutlookCalendarToolPolicy.pendingDirectory, phase: .reset, reason: "pending_actions")
         LifetimeStats.reset()

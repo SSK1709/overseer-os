@@ -14,6 +14,8 @@ import Foundation
 nonisolated enum OverseerRisk: String, Sendable {
     case read           // looks, changes nothing
     case interface      // moves Sentient's own windows; nothing on disk
+    case arrange        // opens apps and documents and moves their windows, or saves Sentient's
+                        // record of them (Workspaces); quits, closes and deletes nothing
     case reversible     // changes the knowledge base, always recorded in the Chronicle first
     case irreversible   // reserved: no action of this kind exists yet
 }
@@ -104,6 +106,14 @@ nonisolated struct OverseerArguments {
                   !text.isEmpty, text.count <= 500 else { throw OverseerActionError.arguments("\(key) entries must be short strings") }
             return text
         }
+    }
+
+    func optionalBool(_ key: String) throws -> Bool? {
+        guard let raw = values[key], !(raw is NSNull) else { return nil }
+        guard let number = raw as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+            throw OverseerActionError.arguments("\(key) must be true or false")
+        }
+        return number.boolValue
     }
 
     func optionalNumber(_ key: String, range: ClosedRange<Double>) throws -> Double? {

@@ -19,6 +19,15 @@ import Foundation
 
 nonisolated enum WritingStyle { static let fileName = ".fixture-writing-style.md" }
 nonisolated enum SessionRecorder { static func sidekickJSON() async -> [String: Any] { [:] } }
+final class WorkspaceManager {
+    static let shared = WorkspaceManager()
+    var workspaces: [Workspaces.Workspace] = []
+    static func projects() -> [String] { [] }
+    func setProject(_ id: UUID, _ project: String?) {}
+    func restore(_ id: UUID, hideOthers: Bool? = nil) async -> Workspaces.Report? { nil }
+    func saveCurrent(name: String, project: String? = nil, replacing: UUID? = nil) async -> Workspaces.Workspace? { nil }
+    nonisolated static func sidekickJSON() async -> [String: Any] { [:] }
+}
 
 extension URL { nonisolated static var sentientSupport: URL { FileManager.default.temporaryDirectory } }
 struct KnowledgeVault { let root: URL; var titleIndex: [String: URL] = [:] }
@@ -511,7 +520,8 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
-                    str(APP / "Overseer/Actions/SessionActions.swift"),
+                    str(APP / "Overseer/Actions/SessionActions.swift"), str(APP / "Overseer/Actions/WorkspaceActions.swift"),
+                    str(APP / "Overseer/Workspaces/Workspaces.swift"), str(APP / "Overseer/Sessions/SessionMemory.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),
                     str(APP / "Overseer/OverseerPresence.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),

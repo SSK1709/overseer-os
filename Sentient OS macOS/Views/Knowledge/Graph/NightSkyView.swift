@@ -785,6 +785,7 @@ private final class SkyEventNSView: NSView {
             }
             if let file { add("Show History", "clock.arrow.circlepath") { commands.history(file) } }
             if model.graph?.nodes[i].kind == .agent { addAgentCommands(url, to: menu, add) }
+            if model.graph?.nodes[i].kind == .project { addWorkspaceCommands(project: title, to: menu, add) }
             if model.graph?.nodes[i].kind == .lost {
                 menu.addItem(.separator())
                 add("Rebirth “\(title)”…", "arrow.uturn.backward.circle") { [weak self] in self?.rebirth(url) }
@@ -826,6 +827,21 @@ private final class SkyEventNSView: NSView {
         }
         model.clearHover()
         NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    // MARK: Workspaces (Overseer/Workspaces): a project's apps, windows and notes
+
+    private func addWorkspaceCommands(project: String, to menu: NSMenu, _ add: (String, String, @escaping () -> Void) -> Void) {
+        let manager = WorkspaceManager.shared
+        menu.addItem(.separator())
+        for w in Workspaces.forProject(project, in: manager.workspaces).prefix(4) {
+            add("Restore Workspace “\(w.name)”", "square.stack.3d.up") { Task { await manager.restore(w.id) } }
+        }
+        let existing = Workspaces.forProject(project, in: manager.workspaces)
+        add(existing.isEmpty ? "Save What's Open as This Project's Workspace" : "Save What's Open as Another Workspace",
+            "square.and.arrow.down") {
+            Task { await manager.saveCurrent(name: project, project: project) }
+        }
     }
 
     // MARK: Agents (Overseer/Agents): approve, run, pause, resume, create

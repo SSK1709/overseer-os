@@ -136,6 +136,15 @@ final class SessionRecorder {
         return (id, name, title, document)
     }
 
+    /// Notes opened in Knowledge within `window`, newest first, once each (for a new workspace).
+    func recentNotes(within window: TimeInterval, now: Date = Date()) -> [String] {
+        let since = now.addingTimeInterval(-window)
+        let current = started ? log : SessionMemory.load()
+        var out: [String] = []
+        for visit in current.notes.reversed() where visit.at >= since && !out.contains(visit.path) { out.append(visit.path) }
+        return out
+    }
+
     static func relative(_ url: URL, root: URL) -> String? {
         let base = root.standardizedFileURL.resolvingSymlinksInPath().path + "/"
         let full = url.standardizedFileURL.resolvingSymlinksInPath().path
