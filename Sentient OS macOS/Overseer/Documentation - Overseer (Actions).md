@@ -23,6 +23,7 @@ editing vault files with the shell.
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
 | `overseer_link_notes` | reversible | Appends `Related: [[Target]]` to a note unless it already links there. |
 | `overseer_add_note` | reversible | Adds a note the user asked for: kind `quick` goes to Quick Notes (`Quick Notes/`, the Notes-style drop-down on the Starchart), kind `solar_system` writes `<system>/<title>.md` (never over a note, never in Agents or Quick Notes). The instructions tell Sidekick to ask "A solar system note or a quick note?" first when the user hasn't said. |
+| `overseer_run_agent` | arrange | Runs one of the user's agents now (`OverseerInterface.runAgent`, which is `AgentScheduler.runNow(_:asked:)`), passing what the user said. Used when the request is what an agent says it is for ("when I tell Sidekick I'm stressed"), so the agent acts within what was approved instead of Sidekick doing its work with shell commands. Unknown names fail with the real agents listed; an agent that isn't approved returns `started: false` and why. The instructions tell Sidekick to reply briefly, since the run starts once its task ends. |
 
 Risk levels: `read` changes nothing; `interface` moves Sentient's own windows only; `arrange` opens
 apps and documents and moves their windows, or saves Sentient's record of them, and quits, closes and

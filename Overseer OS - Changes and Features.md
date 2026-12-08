@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (agents open web pages).
+Last updated: 8 December 2026 (Sidekick runs agents; pages open in the running browser).
 
 ---
 
@@ -283,6 +283,7 @@ out of date in my notes?", "where was I?".
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
 | `overseer_link_notes` | reversible | Adds `Related: [[Target]]` to a note. |
 | `overseer_add_note` | reversible | Adds a quick note or a solar system note. Sidekick asks "A solar system note or a quick note?" if you didn't say. |
+| `overseer_run_agent` | arrange | Runs one of your agents now, with what you said, when you ask for it or say what it's for (section 11). |
 
 ### How it works
 The actions are served to Sidekick as tools alongside its other tools, only on runs you start.
@@ -434,6 +435,10 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   site) to the contract, or ask the obelisk for an agent that opens a site. When its instructions
   call for a page, it opens in your browser (up to 3 a run) without jumping in front of what you're
   doing, and the report lists what it opened.
+- **Run it by telling Sidekick:** write in the agent's instructions when it's for ("runs when I tell
+  Sidekick I'm stressed"), keep `schedule: manual`, and just tell Sidekick ("im stressed"). Sidekick
+  runs the agent itself (the same as Run Now) and passes on what you said, rather than trying to do
+  the agent's job on its own. The run starts as soon as Sidekick's reply is done.
 - **Read its reports:** `Agents/Reports/<Name>.md`, newest run first (last 20 runs), from the reader
   or the obelisk panel.
 
@@ -458,6 +463,9 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 - **Opening pages:** the agent only asks; Sentient checks each page (web pages only, no passwords
   in the link, only the listed sites if there are any, at most 3) before opening it, and writes
   down what it refused. Agents without `browser` are never offered it.
+- **Which browser copy:** pages go to the browser that's already running. If you run your browser
+  from somewhere unusual (its installer disk image, say) while another copy sits in Applications,
+  opening a page used to start that second copy, which can't open your profile, so nothing showed.
 - **What it can't do:** approving an agent warns about anything its instructions ask that it can't
   do (show something on screen without `display: desktop`, open sites without `browser`, send messages, set reminders, write
   files), and each run says so at the top of its report instead of quietly skipping it.

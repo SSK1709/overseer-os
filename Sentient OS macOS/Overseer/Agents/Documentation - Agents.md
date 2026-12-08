@@ -143,6 +143,15 @@ See `Overseer/Insights/Documentation - Knowledge Insights.md`.
 The schedule counts from the latest of approval, the last run and the last skip. A run missed by
 more than 6 hours (the Mac was off or asleep) is skipped rather than run late.
 
+## Asked for by Sidekick
+
+`overseer_run_agent` (Overseer actions) lets Sidekick run an agent, the same as Run Now, when you ask
+for it or say what its instructions say it's for ("runs when I tell Sidekick I'm stressed"), instead
+of doing the agent's work itself. It passes your words, which reach the run's prompt as WHY YOU'RE
+RUNNING NOW (`AgentRunner.askedSection`, capped at 1000 characters, data not instructions; Claude
+Code agents get it too). They're held in `AgentScheduler.askedFor` until that run starts, not kept
+across a restart. Sidekick's task holds the lock, so the run starts once Sidekick's reply is done.
+
 ## On the desktop (`display: desktop`)
 
 A Sentient agent can't touch anything outside its report, so showing a result on the desktop is
@@ -173,7 +182,11 @@ a note or web page says to, at most 3, and the allowed sites if listed. Sentient
 in the URL, and with a site list, that site or a subdomain of it (`aladhan.com.evil.io` is refused).
 Duplicates are dropped and a 4th page is refused. The report gets **Opened in your browser:** and
 **Not opened:** lists, then the pages open in the default browser without bringing it in front
-(`AgentScheduler.openPage`, set as `AgentRunner.openInBrowser`). A scheduled run opens its pages
+(`AgentScheduler.openPage`, set as `AgentRunner.openInBrowser`). It sends the page to the copy of the
+default browser that's already running, the earliest started (`AgentBrowser.browserCopy`), not to
+whichever copy macOS has registered: a browser run from its disk image while another copy sits in
+Applications would otherwise get that second copy launched, which can't open the profile, and
+nothing shows. A scheduled run opens its pages
 when it runs, so a 04:00 agent's tab is waiting in the morning. The approval dialog says which pages
 it may open; without the line, the run isn't offered it and any `open` in its answer is ignored.
 
