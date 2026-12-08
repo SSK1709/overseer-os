@@ -84,6 +84,22 @@ nonisolated enum AgentRunStatus {
         return card.isLive || now.timeIntervalSince(card.since) < showFinishedFor
     }
 
+    /// The cards still on screen, the one that matters most first: the running one, then those
+    /// waiting in queue order, then finished ones, newest first.
+    static func ordered(_ cards: [AgentRunCard], queue: [String], running: String?, now: Date = Date()) -> [AgentRunCard] {
+        func rank(_ c: AgentRunCard) -> (Int, Int, TimeInterval) {
+            switch c.phase {
+            case .running: return (0, 0, 0)
+            case .waiting: return (1, queue.firstIndex(of: c.name) ?? queue.count, 0)
+            default: return (2, 0, -c.since.timeIntervalSince1970)
+            }
+        }
+        return cards.filter { isVisible($0, now: now) }.sorted { rank($0) < rank($1) }
+    }
+
+    /// The drop-down's label: "3 agents".
+    static func dropDownLabel(_ count: Int) -> String { "\(count) agents" }
+
     /// The notification a run's end deserves: (title, body).
     static func notice(_ card: AgentRunCard) -> (String, String)? {
         switch card.phase {

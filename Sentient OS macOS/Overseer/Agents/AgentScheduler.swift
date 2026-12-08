@@ -33,8 +33,24 @@ import Observation
     /// What the user told Sidekick when it asked for a run (overseer_run_agent), until that run starts.
     @ObservationIgnored private var askedFor: [String: String] = [:]
     @ObservationIgnored private var queue: [String] = [] { didSet { AgentRunStatus.saveQueue(queue, to: Self.queueFile) } }
-    /// What the Starchart shows of the latest run: waiting (and why), running, finished. Observed.
-    private(set) var card: AgentRunCard?
+    /// What the Starchart shows of each agent's latest run: waiting (and why), running, finished.
+    /// One per agent. Observed.
+    private(set) var cards: [AgentRunCard] = []
+    /// The ones to show now, the one that matters most first (running, then waiting in queue
+    /// order, then the newest finished).
+    func visibleCards(now: Date = Date()) -> [AgentRunCard] {
+        AgentRunStatus.ordered(cards, queue: queue, running: running, now: now)
+    }
+    /// The card that leads (the banner); the rest are in the drop-down.
+    var card: AgentRunCard? { visibleCards().first }
+    private func card(_ name: String) -> AgentRunCard? { cards.first { $0.name == name } }
+    private func setCard(_ new: AgentRunCard) {
+        if let k = cards.firstIndex(where: { $0.name == new.name }) { cards[k] = new } else { cards.append(new) }
+    }
+    private func updateCard(_ name: String, _ change: (inout AgentRunCard) -> Void) {
+        guard let k = cards.firstIndex(where: { $0.name == name }) else { return }
+        change(&cards[k])
+    }
     /// While something waits, it's checked every few seconds rather than every minute.
     @ObservationIgnored private var waitTimer: Timer?
     nonisolated static var queueFile: URL {
@@ -57,9 +73,10 @@ import Observation
         let saved = AgentRunStatus.loadQueue(Self.queueFile)
         if !saved.isEmpty {
             queue = saved
-            if let first = saved.first, let c = contracts().first(where: { $0.name == first }) {
-                card = AgentRunCard(name: c.name, agentID: c.id, report: root.appendingPathComponent(c.reportPath),
-                                    phase: .waiting("Sentient's startup"), since: Date(), asked: true)
+            for name in saved {
+                guard let c = contracts().first(where: { $0.name == name }) else { continue }
+                setCard(AgentRunCard(name: c.name, agentID: c.id, report: root.appendingPathComponent(c.reportPath),
+                                     phase: .waiting("Sentient's startup"), since: Date(), asked: true))
             }
             Log("Agents: \(saved.count) Run Now request(s) kept through a restart")
         }
@@ -105,14 +122,14 @@ import Observation
         while let name = queue.first {
             queue.removeFirst()
             guard let c = all.first(where: { $0.name == name }) else {
-                if card?.name == name { card?.phase = .failed("Its file is gone from Agents/."); card?.since = now }
+                updateCard(name) { $0.phase = .failed("Its file is gone from Agents/."); $0.since = now }
                 continue
             }
             let standing = registry.status(c, now: now)
             if standing.isApproved { launch(c, asked: true); return }
-            if card?.name == name {
-                card?.phase = .failed("It can't run: \(standing.label.lowercased()). Right-click it in the Starchart.")
-                card?.since = now
+            updateCard(name) {
+                $0.phase = .failed("It can't run: \(standing.label.lowercased()). Right-click it in the Starchart.")
+                $0.since = now
             }
         }
         for c in all {
@@ -230,8 +247,8 @@ import Observation
 
     private func launch(_ contract: AgentContract, asked: Bool) {
         running = contract.name
-        card = AgentRunCard(name: contract.name, agentID: contract.id, report: root.appendingPathComponent(contract.reportPath),
-                            phase: .running, since: Date(), asked: asked)
+        setCard(AgentRunCard(name: contract.name, agentID: contract.id, report: root.appendingPathComponent(contract.reportPath),
+                             phase: .running, since: Date(), asked: asked))
         Log("Agents: running an agent")
         let context = OverseerStage.liveContext()
         let said = askedFor.removeValue(forKey: contract.name)
@@ -242,14 +259,14 @@ import Observation
             guard let self else { return }
             self.running = nil
             self.task = nil
-            if self.card?.name == contract.name {
-                let summary = OverseerAgentRegistry.shared.state(contract.name).lastSummary ?? ""
-                self.card?.phase = outcome.ok ? .done(summary)
+            let summary = OverseerAgentRegistry.shared.state(contract.name).lastSummary ?? ""
+            self.updateCard(contract.name) {
+                $0.phase = outcome.ok ? .done(summary)
                     : .failed(outcome.summary.isEmpty ? "The run failed. Try Run Now again." : outcome.summary)
-                self.card?.since = Date()
-                if let card = self.card, let (title, body) = AgentRunStatus.notice(card) {
-                    Task { await Notify.overseer(title: title, body: body, open: card.report) }
-                }
+                $0.since = Date()
+            }
+            if let card = self.card(contract.name), let (title, body) = AgentRunStatus.notice(card) {
+                Task { await Notify.overseer(title: title, body: body, open: card.report) }
             }
             self.changed()
             self.tick()
@@ -257,14 +274,19 @@ import Observation
         changed()
     }
 
-    /// Keeps a waiting card's reason current, and checks every 3 s while something waits.
+    /// Keeps every waiting card's reason current (the first waits for what's in the way, each after
+    /// it for the one ahead of it), and checks every 3 s while something waits.
     private func updateWaiting() {
-        if let first = queue.first, running != first, let c = contracts().first(where: { $0.name == first }) {
-            let why = AgentRunStatus.reason(blockers) ?? "the next check"
+        let waiting = queue.filter { $0 != running }
+        let all = waiting.isEmpty ? [] : contracts()
+        for (k, name) in waiting.enumerated() {
+            guard let c = all.first(where: { $0.name == name }) else { continue }
+            let why = k == 0 ? (AgentRunStatus.reason(blockers) ?? "the next check") : "“\(waiting[k - 1])”"
             let phase = AgentRunCard.Phase.waiting(why)
-            if card?.name != first || card?.phase != phase {
-                card = AgentRunCard(name: c.name, agentID: c.id, report: root.appendingPathComponent(c.reportPath),
-                                    phase: phase, since: card?.name == first ? card?.since ?? Date() : Date(), asked: true)
+            let old = card(name)
+            if old?.phase != phase {
+                setCard(AgentRunCard(name: c.name, agentID: c.id, report: root.appendingPathComponent(c.reportPath),
+                                     phase: phase, since: old?.isLive == true ? old!.since : Date(), asked: true))
             }
         }
         if queue.isEmpty { waitTimer?.invalidate(); waitTimer = nil }
@@ -275,13 +297,13 @@ import Observation
         }
     }
 
-    /// Close the card (it stays closed until the next run).
-    func dismissCard() { if card?.isLive == false { card = nil } }
+    /// Close a finished card (it stays closed until that agent's next run).
+    func dismissCard(_ name: String) { cards.removeAll { $0.name == name && !$0.isLive } }
 
     /// Take back a Run Now that hasn't started.
     func cancelRun(_ name: String) {
         queue.removeAll { $0 == name }
-        if card?.name == name, card?.phase != .running { card = nil }
+        cards.removeAll { $0.name == name && $0.phase != .running }
         changed()
     }
 

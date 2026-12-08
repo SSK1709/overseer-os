@@ -588,6 +588,15 @@ nonisolated final class Calls: @unchecked Sendable {
                   && !AgentRunStatus.isVisible(nil), "a finished card stays 10 minutes")
             card.phase = .waiting("x")
             check(AgentRunStatus.isVisible(card, now: t0.addingTimeInterval(86_400)), "a waiting card stays until it runs")
+            // Several at once: running first, then waiting in queue order, then the newest finished.
+            func c(_ n: String, _ phase: AgentRunCard.Phase, _ ago: TimeInterval) -> AgentRunCard {
+                AgentRunCard(name: n, agentID: id, report: report, phase: phase, since: t0.addingTimeInterval(-ago), asked: true)
+            }
+            let many = [c("Old", .done("x"), 300), c("B", .waiting("x"), 5), c("Run", .running, 10), c("A", .waiting("x"), 1),
+                        c("New", .failed("x"), 60), c("Gone", .done("x"), 3600)]
+            check(AgentRunStatus.ordered(many, queue: ["A", "B"], running: "Run", now: t0).map(\.name) == ["Run", "A", "B", "New", "Old"],
+                  "the one that matters most leads; expired cards are left out")
+            check(AgentRunStatus.ordered([], queue: [], running: nil, now: t0).isEmpty && AgentRunStatus.dropDownLabel(3) == "3 agents", "the drop-down's label")
             card.phase = .failed("The run failed: offline")
             check(AgentRunStatus.notice(card)?.0 == "Prayer didn't finish" && card.title == "Didn't finish", "a failure is said, and notified")
             let qf = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("queue/queue.json")
@@ -709,13 +718,17 @@ _sched = (_app / "Overseer/Agents/AgentScheduler.swift").read_text()
 _sky = (_app / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
 _kv = (_app / "Views/Knowledge/KnowledgeView.swift").read_text()
 _notify = (_app / "System/Notify.swift").read_text()
+_banner = (_app / "Views/Knowledge/Graph/AgentRunBanner.swift").read_text()
 _n = 0
 for ok, label in [
     ("didSet { AgentRunStatus.saveQueue(queue, to: Self.queueFile) }" in _sched and "AgentRunStatus.loadQueue(Self.queueFile)" in _sched, "the Run Now queue survives a restart"),
     ("withTimeInterval: 3" in _sched and "func updateWaiting()" in _sched, "a waiting run is rechecked every 3 s"),
     ("Notify.overseer(title: title, body: body, open: card.report)" in _sched, "a run's end is notified, opening its report"),
     (".failed(\"It can't run:" in _sched, "Run Now on an agent that can't run says so"),
-    ("AgentRunBanner(card: card" in _sky and "AgentRunStatus.isVisible(scheduler.card" in _sky, "the Starchart shows the card"),
+    ("AgentRunStack(cards: cards" in _sky and "scheduler.visibleCards(now: context.date)" in _sky, "the Starchart shows every agent's card"),
+    ("private(set) var cards: [AgentRunCard]" in _sched and "func dismissCard(_ name: String)" in _sched, "one card per agent, each closed on its own"),
+    ("cards.count > 1" in _banner and "DissolveMotes(progress: p" in _banner and "dismissCard(name)" in _banner,
+     "the drop-down shows only with several statuses; closing dissolves the card first"),
     ("Cancel Run" in _sky and "Waiting to run…" in _sky, "the right-click menu and the obelisk say it's waiting"),
     ("reviewURLs.union(runningAgent)" in _kv, "the agent pulses in the sky while it waits or runs"),
     ("|| notification.request.content.userInfo[Notify.overseerKey] != nil" in _notify, "Overseer notifications show while Sentient is in front"),

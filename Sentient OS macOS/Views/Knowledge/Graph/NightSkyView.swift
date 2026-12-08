@@ -150,10 +150,11 @@ struct NightSkyView: View {
                     ZStack {
                         if showsHUD, interactive, isActive && entranceReady {
                             TimelineView(.periodic(from: .now, by: 30)) { context in
-                                if AgentRunStatus.isVisible(scheduler.card, now: context.date), let card = scheduler.card {
-                                    AgentRunBanner(card: card,
-                                                   onOpenReport: { url in model.willOpen(); onOpen(url) },
-                                                   onShowAgent: { id in model.select([id]) })
+                                let cards = scheduler.visibleCards(now: context.date)
+                                if !cards.isEmpty {
+                                    AgentRunStack(cards: cards,
+                                                  onOpenReport: { url in model.willOpen(); onOpen(url) },
+                                                  onShowAgent: { id in model.select([id]) })
                                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                                         .padding(.top, 16)
                                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -161,7 +162,7 @@ struct NightSkyView: View {
                             }
                         }
                     }
-                    .animation(.easeOut(duration: 0.25), value: scheduler.card)
+                    .animation(.easeOut(duration: 0.25), value: scheduler.cards)
                     ZStack {
                         if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
                             SkyHoverCard(info: model.hoverInfo!, width: card.width)

@@ -179,8 +179,7 @@ struct KnowledgeView: View {
     /// "Reader" door, Esc, and ⌘⇧G all lead back.
     /// The agent waiting or running right now pulses in the sky (Overseer).
     private var runningAgent: Set<URL> {
-        guard let card = AgentScheduler.shared.card, card.isLive else { return [] }
-        return [card.agentID]
+        Set(AgentScheduler.shared.cards.filter(\.isLive).map(\.agentID))
     }
 
     private var skyPane: some View {
