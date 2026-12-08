@@ -84,11 +84,6 @@ final class StarchartOrbits {
     /// The disk's outer radius: just past the outermost system.
     let outerRadius: CGFloat
     private let orbits: [StarchartOrbit?]           // per node; nil for stars and the hole
-    /// The real planet each planet (and rogue) is modelled on; nil for stars and the hole.
-    let worlds: [RealPlanet?]
-
-    /// The real star a solar system's star is modelled on.
-    func realStar(ofSystem s: Int) -> RealStar { RealStar.forDomain(systems[s].domain) }
     private let graph: SkyGraph
     private(set) var pos: [CGPoint]
     private(set) var alpha: Double                  // 1 = the entrance just began → 0 = settled
@@ -131,7 +126,6 @@ final class StarchartOrbits {
         var systems: [StarchartSystem] = []
         var systemOf = [Int](repeating: -1, count: count)
         var orbits = [StarchartOrbit?](repeating: nil, count: count)
-        var worlds = [RealPlanet?](repeating: nil, count: count)
         let radialRoom: CGFloat = bandCount == 1 ? 110 : (bandRadii[1] - bandRadii[0]) * 0.47
         for (b, domains) in perBand.enumerated() {
             let r = bandRadii[b]
@@ -144,23 +138,16 @@ final class StarchartOrbits {
                 let extent = max(18, min(wanted, 84, radialRoom, arcRoom))
                 let angle = -Double.pi / 2 + 2 * .pi * Double(j) / Double(slots) + Double(b) * .pi / Double(slots)
                 systemOf[star] = systems.count
-                var taken: [RealPlanet] = []
                 for (k, p) in planets.enumerated() {
                     systemOf[p] = systems.count
-                    let o = Self.planetOrbit(graph.nodes[p], k: k, of: planets.count, extent: extent)
-                    orbits[p] = o
-                    worlds[p] = RealPlanet.pick(richness: graph.nodes[p].richness, dwarf: o.dwarf,
-                                                seed: graph.nodes[p].twinklePhase, taken: &taken)
+                    orbits[p] = Self.planetOrbit(graph.nodes[p], k: k, of: planets.count, extent: extent)
                 }
                 systems.append(StarchartSystem(domain: d, star: star, planets: planets, band: r, angle: angle, extent: extent))
             }
         }
         // Rogue bodies: top-level notes outside any folder, on their own ring near the hole.
         let rogues = graph.nodes.indices.filter { !graph.nodes[$0].isRoot && graph.nodes[$0].domain < 0 }
-        var rogueTaken: [RealPlanet] = []
         for (k, i) in rogues.enumerated() {
-            worlds[i] = RealPlanet.pick(richness: graph.nodes[i].richness, dwarf: graph.nodes[i].richness < 0.18,
-                                        seed: graph.nodes[i].twinklePhase, taken: &rogueTaken)
             let phase = 2 * .pi * Double(k) / Double(max(rogues.count, 1)) + graph.nodes[i].twinklePhase * 0.2
             let a = StarchartGeometry.rogueRadius + CGFloat(k % 3) * 9
             orbits[i] = StarchartOrbit(a: a, e: 0, periapsis: 0, phase: phase,
@@ -170,7 +157,6 @@ final class StarchartOrbits {
         self.systems = systems
         self.systemOf = systemOf
         self.orbits = orbits
-        self.worlds = worlds
         outerRadius = max(400, (systems.map { $0.band + $0.extent }.max() ?? 330) + 95)
         pos = [CGPoint](repeating: .zero, count: count)
         recompute()

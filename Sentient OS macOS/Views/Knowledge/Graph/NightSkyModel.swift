@@ -49,8 +49,6 @@ struct SkyHoverInfo: Equatable {
     let preview: String
     let recentlyChanged: Bool
     var needsReview = false
-    /// The real body this one is modelled on ("Jupiter · gas giant"), nil for the hole.
-    var modelledOn: String? = nil
     let anchor: CGPoint          // the star's screen position when hover began
 }
 
@@ -769,7 +767,6 @@ final class NightSkyModel: ObservableObject {
                                      preview: n.preview,
                                      recentlyChanged: n.recentlyChanged,
                                      needsReview: attentionSet.contains(h),
-                                     modelledOn: realBodyLine(h),
                                      anchor: toScreen(orbits.pos[h], size: size))
             if !n.isRoot { sound(.hover) }
         } else {
@@ -785,17 +782,6 @@ final class NightSkyModel: ObservableObject {
         guard let s = system(of: i), let name = systemName(s) else { return "Rogue planet" }
         if orbits?.systems[s].star == i { return "Star · \(name)" }
         return (orbits?.orbit(of: i)?.dwarf == true ? "Dwarf planet · " : "Planet · ") + name
-    }
-
-    /// "Modelled on Betelgeuse · M1 Ia · red supergiant" / "Modelled on Saturn · ringed gas giant".
-    private func realBodyLine(_ i: Int) -> String? {
-        guard let orbits, graph?.nodes[i].isRoot == false else { return nil }
-        if let s = system(of: i), orbits.systems[s].star == i {
-            let star = orbits.realStar(ofSystem: s)
-            return "Modelled on \(star.name) · \(star.kind)"
-        }
-        guard orbits.worlds.indices.contains(i), let w = orbits.worlds[i] else { return nil }
-        return "Modelled on \(w.name) · \(w.kind)"
     }
 
     func clearHover() {

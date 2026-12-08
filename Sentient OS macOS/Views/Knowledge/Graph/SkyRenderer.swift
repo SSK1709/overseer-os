@@ -4,8 +4,9 @@
 //
 //  All Canvas drawing for the Starchart, painter's order: orbit rings (the hovered or open solar
 //  system) → solar-system names → the center breath → threads (resting, then ignited) → photon
-//  pulses → bodies (real stars: corona, spikes and a limb-darkened face; real planets: a soft
-//  reflected halo and their own lit, turning face — StarchartBodies.metal) → the attention pulse → the command layer → note titles (semantic zoom).
+//  pulses → bodies (points of light in their system's hue; stars with diffraction spikes, which
+//  sharpen inside an open system, where planets become glowing hexagons) → the attention pulse →
+//  the command layer → note titles (semantic zoom).
 //  The space, the black hole and its disk are StarchartSpace.metal, underneath. Stateless: reads
 //  NightSkyModel each frame.
 //
@@ -18,23 +19,58 @@ import SwiftUI
 struct SkyRenderer {
 
     typealias RGB = (r: Double, g: Double, b: Double)
+
+    /// Ten desaturated solar-system hues (assigned biggest-domain-first, wrapping if needed).
+    /// Kept as components so cores can be mixed toward white without Color introspection.
+    private static let palette: [RGB] = [
+        (1.00, 0.80, 0.55),  // gold
+        (0.45, 0.85, 0.78),  // teal
+        (0.72, 0.62, 1.00),  // violet
+        (1.00, 0.62, 0.70),  // rose
+        (0.55, 0.75, 1.00),  // sky
+        (0.68, 0.88, 0.62),  // sage
+        (1.00, 0.72, 0.55),  // peach
+        (0.60, 0.62, 0.98),  // indigo
+        (0.55, 0.92, 0.80),  // mint
+        (0.82, 0.70, 0.98),  // lavender
+    ]
     private static let dawn = (r: 0.333, g: 0.757, b: 0.941)   // Theme.dawnCyan's components
 
-    /// A solar system's colour: its real star's (a blackbody at that star's temperature). Threads,
-    /// orbit rings and the HUD tint use it. -1 (the hole) is warm white.
     static func domainColor(_ d: Int, alpha: Double = 1) -> Color {
-        color(domainRGB(d), alpha: alpha)
+        guard d >= 0 else { return Color(red: 1, green: 0.93, blue: 0.85, opacity: alpha) }   // the sun: warm white
+        let c = palette[d % palette.count]
+        return Color(red: c.r, green: c.g, blue: c.b, opacity: alpha)
     }
 
-    static func domainRGB(_ d: Int) -> RGB {
-        d < 0 ? (1, 0.93, 0.85) : RealStar.forDomain(d).rgb
+    /// A nanite's light color for a given richness (0…1). Sparse notes sit almost at white; rich
+    /// notes go past the palette's pastel toward a fully saturated version of their hue.
+    private static func naniteRGB(_ d: Int, richness s: Double) -> RGB {
+        guard d >= 0 else { return (1, 0.93, 0.85) }
+        let c = palette[d % palette.count]
+        let luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        let boost = 1 + 1.4 * s                        // stretch chroma away from gray
+        func sat(_ v: Double) -> Double { min(1, max(0, luma + (v - luma) * boost)) }
+        let k = 0.03 + 0.97 * pow(s, 0.8)             // 0 → white, 1 → saturated hue
+        func mix(_ v: Double) -> Double { 1 + (sat(v) - 1) * k }
+        return (mix(c.r), mix(c.g), mix(c.b))
+    }
+
+    private static func naniteColor(_ d: Int, richness: Double, alpha: Double) -> Color {
+        color(naniteRGB(d, richness: richness), alpha: alpha)
+    }
+
+    /// A star's core: white-hot, kissed by its (richness-saturated) hue.
+    private static func coreColor(_ d: Int, richness: Double, alpha: Double) -> Color {
+        let c = naniteRGB(d, richness: richness)
+        let w = 0.70 - 0.25 * richness
+        return Color(red: w + (1 - w) * c.r, green: w + (1 - w) * c.g, blue: w + (1 - w) * c.b, opacity: alpha)
     }
 
     static func color(_ c: RGB, alpha: Double) -> Color {
         Color(red: c.r, green: c.g, blue: c.b, opacity: alpha)
     }
 
-    /// Mix toward white (a hot core).
+    /// Mix toward white.
     static func whiter(_ c: RGB, _ k: Double) -> RGB {
         (c.r + (1 - c.r) * k, c.g + (1 - c.g) * k, c.b + (1 - c.b) * k)
     }
@@ -386,10 +422,8 @@ struct SkyRenderer {
                                   graph: SkyGraph, sim: StarchartOrbits, t: TimeInterval, zf: CGFloat,
                                   starReveal: Double, focusSet: Set<Int>) {
         let margin: CGFloat = 80
-        // Each solar system's star is its folder's richest note, modelled on a real star; every
-        // other note is a planet modelled on a real planet (StarchartBodies.swift).
+        // Each solar system's star (its folder's richest note) is drawn with diffraction spikes.
         let leaderSet = Set(sim.systems.map(\.star))
-        let hole = model.toScreen(.zero, size: size)
         for (i, n) in graph.nodes.enumerated() where !n.isRoot {     // the hole is the shader's
             let p = model.toScreen(sim.pos[i], size: size)
             guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
@@ -401,109 +435,128 @@ struct SkyRenderer {
             let twinkle = 0.94 + 0.06 * sin(t * n.twinkleSpeed + n.twinklePhase)
             let bright = twinkle * dim * starReveal
             let systemIndex = model.system(of: i)
-            // Up close, the open system's bodies grow so their faces read.
+            // Up close, the open system's bodies grow; its planets become hexagons, its star sharpens.
             let close = model.shownSystem != nil && systemIndex == model.shownSystem ? model.systemBlend : 0
+            let r = bodyRadius(n, zf: zf, close: close)
             let s = presence(n)
+            let isStar = leaderSet.contains(i)
+            let boost = isStar ? 1.0 : 1.5   // every node but the lead stars, +50%
+            // A planet's point of light gives way to its hexagon as the system opens.
+            let point = isStar ? 1.0 : 1.0 - 0.8 * close
+
+            // Nanites read as points of light, not shapes: a Gaussian-like bloom in the
+            // solar system's hue around a white-hot core. Additive blending, so overlapping light
+            // sums the way it does on a camera sensor.
             var light = ctx
             light.blendMode = .plusLighter
-
-            if leaderSet.contains(i), let si = systemIndex {
-                let star = sim.realStar(ofSystem: si)
-                let c = star.rgb
-                let r = bodyRadius(n, zf: zf, close: close) * star.scale
-                // Its light: a corona falling off like a point spread function, in its own colour.
-                let haloR = r * (5 + 2.5 * s) * (1 + 0.9 * g)
-                let ha = (0.2 + 0.42 * s) * bright * (1 + 1.4 * g)
-                light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
-                    .init(color: color(c, alpha: ha), location: 0),
-                    .init(color: color(c, alpha: ha * 0.45), location: 0.08),
-                    .init(color: color(c, alpha: ha * 0.14), location: 0.25),
-                    .init(color: color(c, alpha: ha * 0.04), location: 0.5),
-                    .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: haloR))
-                drawChangedBreath(light, n: n, at: p, r: r, t: t, alpha: dim * starReveal)
-                drawSpikes(light, at: p, r: r * CGFloat(1 - 0.55 * close), color: c, s: s,
-                           alpha: (0.5 + 0.3 * s) * bright * (1 + 0.8 * g) * (1 - 0.5 * close),
-                           breathe: 1 + 0.06 * sin(t * 0.7 + n.twinklePhase), glow: g)
-                // Its face: a blackbody disc, limb-darkened, with convection and spots.
-                let faceR = r * 0.72 * (1 + 0.2 * g) * CGFloat(1 + 0.7 * close)
-                let faceA = min(1, max(0, Double(faceR - 4) / 4))      // its face shows once it has size
-                if faceA < 1 {
-                    let ca = min(1, (0.25 + 0.75 * bright) * (0.7 + 0.3 * s) + 0.3 * g) * (1 - faceA)
-                    light.fill(circle(p, r * 0.9), with: .radialGradient(Gradient(stops: [
-                        .init(color: .white.opacity(ca), location: 0),
-                        .init(color: color(whiter(c, 0.3), alpha: ca * 0.85), location: 0.35),
-                        .init(color: color(c, alpha: 0), location: 1)]),
-                        center: p, startRadius: 0, endRadius: r * 0.9))
-                }
-                if faceA > 0 {
-                    light.fill(circle(p, faceR * 1.8), with: .radialGradient(Gradient(colors: [
-                        color(whiter(c, 0.4), alpha: 0.35 * bright * faceA), .clear]),
-                        center: p, startRadius: faceR * 0.9, endRadius: faceR * 1.8))
-                    let box = CGRect(x: p.x - faceR - 2, y: p.y - faceR - 2, width: 2 * faceR + 4, height: 2 * faceR + 4)
-                    ctx.fill(Path(box), with: .shader(ShaderLibrary.starSurface(
-                        .float4(Float(p.x), Float(p.y), Float(faceR), 0),
-                        .float3(Float(c.r), Float(c.g), Float(c.b)),
-                        .float(Float(star.cells)), .float(Float(star.activity)),
-                        .float(Float(t.truncatingRemainder(dividingBy: 10_000))),
-                        .float(Float(n.twinklePhase * 7)),
-                        .float(Float(min(1, 0.25 + 0.75 * bright + 0.2 * g) * faceA))), bounds: box))
-                }
-                continue
-            }
-
-            // A planet: reflected light, so a smaller, softer halo than a star's (enough that it
-            // still reads as a point at galaxy zoom), and up close its real face, lit from its star.
-            let world = sim.worlds.indices.contains(i) ? (sim.worlds[i] ?? .earth) : .earth
-            let c = world.color
-            let r = bodyRadius(n, zf: zf, close: close) * world.scale
-            let haloR = r * (3.4 + 1.6 * s) * (1 + 0.9 * g)
-            let ha = (0.12 + 0.3 * s) * bright * (1 + 1.8 * g) * (world.glows ? 1.4 : 1) * (1 - 0.45 * close)
+            let haloR = r * (4.5 + 2.5 * s) * (1 + 0.9 * g) * CGFloat(isStar ? 1 - 0.3 * close : 1)
+            let ha = (0.14 + 0.46 * s) * bright * boost * (1 + 1.6 * g) * point
             light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
-                .init(color: color(c, alpha: ha), location: 0),
-                .init(color: color(c, alpha: ha * 0.35), location: 0.18),
-                .init(color: color(c, alpha: ha * 0.08), location: 0.45),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha), location: 0),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.45), location: 0.08),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.14), location: 0.25),
+                .init(color: naniteColor(n.domain, richness: s, alpha: ha * 0.04), location: 0.5),
                 .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: haloR))
+
             drawChangedBreath(light, n: n, at: p, r: r, t: t, alpha: dim * starReveal)
 
-            let source: CGPoint = {
-                if let si = systemIndex, sim.systems.indices.contains(si) {
-                    return model.toScreen(sim.pos[sim.systems[si].star], size: size)
-                }
-                return hole                                    // rogues are lit by the disk
-            }()
-            var dir = source - p
-            dir = dir * (1 / max(dir.length, 0.001))
-            let faceR = r * 0.8 * (1 + 0.15 * g)
-            // At galaxy zoom a planet is a coloured point of light; its face fades in with size.
-            let faceA = min(1, max(0, Double(faceR - 3.5) / 3))
-            if faceA < 1 {
-                let ca = min(1, (0.3 + 0.7 * bright) * (0.75 + 0.25 * s) + 0.3 * g) * (1 - faceA)
-                light.fill(circle(p, r * 0.75), with: .radialGradient(Gradient(stops: [
-                    .init(color: color(whiter(c, 0.45), alpha: ca), location: 0),
-                    .init(color: color(c, alpha: ca * 0.7), location: 0.45),
-                    .init(color: color(c, alpha: 0), location: 1)]),
-                    center: p, startRadius: 0, endRadius: r * 0.75))
+            if isStar {
+                drawSpikes(light, at: p, r: r, domain: n.domain, s: s,
+                           alpha: (0.6 + 0.3 * s) * bright * (1 + 0.8 * g),
+                           breathe: 1 + 0.06 * sin(t * 0.7 + n.twinklePhase), glow: g, sharp: close)
             }
-            if faceA > 0 {
-                let rings: Float = world.rings ? 1 : (world.shader == RealPlanet.uranus.shader ? 2 : 0)
-                // Axial tilt on screen: each planet leans its own way; Uranus lies on its side.
-                let tilt = world.shader == RealPlanet.uranus.shader ? 1.71 + 0.1 * sin(n.twinklePhase)
-                                                                     : 0.42 * sin(n.twinklePhase)
-                let extent = faceR * (rings > 0 ? 2.4 : 1.1)
-                let box = CGRect(x: p.x - extent, y: p.y - extent, width: 2 * extent, height: 2 * extent)
-                ctx.fill(Path(box), with: .shader(ShaderLibrary.planetSurface(
-                    .float4(Float(p.x), Float(p.y), Float(faceR), 0),
-                    .float2(Float(dir.x), Float(dir.y)),
-                    .float(Float(world.shader)),
-                    .float(Float(sim.spinPhase(i))),
-                    .float(Float(tilt)),
-                    .float(rings),
-                    .float(Float(min(1, 0.3 + 0.7 * bright + 0.2 * g) * faceA))), bounds: box))
-                if g > 0.02 {       // hovered / highlighted: a thin lit ring so it reads as picked
-                    light.stroke(circle(p, faceR + 1.5), with: .color(color(whiter(c, 0.5), alpha: 0.45 * g * dim * faceA)), lineWidth: 1)
-                }
+
+            // The core; inside an open system the star's tightens to a hard white point.
+            let coreR = r * 0.9 * (1 + 0.3 * g) * CGFloat(isStar ? 1 - 0.35 * close : 1)
+            let ca = min(1, (0.15 + 0.85 * bright) * (0.6 + 0.4 * s) * boost + 0.3 * g) * point
+            let hot = isStar ? 0.35 * close : 0
+            let coreStops: [Gradient.Stop] = hot < 0.005 ? [
+                .init(color: .white.opacity(ca), location: 0),
+                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35),
+                .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)] : [
+                .init(color: .white.opacity(ca), location: 0),
+                .init(color: .white.opacity(min(1, ca * hot * 2.6)), location: 0.18 + 0.2 * hot),
+                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35 + 0.2 * hot),
+                .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)]
+            light.fill(circle(p, coreR), with: .radialGradient(Gradient(stops: coreStops),
+                center: p, startRadius: 0, endRadius: coreR))
+
+            // Up close, a planet is an ethereal hexagon, its lit edge facing its star.
+            if close > 0.02, !isStar, let si = systemIndex, sim.systems.indices.contains(si) {
+                let star = model.toScreen(sim.pos[sim.systems[si].star], size: size)
+                drawHexNode(ctx, at: p, r: r * 1.05, toward: star, domain: n.domain, richness: s,
+                            spin: sim.spinPhase(i), t: t, phase: n.twinklePhase, glow: g,
+                            alpha: close * dim * starReveal)
             }
         }
+    }
+
+    /// An open system's planet: a translucent hexagon of light, not a solid. A soft glow round
+    /// it, a faint inner fill, a crisp bright rim (brightest on the side facing its star), an
+    /// inner hexagon turned 30°, faint spokes and a spark at each vertex. It turns slowly.
+    private static func drawHexNode(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, toward star: CGPoint,
+                                    domain: Int, richness s: Double, spin: Double, t: TimeInterval,
+                                    phase: Double, glow g: Double, alpha: Double) {
+        guard r > 2, alpha > 0.01 else { return }
+        let c = naniteRGB(domain, richness: max(s, 0.4))
+        let rim = whiter(c, 0.55)
+        var dir = star - p
+        dir = dir * (1 / max(dir.length, 0.001))
+        let turn = spin * 0.18
+        let R = r * CGFloat(1 + 0.12 * g)
+
+        func hexagon(_ radius: CGFloat, _ offset: Double) -> (Path, [CGPoint]) {
+            let pts = (0..<6).map { k -> CGPoint in
+                let a = offset + Double(k) * .pi / 3
+                return CGPoint(x: p.x + radius * CGFloat(cos(a)), y: p.y + radius * CGFloat(sin(a)))
+            }
+            var path = Path()
+            path.move(to: pts[0])
+            pts.dropFirst().forEach { path.addLine(to: $0) }
+            path.closeSubpath()
+            return (path, pts)
+        }
+        let (outer, vertices) = hexagon(R, turn)
+        let (inner, _) = hexagon(R * 0.52, turn + .pi / 6)
+
+        var light = ctx
+        light.blendMode = .plusLighter
+        // Its glow: wide, faint strokes of the outline stand in for a blur.
+        // Layered, so the overlaps fall off softly rather than ending in a band.
+        for k in 1...5 {
+            light.stroke(outer, with: .color(color(c, alpha: 0.022 * alpha * (1 + g))),
+                         lineWidth: R * 0.18 * CGFloat(k))
+        }
+        // The body: a faint fill, brighter toward the star.
+        let lit = CGPoint(x: p.x + dir.x * R * 0.5, y: p.y + dir.y * R * 0.5)
+        light.fill(outer, with: .radialGradient(Gradient(stops: [
+            .init(color: color(whiter(c, 0.3), alpha: 0.30 * alpha), location: 0),
+            .init(color: color(c, alpha: 0.12 * alpha), location: 0.55),
+            .init(color: color(c, alpha: 0.04 * alpha), location: 1)]),
+            center: lit, startRadius: 0, endRadius: R * 1.6))
+        // Spokes and the inner hexagon.
+        var spokes = Path()
+        for v in vertices { spokes.move(to: p); spokes.addLine(to: v) }
+        light.stroke(spokes, with: .color(color(rim, alpha: 0.10 * alpha)), lineWidth: 0.5)
+        light.stroke(inner, with: .color(color(rim, alpha: 0.30 * alpha)), lineWidth: 0.6)
+        // The rim: a crisp line, brightest where its star lights it.
+        light.stroke(outer, with: .color(color(rim, alpha: 0.38 * alpha)), lineWidth: 0.8)
+        light.stroke(outer, with: .linearGradient(Gradient(colors: [
+            .white.opacity(0.65 * alpha), color(rim, alpha: 0)]),
+            startPoint: CGPoint(x: p.x + dir.x * R, y: p.y + dir.y * R),
+            endPoint: CGPoint(x: p.x - dir.x * R * 0.3, y: p.y - dir.y * R * 0.3)), lineWidth: 1.1)
+        // A spark at each vertex, twinkling in turn.
+        for (k, v) in vertices.enumerated() {
+            let tw = 0.55 + 0.45 * sin(t * 1.3 + phase * 3 + Double(k) * 1.05)
+            let sr = max(1.2, R * 0.12)
+            light.fill(circle(v, sr * 2.2), with: .radialGradient(Gradient(colors: [
+                .white.opacity(0.55 * tw * alpha), color(c, alpha: 0)]),
+                center: v, startRadius: 0, endRadius: sr * 2.2))
+        }
+        // Its heart: a small, bright point.
+        let hr = R * 0.32
+        light.fill(circle(p, hr), with: .radialGradient(Gradient(colors: [
+            .white.opacity(0.7 * alpha), color(c, alpha: 0)]), center: p, startRadius: 0, endRadius: hr))
     }
 
     /// "Changed last night" — a slow dawn-cyan breath around the body.
@@ -517,14 +570,17 @@ struct SkyRenderer {
             center: p, startRadius: 0, endRadius: aR))
     }
 
-    /// Diffraction spikes (a telescope's, as in real star photographs): four long rays plus four
-    /// short diagonals, each a thin tapered sliver of the star's light that fades to nothing.
-    private static func drawSpikes(_ light: GraphicsContext, at p: CGPoint, r: CGFloat, color c: RGB,
-                                   s: Double, alpha: Double, breathe: Double, glow g: Double) {
-        let base = r * CGFloat((6 + 3 * s) * breathe * (1 + 0.5 * g))
+    /// Diffraction spikes: four long rays plus four short diagonals, each a thin tapered sliver
+    /// of light that fades to nothing, so the lead star reads as a star, not a drawn icon.
+    /// `sharp` (0…1, an open system) makes them longer, much finer and crisper to their tips.
+    private static func drawSpikes(_ light: GraphicsContext, at p: CGPoint, r: CGFloat, domain: Int,
+                                   s: Double, alpha: Double, breathe: Double, glow g: Double, sharp: Double = 0) {
+        let k = CGFloat(sharp)
+        let base = r * CGFloat((7 + 3 * s) * breathe * (1 + 0.5 * g)) * (1 - 0.3 * k)
+        let thin = 1 - 0.75 * k
         let rays: [(angle: Double, length: CGFloat, width: CGFloat, a: Double)] =
-            [0, 90, 180, 270].map { ($0, base, r * 0.26, alpha) } +
-            [45, 135, 225, 315].map { ($0, base * 0.4, r * 0.18, alpha * 0.45) }
+            [0, 90, 180, 270].map { ($0, base, r * 0.32 * thin, alpha) } +
+            [45, 135, 225, 315].map { ($0, base * 0.45, r * 0.22 * thin, alpha * 0.55) }
         for ray in rays {
             let th = ray.angle * .pi / 180
             let dir = CGPoint(x: cos(th), y: sin(th))
@@ -535,10 +591,16 @@ struct SkyRenderer {
             path.addLine(to: tip)
             path.addLine(to: CGPoint(x: p.x - perp.x * ray.width, y: p.y - perp.y * ray.width))
             path.closeSubpath()
-            light.fill(path, with: .linearGradient(Gradient(stops: [
-                .init(color: color(whiter(c, 0.5), alpha: ray.a), location: 0),
-                .init(color: color(c, alpha: ray.a * 0.35), location: 0.3),
-                .init(color: .clear, location: 1)]), startPoint: p, endPoint: tip))
+            // Galaxy view: the original soft falloff. Open system: the light holds further out.
+            let stops: [Gradient.Stop] = sharp < 0.01 ? [
+                .init(color: coreColor(domain, richness: s, alpha: ray.a), location: 0),
+                .init(color: naniteColor(domain, richness: s, alpha: ray.a * 0.35), location: 0.3),
+                .init(color: .clear, location: 1)] : [
+                .init(color: coreColor(domain, richness: s, alpha: ray.a), location: 0),
+                .init(color: coreColor(domain, richness: s, alpha: ray.a * (0.35 + 0.4 * sharp)), location: 0.3 + 0.2 * sharp),
+                .init(color: naniteColor(domain, richness: s, alpha: ray.a * 0.35 * sharp), location: 0.8),
+                .init(color: .clear, location: 1)]
+            light.fill(path, with: .linearGradient(Gradient(stops: stops), startPoint: p, endPoint: tip))
         }
     }
 
