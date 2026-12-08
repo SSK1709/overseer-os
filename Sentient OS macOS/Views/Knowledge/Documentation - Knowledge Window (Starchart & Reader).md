@@ -127,10 +127,13 @@ and offers the way back. `leaveSystem` flies back to the saved camera. A Sidekic
 open system first, since its notes may be anywhere.
 
 **The Derelict.** An area of the sky held apart like the obelisk's system, parked opposite it
-(lower right, `StarchartOrbits.derelictAngle`, out of orbit). At its centre is a wrecked ship
-(`overseer-wreck:derelict`, `SkyRenderer.drawWreck`): broken in two and slowly tumbling, bent ribs
-across the break, missing hull plates, a snapped fin, dead nozzles with a last ember, red
-emergency lights blinking out of step, sparks from the break and debris turning round it. It is
+(lower right, `StarchartOrbits.derelictAngle`, out of orbit). At its centre is a derelict vessel
+(`overseer-wreck:derelict`, `SkyRenderer.drawWreck`), loosely after Warframe's Orokin derelicts:
+a lancet hull of tarnished ivory with gilded trim and a needle spire, a great golden crescent
+arching over it, snapped, its broken piece drifting free, swept blades beneath, a torn breach in
+its flank. A fleshy blight overruns it: clustered growths with pustules pulsing a sick amber out
+of step, tendrils creeping over the plate and trailing into space, spores drifting off it, and
+gilded debris turning round it. It is
 always there, even when nothing has been lost. Round it drift lost notes (`overseer-lost:<path
 slug>`, `drawLost`): every note the Chronicle saw deleted that isn't back in the vault, newest first,
 at most 60, agents' reports excepted, as guttering ashen embers that become cracked hexagons up

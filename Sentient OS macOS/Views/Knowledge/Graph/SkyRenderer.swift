@@ -522,135 +522,172 @@ struct SkyRenderer {
         }
     }
 
-    /// The Derelict's centre: a wrecked ship, broken in two and slowly tumbling. A wedge-nosed bow
-    /// and an engine block with dead nozzles, a jagged gap between them bridged by bent ribs, hull
-    /// plates missing, a snapped fin, red emergency lights that still blink out of step, sparks
-    /// spitting from the break now and then, and debris turning round it. Nothing burns bright.
+    /// The Derelict's centre: an ornate vessel of ivory and gold, long dead and tarnished, overrun by
+    /// a living blight (after the Orokin derelicts, as a loose reference). A lancet hull with gilded
+    /// trim and a needle spire at its bow, a great golden crescent arching over it, snapped, its
+    /// broken piece drifting free; swept blades beneath; a torn breach in its flank. Fleshy growth
+    /// spreads over the hull in clusters, its pustules pulsing a sick amber, tendrils creeping across
+    /// the plating and trailing into space, spores drifting off it, gilded debris turning round it.
     private static func drawWreck(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, t: TimeInterval,
                                   phase: Double, glow g: Double, alpha: Double) {
         guard alpha > 0.01 else { return }
         let a = alpha
-        let L = min(max(r * 5.2, 18), 178)                   // length, bow to nozzles
+        let L = min(max(r * 5.4, 18), 184)                   // length, spire to stern
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * L, y: y * L) }
-        func poly(_ pts: [CGPoint]) -> Path { var path = Path(); path.addLines(pts); path.closeSubpath(); return path }
-        let hullLit = Color(red: 0.30, green: 0.29, blue: 0.31), hullDark = Color(red: 0.11, green: 0.105, blue: 0.12)
         let edge = max(0.5, min(1.3, L / 120))
+        let ivory = Color(red: 0.74, green: 0.70, blue: 0.62), ivoryDark = Color(red: 0.30, green: 0.27, blue: 0.24)
+        let gold = Color(red: 0.72, green: 0.55, blue: 0.27), goldDark = Color(red: 0.36, green: 0.26, blue: 0.12)
+        let flesh = Color(red: 0.42, green: 0.15, blue: 0.10), fleshDark = Color(red: 0.20, green: 0.06, blue: 0.05)
+        let pus: RGB = (r: 1.0, g: 0.62, b: 0.22)
 
-        // A cold haze of dust and leaked gas round the wreck.
+        // A sick haze round it.
         var haze = ctx
         haze.blendMode = .plusLighter
-        haze.fill(Path(ellipseIn: CGRect(x: p.x - L * 0.75, y: p.y - L * 0.42, width: L * 1.5, height: L * 0.84)),
+        haze.fill(Path(ellipseIn: CGRect(x: p.x - L * 0.8, y: p.y - L * 0.5, width: L * 1.6, height: L * 1.0)),
                   with: .radialGradient(Gradient(stops: [
-                    .init(color: Color(red: 0.55, green: 0.45, blue: 0.40, opacity: 0.10 * a), location: 0),
-                    .init(color: Color(red: 0.35, green: 0.30, blue: 0.40, opacity: 0.04 * a), location: 0.5),
-                    .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: L * 0.75))
+                    .init(color: Color(red: 0.75, green: 0.45, blue: 0.20, opacity: 0.10 * a), location: 0),
+                    .init(color: Color(red: 0.45, green: 0.25, blue: 0.30, opacity: 0.04 * a), location: 0.5),
+                    .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: L * 0.8))
 
         var w = ctx
         w.translateBy(x: p.x, y: p.y)
-        w.rotate(by: .radians(-0.28 + 0.05 * sin(t * 0.09 + phase)))     // a slow tumble
+        w.rotate(by: .radians(-0.22 + 0.05 * sin(t * 0.08 + phase)))     // adrift, turning slowly
         w.opacity = a
-        var glow = w
-        glow.blendMode = .plusLighter
+        var light = w
+        light.blendMode = .plusLighter
 
-        // Aft: the engine block, its broken edge facing the gap.
-        let aft = poly([pt(-0.03, -0.12), pt(-0.07, -0.06), pt(-0.02, -0.01), pt(-0.06, 0.05), pt(-0.02, 0.12),
-                        pt(-0.36, 0.14), pt(-0.45, 0.09), pt(-0.45, -0.09), pt(-0.36, -0.14)])
-        w.fill(aft, with: .linearGradient(Gradient(colors: [hullLit, hullDark]), startPoint: pt(-0.2, -0.14), endPoint: pt(-0.2, 0.14)))
-        // A snapped dorsal fin.
-        w.fill(poly([pt(-0.20, -0.135), pt(-0.30, -0.25), pt(-0.33, -0.22), pt(-0.31, -0.19), pt(-0.36, -0.14)]),
-               with: .color(Color(red: 0.19, green: 0.18, blue: 0.20)))
-        // Dead nozzles, a last ember deep in one.
-        for y in [CGFloat(-0.05), 0.05] {
-            w.fill(poly([pt(-0.45, y - 0.035), pt(-0.52, y - 0.05), pt(-0.52, y + 0.05), pt(-0.45, y + 0.035)]),
-                   with: .color(Color(red: 0.08, green: 0.075, blue: 0.09)))
+        // The great crescent arching over the hull, snapped near its crown.
+        func crescent(from a0: Double, to a1: Double) -> Path {
+            let c = pt(-0.06, 0.02), ro = 0.36 * L, ri = 0.30 * L
+            var path = Path()
+            path.addArc(center: c, radius: ro, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
+            path.addArc(center: c, radius: ri, startAngle: .radians(a1), endAngle: .radians(a0), clockwise: true)
+            path.closeSubpath()
+            return path
         }
-        let ember = 0.25 + 0.2 * sin(t * 0.8 + phase)
-        glow.fill(Path(ellipseIn: CGRect(x: -0.535 * L, y: 0.02 * L, width: 0.05 * L, height: 0.06 * L)),
-                  with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.45, blue: 0.2, opacity: ember * 0.6), .clear]),
-                                        center: pt(-0.51, 0.05), startRadius: 0, endRadius: 0.04 * L))
-
-        // Bow: the forward section, drifted a little from the break.
-        var bowCtx = w
-        bowCtx.translateBy(x: 0.07 * L, y: -0.025 * L)
-        bowCtx.rotate(by: .radians(0.09))
-        let bow = poly([pt(0.01, -0.07), pt(0.06, -0.10), pt(0.40, -0.05), pt(0.54, 0.0), pt(0.40, 0.06),
-                        pt(0.05, 0.11), pt(0.07, 0.05), pt(0.02, 0.02), pt(0.06, -0.02)])
-        bowCtx.fill(bow, with: .linearGradient(Gradient(colors: [hullLit, hullDark]), startPoint: pt(0.3, -0.1), endPoint: pt(0.3, 0.1)))
-        // Its dead bridge windows.
-        for k in 0..<3 {
-            bowCtx.fill(Path(CGRect(x: (0.33 + 0.035 * CGFloat(k)) * L, y: -0.035 * L, width: 0.02 * L, height: 0.012 * L)),
-                        with: .color(Color(red: 0.05, green: 0.07, blue: 0.09)))
+        let goldShade = GraphicsContext.Shading.linearGradient(Gradient(colors: [gold, goldDark]), startPoint: pt(0, -0.38), endPoint: pt(0, 0.05))
+        w.fill(crescent(from: .pi * 1.05, to: .pi * 1.42), with: goldShade)
+        w.fill(crescent(from: .pi * 1.52, to: .pi * 1.93), with: goldShade)
+        var shard = w                                                        // its broken piece, drifting
+        shard.translateBy(x: 0.03 * L, y: -0.07 * L)
+        shard.rotate(by: .radians(0.25 + 0.04 * sin(t * 0.15 + phase)))
+        shard.fill(crescent(from: .pi * 1.44, to: .pi * 1.50), with: goldShade)
+        for (a0, a1) in [(Double.pi * 1.05, Double.pi * 1.42), (Double.pi * 1.52, Double.pi * 1.93)] {
+            var rim = Path()
+            rim.addArc(center: pt(-0.06, 0.02), radius: 0.36 * L, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
+            light.stroke(rim, with: .color(Color(red: 0.95, green: 0.80, blue: 0.45, opacity: 0.35)), lineWidth: edge * 0.8)
         }
 
-        // Missing hull plates: holes showing the ribs behind.
-        for (x, y, wd, ht) in [(-0.30, -0.06, 0.08, 0.07), (-0.17, 0.03, 0.07, 0.06)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
-            let hole = poly([pt(x, y), pt(x + wd, y + 0.01), pt(x + wd - 0.01, y + ht), pt(x + 0.01, y + ht - 0.01)])
-            w.fill(hole, with: .color(Color(red: 0.02, green: 0.02, blue: 0.03)))
-            for k in 1..<3 {
-                let rx = x + wd * CGFloat(k) / 3
-                var rib = Path(); rib.move(to: pt(rx, y + 0.005)); rib.addLine(to: pt(rx, y + ht - 0.005))
-                w.stroke(rib, with: .color(Color(red: 0.24, green: 0.23, blue: 0.25)), lineWidth: edge * 0.8)
+        // Swept blades beneath the stern.
+        for (dy, len) in [(CGFloat(0.07), CGFloat(0.20)), (0.11, 0.14)] {
+            var blade = Path()
+            blade.move(to: pt(-0.20, dy - 0.01))
+            blade.addQuadCurve(to: pt(-0.20 - len, dy + 0.12), control: pt(-0.26, dy + 0.02))
+            blade.addQuadCurve(to: pt(-0.16, dy + 0.02), control: pt(-0.24, dy + 0.08))
+            blade.closeSubpath()
+            w.fill(blade, with: .linearGradient(Gradient(colors: [gold, goldDark]), startPoint: pt(-0.2, dy), endPoint: pt(-0.4, dy + 0.12)))
+        }
+
+        // The hull: a long lancet of ivory plate.
+        var hull = Path()
+        hull.move(to: pt(0.46, 0))
+        hull.addQuadCurve(to: pt(-0.34, -0.085), control: pt(0.10, -0.13))
+        hull.addQuadCurve(to: pt(-0.34, 0.085), control: pt(-0.50, 0))
+        hull.addQuadCurve(to: pt(0.46, 0), control: pt(0.10, 0.13))
+        hull.closeSubpath()
+        w.fill(hull, with: .linearGradient(Gradient(stops: [.init(color: ivory, location: 0), .init(color: Color(red: 0.52, green: 0.48, blue: 0.42), location: 0.45),
+                                                            .init(color: ivoryDark, location: 1)]),
+                                           startPoint: pt(0, -0.10), endPoint: pt(0, 0.10)))
+        // Gilded trim along its spine and keel, and plate seams.
+        var spine = Path(); spine.move(to: pt(0.42, -0.012)); spine.addQuadCurve(to: pt(-0.33, -0.07), control: pt(0.08, -0.105))
+        w.stroke(spine, with: .color(gold), lineWidth: edge * 1.3)
+        var keel = Path(); keel.move(to: pt(0.40, 0.014)); keel.addQuadCurve(to: pt(-0.32, 0.075), control: pt(0.08, 0.10))
+        w.stroke(keel, with: .color(goldDark), lineWidth: edge)
+        for x in [CGFloat(0.22), 0.02, -0.18] {
+            var seam = Path(); seam.move(to: pt(x, -0.085 + abs(x) * 0.05)); seam.addLine(to: pt(x, 0.085 - abs(x) * 0.05))
+            w.stroke(seam, with: .color(Color(red: 0.22, green: 0.19, blue: 0.16, opacity: 0.8)), lineWidth: edge * 0.6)
+        }
+        // Filigree: gilded rings set into the plate.
+        for (x, rr) in [(CGFloat(0.12), CGFloat(0.028)), (-0.08, 0.034)] {
+            w.stroke(Path(ellipseIn: CGRect(x: (x - rr) * L, y: -rr * L * 0.8, width: rr * 2 * L, height: rr * 1.6 * L)),
+                     with: .color(goldDark), lineWidth: edge * 0.8)
+        }
+        // The needle spire at its bow.
+        var spire = Path(); spire.move(to: pt(0.44, 0)); spire.addLine(to: pt(0.62, -0.012))
+        w.stroke(spire, with: .color(gold), lineWidth: edge * 1.1)
+        light.fill(circle(pt(0.62, -0.012), max(1.2, 0.01 * L)), with: .color(Color(red: 1, green: 0.85, blue: 0.5, opacity: 0.4 + 0.3 * sin(t * 0.9 + phase))))
+
+        // A torn breach in its flank, ribs showing, the blight spilling out of it.
+        var breach = Path()
+        breach.addLines([pt(-0.04, -0.06), pt(0.04, -0.075), pt(0.07, -0.02), pt(0.03, 0.03), pt(-0.05, 0.02), pt(-0.07, -0.02)])
+        breach.closeSubpath()
+        w.fill(breach, with: .color(Color(red: 0.05, green: 0.03, blue: 0.03)))
+        for x in [CGFloat(-0.03), 0.01, 0.045] {
+            var rib = Path(); rib.move(to: pt(x, -0.065)); rib.addQuadCurve(to: pt(x + 0.01, 0.02), control: pt(x - 0.015, -0.02))
+            w.stroke(rib, with: .color(goldDark), lineWidth: edge * 0.8)
+        }
+
+        // The blight: fleshy growths in clusters, tendrils creeping over the plate and into space.
+        let clusters: [(CGPoint, CGFloat)] = [(pt(0.0, -0.02), 0.06), (pt(-0.27, 0.04), 0.05), (pt(0.25, 0.05), 0.035), (pt(-0.16, -0.20), 0.03)]
+        let tendrils: [(CGPoint, CGPoint, CGPoint)] = [
+            (pt(0.0, -0.02), pt(0.30, -0.05), pt(0.15, -0.12)), (pt(-0.27, 0.04), pt(-0.10, 0.09), pt(-0.18, 0.12)),
+            (pt(0.0, -0.02), pt(-0.12, -0.26), pt(-0.02, -0.18)), (pt(-0.27, 0.04), pt(-0.52, 0.10), pt(-0.40, -0.02)),
+            (pt(0.25, 0.05), pt(0.40, 0.16), pt(0.36, 0.06))]
+        for (k, (from, to, ctrl)) in tendrils.enumerated() {
+            let sway = CGFloat(sin(t * 0.5 + Double(k) * 1.3 + phase)) * 0.012 * L
+            for (wd, col) in [(edge * 2.4, fleshDark), (edge * 1.2, flesh)] {
+                var tendril = Path(); tendril.move(to: from)
+                tendril.addQuadCurve(to: CGPoint(x: to.x + sway, y: to.y - sway), control: ctrl)
+                w.stroke(tendril, with: .color(col), style: StrokeStyle(lineWidth: wd, lineCap: .round))
             }
         }
-        // Panel seams.
-        for x in [CGFloat(-0.40), -0.12] {
-            var seam = Path(); seam.move(to: pt(x, -0.13)); seam.addLine(to: pt(x, 0.13))
-            w.stroke(seam, with: .color(Color(red: 0.06, green: 0.06, blue: 0.07)), lineWidth: edge * 0.7)
-        }
-        var bowSeam = Path(); bowSeam.move(to: pt(0.20, -0.08)); bowSeam.addLine(to: pt(0.20, 0.09))
-        bowCtx.stroke(bowSeam, with: .color(Color(red: 0.06, green: 0.06, blue: 0.07)), lineWidth: edge * 0.7)
-
-        // Bent ribs bridging the break.
-        for (y0, y1, bend) in [(-0.08, -0.06, -0.03), (0.0, 0.02, 0.025), (0.07, 0.08, -0.02)] as [(CGFloat, CGFloat, CGFloat)] {
-            var rib = Path()
-            rib.move(to: pt(-0.04, y0))
-            rib.addQuadCurve(to: pt(0.09, y1 - 0.02), control: pt(0.02, (y0 + y1) / 2 + bend))
-            w.stroke(rib, with: .color(Color(red: 0.26, green: 0.25, blue: 0.27)), lineWidth: edge * 0.9)
-        }
-
-        // A cold rim light along the upper hull, as if from a far star.
-        var rimAft = Path(); rimAft.addLines([pt(-0.45, -0.09), pt(-0.36, -0.14), pt(-0.03, -0.12)])
-        glow.stroke(rimAft, with: .color(Color(red: 0.55, green: 0.62, blue: 0.75, opacity: 0.35)), lineWidth: edge * 0.8)
-        var bowGlow = glow
-        bowGlow.translateBy(x: 0.07 * L, y: -0.025 * L); bowGlow.rotate(by: .radians(0.09))
-        var rimBow = Path(); rimBow.addLines([pt(0.06, -0.10), pt(0.40, -0.05), pt(0.54, 0.0)])
-        bowGlow.stroke(rimBow, with: .color(Color(red: 0.55, green: 0.62, blue: 0.75, opacity: 0.35)), lineWidth: edge * 0.8)
-
-        // Emergency lights, still blinking, out of step.
-        for (k, q) in [pt(-0.33, -0.13), pt(-0.10, 0.12), pt(0.45, 0.02)].enumerated() {
-            let on = sin(t * (1.3 + 0.4 * Double(k)) + phase * 3 + Double(k) * 2.1) > 0.55
-            guard on else { continue }
-            let lr = max(1.5, 0.018 * L)
-            glow.fill(circle(q, lr * 2.5), with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.18, blue: 0.12, opacity: 0.85), .clear]),
-                                                                center: q, startRadius: 0, endRadius: lr * 2.5))
-        }
-
-        // Sparks spitting from the break, now and then.
-        let burst = (t * 0.33 + phase).truncatingRemainder(dividingBy: 1)
-        if burst < 0.12 {
-            let life = burst / 0.12
-            for k in 0..<7 {
-                let ang = Double(k) * 0.9 + phase * 5 + floor(t * 0.33) * 1.7
-                let d = CGFloat(life) * 0.14 * L
-                let from = pt(0.02, 0.0)
-                let to = CGPoint(x: from.x + CGFloat(cos(ang)) * d, y: from.y + CGFloat(sin(ang)) * d)
-                var spark = Path(); spark.move(to: CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)); spark.addLine(to: to)
-                glow.stroke(spark, with: .color(Color(red: 1, green: 0.75, blue: 0.4, opacity: 0.9 * (1 - life))), lineWidth: edge)
+        for (k, (c, size)) in clusters.enumerated() {
+            for j in 0..<5 {
+                let ang = Double(j) * 1.37 + Double(k)
+                let off = CGPoint(x: c.x + CGFloat(cos(ang)) * size * L * 0.55, y: c.y + CGFloat(sin(ang)) * size * L * 0.4)
+                let br = size * L * (0.35 + 0.12 * CGFloat(j % 3))
+                w.fill(circle(off, br), with: .radialGradient(Gradient(colors: [flesh, fleshDark]),
+                                                             center: CGPoint(x: off.x - br * 0.3, y: off.y - br * 0.3), startRadius: 0, endRadius: br))
+            }
+            // Its pustules breathe a sick amber, out of step.
+            for j in 0..<3 {
+                let ang = Double(j) * 2.1 + Double(k) * 0.7
+                let q = CGPoint(x: c.x + CGFloat(cos(ang)) * size * L * 0.4, y: c.y + CGFloat(sin(ang)) * size * L * 0.3)
+                let beat = 0.5 + 0.5 * sin(t * (1.4 + 0.3 * Double(j)) + Double(k) * 2 + phase)
+                let pr = max(1.2, size * L * 0.16) * CGFloat(0.8 + 0.4 * beat)
+                light.fill(circle(q, pr * 3), with: .radialGradient(Gradient(colors: [
+                    Color(red: pus.r, green: pus.g, blue: pus.b, opacity: (0.35 + 0.5 * beat) * 0.9), .clear]),
+                    center: q, startRadius: 0, endRadius: pr * 3))
+                w.fill(circle(q, pr), with: .color(Color(red: 0.95, green: 0.70, blue: 0.30, opacity: 0.5 + 0.4 * beat)))
             }
         }
 
-        // Debris turning slowly round it.
+        // Spores drifting off it.
         if L > 30 {
-            for k in 0..<9 {
-                let ang = t * (0.04 + 0.012 * Double(k % 4)) + Double(k) * 0.7 + phase
-                let rad = (0.42 + 0.05 * CGFloat(k % 3)) * L
+            for k in 0..<10 {
+                let life = (t * 0.06 + Double(k) * 0.1 + phase).truncatingRemainder(dividingBy: 1)
+                let ang = Double(k) * 0.63 + phase
+                let src = clusters[k % clusters.count].0
+                let d = CGFloat(life) * 0.45 * L
+                let q = CGPoint(x: src.x + CGFloat(cos(ang)) * d, y: src.y + CGFloat(sin(ang)) * d - CGFloat(life) * 0.05 * L)
+                let sa = sin(life * .pi) * 0.7
+                let sr = max(1, 0.007 * L)
+                light.fill(circle(q, sr * 2.2), with: .radialGradient(Gradient(colors: [Color(red: pus.r, green: pus.g * 0.9, blue: pus.b, opacity: sa), .clear]),
+                                                                     center: q, startRadius: 0, endRadius: sr * 2.2))
+            }
+            // Gilded debris turning round it.
+            for k in 0..<8 {
+                let ang = t * (0.035 + 0.01 * Double(k % 4)) + Double(k) * 0.8 + phase
+                let rad = (0.48 + 0.05 * CGFloat(k % 3)) * L
                 let c = CGPoint(x: CGFloat(cos(ang)) * rad, y: CGFloat(sin(ang)) * rad * 0.45)
-                let s = (0.012 + 0.006 * CGFloat(k % 3)) * L
+                let s = (0.010 + 0.006 * CGFloat(k % 3)) * L
                 var bit = w
                 bit.translateBy(x: c.x, y: c.y)
-                bit.rotate(by: .radians(t * (0.3 + 0.1 * Double(k)) + Double(k)))
-                bit.fill(poly([CGPoint(x: -s, y: -s * 0.4), CGPoint(x: s * 0.8, y: -s * 0.6), CGPoint(x: s, y: s * 0.5), CGPoint(x: -s * 0.5, y: s * 0.6)]),
-                         with: .color(k % 2 == 0 ? Color(red: 0.26, green: 0.25, blue: 0.27) : Color(red: 0.16, green: 0.155, blue: 0.17)))
+                bit.rotate(by: .radians(t * (0.25 + 0.08 * Double(k)) + Double(k)))
+                var frag = Path()
+                frag.addLines([CGPoint(x: -s, y: -s * 0.3), CGPoint(x: s, y: -s * 0.5), CGPoint(x: s * 0.6, y: s * 0.5), CGPoint(x: -s * 0.7, y: s * 0.4)])
+                frag.closeSubpath()
+                bit.fill(frag, with: .color(k % 2 == 0 ? Color(red: 0.55, green: 0.42, blue: 0.22) : Color(red: 0.50, green: 0.47, blue: 0.42)))
             }
         }
     }

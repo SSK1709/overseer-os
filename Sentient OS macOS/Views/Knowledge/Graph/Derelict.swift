@@ -3,7 +3,7 @@
 //  Sentient OS macOS
 //
 //  The Derelict: an area of the Starchart, held apart from the galaxy like the obelisk's system,
-//  where notes that are gone drift round a wrecked, broken-backed ship. A lost note is any note the
+//  where notes that are gone drift round a dead ivory-and-gold vessel overrun by a blight. A lost note is any note the
 //  Chronicle saw deleted and that isn't back in the vault: deleted by you (the editor, Finder,
 //  another app) or dropped by the nightly knowledge update. Its last text is still in the
 //  Chronicle, so it can be reborn: written back to its old path as a recorded change (History shows
