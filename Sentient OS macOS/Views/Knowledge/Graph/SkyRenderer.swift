@@ -199,7 +199,7 @@ struct SkyRenderer {
             guard p.x > -60, p.x < size.width + 60, p.y > -60, p.y < size.height + 60 else { continue }
             let vis = systemVisibility(i, model: model) * reveal
             let r = max(bodyRadius(graph.nodes[i], zf: zf, close: model.systemBlend), 3)
-            let phase = (t / 2.2 + graph.nodes[i].twinklePhase).truncatingRemainder(dividingBy: 1)
+            let phase = attentionPhase(t)
             let ringR = r * (1.8 + 3.2 * phase)
             ctx.stroke(circle(p, ringR), with: .color(Color(red: amber.r, green: amber.g, blue: amber.b,
                                                             opacity: 0.75 * (1 - phase) * vis)), lineWidth: 1.3)
@@ -208,6 +208,12 @@ struct SkyRenderer {
                 Gradient(colors: [Color(red: amber.r, green: amber.g, blue: amber.b, opacity: 0.22 * vis), .clear]),
                 center: p, startRadius: 0, endRadius: glowR))
         }
+    }
+
+    /// Where the shared attention beat is (0 = a ring is born, and the chime sounds; NightSkyModel).
+    private static func attentionPhase(_ t: TimeInterval) -> Double {
+        let x = t / NightSkyModel.attentionPeriod
+        return x - x.rounded(.down)
     }
 
     /// The singularity's shadow radius on screen (StarchartSpace.metal renders the hole).
@@ -431,7 +437,7 @@ struct SkyRenderer {
             else { continue }
 
             // Waiting for approval: the body itself breathes, brighter and larger, in time with its rings.
-            let beat = n.needsAttention ? pow(0.5 + 0.5 * sin(t * 2 * .pi / 2.2 + n.twinklePhase * 6.283), 2) : 0
+            let beat = n.needsAttention ? pow(0.5 + 0.5 * cos(attentionPhase(t) * 2 * .pi), 2) : 0
             let g = max(model.glow.indices.contains(i) ? model.glow[i] : 0, 0.75 * beat)
             let dim = ((focusSet.isEmpty || focusSet.contains(i)) ? 1.0 : 1.0 - 0.62 * model.focusBlend)
                 * systemVisibility(i, model: model)

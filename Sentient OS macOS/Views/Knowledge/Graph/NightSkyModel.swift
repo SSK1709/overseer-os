@@ -254,7 +254,6 @@ final class NightSkyModel: ObservableObject {
             orbits = StarchartOrbits(graph: g, entrance: true)
             Log("Starchart: \(g.nodes.count) notes · \(g.edges.count) threads · \(g.domains.count) solar systems")
         }
-        let waitingBefore = Set((graph?.nodes ?? []).filter(\.needsAttention).map(\.url))
         graph = g
         labelMemory = [:]
         glow = [Double](repeating: 0, count: g.nodes.count)
@@ -270,9 +269,6 @@ final class NightSkyModel: ObservableObject {
         resolveSpotlight()
         resolveSelection()
         resolveAttention()
-        // An agent that has just come to need approval chimes (the entrance chimes for the rest).
-        let waitingNow = Set(g.nodes.filter(\.needsAttention).map(\.url))
-        if entered, !attentionChimePending, !waitingNow.subtracting(waitingBefore).isEmpty { sound(.nextNode) }
     }
 
     private func clearVault() {
@@ -400,7 +396,7 @@ final class NightSkyModel: ObservableObject {
         }
 
         if orbits.alpha < 0.25 { advancePulses(now: now, presence: presence, graph: graph, orbits: orbits) }
-        chimeForAttentionIfDue()
+        chimeOnAttentionBeat(now: now, size: size, orbits: orbits)
     }
 
     /// Ease the black hole toward the presence's look (~0.4 s), advance the disk clock at the
@@ -601,21 +597,14 @@ final class NightSkyModel: ObservableObject {
                                 toZoom: systemZoom, toPan: nil)
         focusedSystem = s
         shownSystem = s
-        obeliskOpen = false
+        if obeliskOpen { obeliskOpen = false }
         sound(.zoomIn)
-        // Arriving at a system where something waits for you (an agent to approve): its chime.
-        if members(of: s).contains(where: { attentionSet.contains($0) }) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-                guard let self, self.focusedSystem == s else { return }
-                self.sound(.nextNode)
-            }
-        }
         redrawIfStatic()
     }
 
     /// Back out to the galaxy, where the camera was before.
     func leaveSystem() {
-        obeliskOpen = false
+        if obeliskOpen { obeliskOpen = false }
         guard focusedSystem != nil else { return }
         dismissHover()
         let to = galaxyCamera ?? SkyCamera(pan: .zero, zoom: galaxyFitZoom(viewSize), initialized: true)
@@ -992,7 +981,7 @@ final class NightSkyModel: ObservableObject {
         let before = attentionSet
         attentionURLs = Set(urls.map(\.standardizedFileURL))
         resolveAttention()
-        if entered, graph != nil, !attentionChimePending, !attentionSet.subtracting(before).isEmpty {
+        if !animates, entered, graph != nil, !attentionChimePending, !attentionSet.subtracting(before).isEmpty {
             sound(.nextNode)
         }
         redrawIfStatic()
@@ -1003,6 +992,26 @@ final class NightSkyModel: ObservableObject {
         attentionSet = Set(graph.nodes.indices.filter {
             graph.nodes[$0].needsAttention || attentionURLs.contains(graph.nodes[$0].url.standardizedFileURL)
         })
+    }
+
+    /// One beat of the attention pulse: every waiting body's ring is born on it (SkyRenderer), and
+    /// the nextNode chime sounds with it while one of them is on screen.
+    static let attentionPeriod: Double = 2.2
+    private var attentionBeat: Int?
+
+    private func chimeOnAttentionBeat(now: TimeInterval, size: CGSize, orbits: StarchartOrbits) {
+        let beat = Int(floor(now / Self.attentionPeriod))
+        guard beat != attentionBeat else { return }
+        attentionBeat = beat
+        guard entered, !attentionSet.isEmpty, !arrivalPending, arrivalStart == nil, orbits.alpha < 0.3 else { return }
+        attentionChimePending = false
+        let shown = systemBlend > 0.5 ? shownSystem : nil
+        let visible = attentionSet.contains { i in
+            guard orbits.pos.indices.contains(i), shown == nil || system(of: i) == shown else { return false }
+            let p = toScreen(orbits.pos[i], size: size)
+            return p.x > -20 && p.x < size.width + 20 && p.y > -20 && p.y < size.height + 20
+        }
+        if visible { sound(.nextNode) }
     }
 
     private func chimeForAttentionIfDue() {
@@ -1074,6 +1083,7 @@ final class NightSkyModel: ObservableObject {
     func didExit() {
         guard entered else { return }
         entered = false
+        if obeliskOpen { obeliskOpen = false }
         attentionChimePending = false
         if arrivalPending || arrivalStart != nil {
             // Left mid-arrival: land the camera where it was headed.

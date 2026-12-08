@@ -113,8 +113,9 @@ Pause, Resume, or "Running now…" while it runs; on empty sky, "New Agent…" c
 the template and opens it.
 
 An agent waiting for approval pulses (`SkyNode.needsAttention`, from the entity; `SkyRenderer`
-beats its glow) and gets the amber attention ring. The `.nextNode` chime plays when one newly
-starts waiting while the Starchart is open, and 0.9 s after entering a system that holds one.
+beats its glow) and gets the amber attention ring. Every waiting body keeps one shared beat
+(`NightSkyModel.attentionPeriod`, 2.2 s): its ring is born on the beat, and the `.nextNode` chime
+sounds with every beat while one of them is on screen (inside a system, only that system's count).
 
 ## The obelisk
 

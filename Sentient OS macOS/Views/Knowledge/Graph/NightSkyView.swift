@@ -124,14 +124,18 @@ struct NightSkyView: View {
                     // also wrap the live sky (TimelineView + shader) on every hover and zoom.
                     .animation(.easeInOut(duration: 0.35), value: model.focusedSystem)
                     .animation(.easeOut(duration: 0.2), value: model.selection)
-                    if model.obeliskOpen, let obeliskReport {
-                        ObeliskPanel(report: obeliskReport,
-                                     onOpen: { url in model.closeObelisk(); model.willOpen(); onOpen(url) },
-                                     onClose: { model.closeObelisk() })
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                            .padding(.trailing, 22).padding(.vertical, 60)
-                            .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    // Its own container, so the panel's animation never wraps the live sky.
+                    ZStack {
+                        if model.obeliskOpen, let obeliskReport {
+                            ObeliskPanel(report: obeliskReport,
+                                         onOpen: { url in model.closeObelisk(); model.willOpen(); onOpen(url) },
+                                         onClose: { model.closeObelisk() })
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                                .padding(.trailing, 22).padding(.vertical, 60)
+                                .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        }
                     }
+                    .animation(.easeOut(duration: 0.25), value: model.obeliskOpen)
                     ZStack {
                         if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
                             SkyHoverCard(info: model.hoverInfo!, width: card.width)
@@ -165,8 +169,7 @@ struct NightSkyView: View {
         }
         .onDisappear { model.didExit() }
         .onChange(of: model.obeliskOpen) { _, _ in readObeliskReport() }
-        .onChange(of: AgentScheduler.shared.revision) { _, _ in readObeliskReport() }
-        .animation(.easeOut(duration: 0.25), value: model.obeliskOpen)
+        .onChange(of: AgentScheduler.shared.revision) { _, _ in if model.obeliskOpen { readObeliskReport() } }
         // Reruns on every sky entry (silent refresh) AND when the vault first arrives — with the
         // Starchart as the window's default, this view mounts before the async vault
         // scan finishes, so the graph must build the moment the vault lands.

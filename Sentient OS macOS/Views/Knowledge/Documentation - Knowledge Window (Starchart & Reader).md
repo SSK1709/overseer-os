@@ -89,7 +89,7 @@ running outside Sentient (`OutsideAgentSource`, look-only), the obelisk at their
 the Agents system has no star; an obelisk stands there, and every agent orbits it; that system is out of orbit, held beyond the disk, and clicking the obelisk opens its panel of every agent), and Sentient's own agents (`AgentSkySource`): one body per `Agents/*.md` contract,
 threaded to its report note. The contract file is not drawn twice: `SkyGraph.merge` puts the agent
 in the contract note's place, keeping its threads. Right-click an agent to approve, run, pause or
-resume it, and empty sky for "New Agent…". Agents waiting for approval pulse and chime (`needsAttention`). See `Overseer/Agents/Documentation - Agents.md`.
+resume it, and empty sky for "New Agent…". Agents waiting for approval pulse, and the nextNode chime sounds with every pulse while one is on screen (`needsAttention`, `attentionPeriod`). See `Overseer/Agents/Documentation - Agents.md`.
 
 ## The reader and editor
 
@@ -127,7 +127,9 @@ open system first, since its notes may be anywhere.
 
 **Attention.** Notes changed by the nightly AI update and still waiting in Review pulse with an
 expanding amber ring and a warm glow; their hover card says so. KnowledgeView passes them in
-(`attention:`) whenever it reloads.
+(`attention:`) whenever it reloads. Agents waiting for approval join them. Every waiting body keeps
+one shared 2.2 s beat (`NightSkyModel.attentionPeriod`): its ring is born on the beat and the
+nextNode chime sounds with each beat while one is on screen.
 
 **Sound design** (`StarchartSound`, Knowledge window only; embedded examples are silent):
 
