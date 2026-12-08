@@ -131,6 +131,10 @@ Previous/next have 44pt hit targets and hover feedback; a reserved 48pt band kee
 Only the current page is interactive or accessible. The final short row is centered; preview text
 is bounded while the full letter remains available. The spread retains its page when reopened.
 
+After a return of 30 minutes or more, a **Welcome back** capsule follows the Proactive slot in the top bar
+(`Views/Sessions/WelcomeBackView.swift`, in both modes): where you left off and what happened while you
+were away. See `Overseer/Sessions/Documentation - Session Memory.md`.
+
 The Proactive button is conditionally rendered only in conversation mode. Its stable layout anchor
 is the destination for the staggered card collapse; opening it returns to the spread and removes
 the button. Upward trackpad input moves cards immediately with the fingers, shrinking them slightly;

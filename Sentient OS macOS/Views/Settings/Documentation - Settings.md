@@ -40,7 +40,7 @@ gate remains above the transition.
 | `DoubleTapPane.swift` | Magic Reply shortcut guide, activation, writing instructions/examples, and the shared `DoubleTapModelSettings` editor used in AI Models & Accounts. |
 | `MagicReplyShortcutGuide.swift` | Reuses the onboarding keyboard, serif instruction and glow for Right Command and Right Option. Custom bindings show “Double tap your Sentient key.” |
 | `NotchShortcutsPane.swift` | Shared keyboard shortcut, notch click and appearance controls, physical tap actions and sensitivity. |
-| `ProactivePane.swift` | Sidekick instructions and speed. |
+| `ProactivePane.swift` | Sidekick instructions and speed, and where you left off (remember apps and documents, Forget). |
 | `OvernightPane.swift` | Overnight timing, wake readiness, suggestion instructions, and notifications. |
 | `NotificationPermissionSetting.swift` | Shared notification status and permission actions. |
 | `ShareKnowledgePane.swift` | Knowledge Sharing. |
@@ -119,6 +119,8 @@ The info explanation names GPT-6.1 Sol for covered drafts and explains the defau
 Retention route, the screenshot/knowledge context and the unsent result. See the Double Tap guide.
 
 **Sidekick.** Custom instructions and speed. The shared key is configured in Notch & Shortcuts.
+**Where you left off** holds **Remember apps and documents** (off by default; `SessionRecorder.appsKey`) and
+**Forget what's remembered**; see `Overseer/Sessions/Documentation - Session Memory.md`.
 Controls retain the standing Sidekick context (`sidekick.context`, fed to the command
 prompt), and the **Speed vs Intelligence** slider (`ComputerUseSpeed`, read fresh per computer-use
 run: on Codex, Faster / Medium / Smarter → GPT-6 Sol low / GPT-6 Astra low / GPT-6 Astra medium; on the Claude engine the tier
