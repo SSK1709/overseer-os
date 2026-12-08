@@ -101,6 +101,11 @@ launch. One agent runs at a time, and only while nothing else is using the model
 knowledge base: Sidekick idle, no knowledge update loading, processing, preparing or stopping, and
 the editor not holding an edit. "Run Now" queues the agent behind that same check.
 
+The same tick also writes the obelisk's inscription when its agents changed, and reads the
+knowledge base for insights (`readInsightsIfDue`: at most every 6 hours, only when the notes
+changed; Refresh in the Insights drop-down asks now), each as one model run behind the same lock.
+See `Overseer/Insights/Documentation - Knowledge Insights.md`.
+
 The schedule counts from the latest of approval, the last run and the last skip. A run missed by
 more than 6 hours (the Mac was off or asleep) is skipped rather than run late.
 

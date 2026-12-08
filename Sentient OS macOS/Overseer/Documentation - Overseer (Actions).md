@@ -14,6 +14,7 @@ editing vault files with the shell.
 | `overseer_open_history` | interface | Opens a note in the reader with its History window showing, for the user to browse and restore from. If unsaved edits hold the navigation, the window is not forced open. |
 | `overseer_open_review` | interface | Opens Knowledge's Review sheet: the nightly update's unreviewed changes, for the user to keep or revert. Never decides for them. |
 | `overseer_knowledge_changes` | read | Chronicle change events from the last N hours (default 24), grouped by note, each with who caused it. |
+| `overseer_knowledge_insights` | read | The latest knowledge insights as they stand against the notes now: missing links, possible duplicates, facts that may be out of date, emerging topics and solar-system summaries, with when they were read. Suggestions only; Sidekick links notes with `overseer_link_notes` if the user wants. |
 | `overseer_note_history` | read | A note's recorded versions, newest first; with `version`, that version's text. |
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
 | `overseer_link_notes` | reversible | Appends `Related: [[Target]]` to a note unless it already links there. |

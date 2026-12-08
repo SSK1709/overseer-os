@@ -58,6 +58,7 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. Merges entities from the registered sources after the notes. |
 | `Graph/SkyEntity.swift` | The entity model: `SkyEntityKind` (note, agent, project, obelisk, wreck, lost) read from the identity's URL scheme (`file:` notes, `overseer-agent:`, `overseer-project:`, `overseer-obelisk:`, `overseer-wreck:`, `overseer-lost:`), clean slug identities, and `SkyEntity`, the value a source supplies (title, preview, solar system by name, links by identity, defining document, weight). |
 | `Graph/Derelict.swift` | The Derelict: lost notes (deleted, by you or the knowledge update, and not back) read from the Chronicle with their last version; rebirth (a recorded restore to the old path); the wreck and lost-note sky sources. |
+| `Insights/KnowledgeInsightsPanel.swift`, `Insights/RelatedNotesView.swift` | The Starchart's Insights drop-down and the reader's section under a note (may be out of date, suggested links, related notes). Data from `Overseer/Insights/`. |
 | `QuickNotes/QuickNotes.swift`, `QuickNotes/QuickNotesPanel.swift` | Quick Notes: the files in `Quick Notes/` (create, save, pin, list, sections, dates, search) and the Notes-style drop-down on the Starchart. |
 | `Graph/EntitySource.swift` | `SkyEntitySource` and the registry `SkyEntitySources.all` (empty until the agent registry adds the first). Keeps only titled entities of the source's own kind, once each. |
 | `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the hole (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
@@ -101,6 +102,7 @@ for New note / New folder / Move to Trash. Reader: the rendered note with wikili
 toolbar of Edit, Move to Trash (hidden for the Overview), and an icon-only Reveal in Finder button
 with a tooltip and accessibility label, leaving room for the optional AI connections action.
 
+- **Under the note:** what knowledge insights know about it: facts that may be out of date, suggested links (with Link, a recorded change) and up to five related notes, each with why (`RelatedNotesView`). Hidden when there's nothing to say.
 - **Code and tree blocks:** fenced code and adjacent box-drawing tree rows render verbatim in monospace, preserving indentation. Fence delimiters are omitted; an unterminated fence still displays its body. Ordinary prose keeps the existing inline markdown and wikilink behavior.
 - **Editing:** Edit opens the RAW file (frontmatter included) in a `TextEditor`; Save writes atomically and re-renders. Navigating away with unsaved edits (a sidebar click, a wikilink, Back, or a mode switch) raises Save / Discard / Cancel; nothing is ever silently dropped. `VaultActivity.editorBusy` is set while editing, so the nightly updater skips a cycle rather than race the user.
 - **Create / delete:** new notes are seeded `# Title` and open straight into edit; names are sanitized and uniqued. Delete moves notes AND folders to the macOS Trash (recoverable, no confirm). The create prompt is a system alert whose initial key view lands on the button row on macOS 26, so the field's focus is claimed a beat after presentation.
@@ -177,6 +179,14 @@ Markdown file in the vault's `Quick Notes/` folder (`QuickNotes.swift`; a pin is
 frontmatter). They're vault notes (the reader, search and Sidekick see them) but stay out of the sky
 and the Derelict, and knowledge updates keep the folder as it is (`AgentRegistry.preservedFolders`).
 Sidekick adds to them with `overseer_add_note` (below). Opening the obelisk closes the drop-down.
+
+**Insights.** Under Quick Notes sits an "Insights" capsule with how many suggestions are waiting; it
+drops down `KnowledgeInsightsPanel` (the two drop-downs never show at once): missing links (Link,
+with Undo), facts that may be out of date, possible duplicates and emerging topics, each with
+Dismiss, and Refresh. In the sky, suggested links are ghost threads (faint dashed blue, static),
+a note with an out-of-date fact gets a broken amber ring and the fact on its hover card, and the
+open system's one-line summary sits under its name. See
+`Overseer/Insights/Documentation - Knowledge Insights.md`.
 
 **Attention.** Notes changed by the nightly AI update and still waiting in Review pulse with an
 expanding amber ring and a warm glow; their hover card says so. KnowledgeView passes them in
@@ -291,4 +301,4 @@ voice. `WindowChrome` forces the transparent title bar at launch.
 
 ## Related docs
 
-`Vault/Documentation - Knowledge Base (Vault).md` (what writes the folder), `Cloud/Documentation - Cloud - MCP Mirror.md`, `Overseer/Documentation - Overseer (Actions).md` (presence, spotlight, context), `Views/Documentation - Views - Home, Processing & Shared UI.md` (`Theme`, `Orb` performance rules).
+`Vault/Documentation - Knowledge Base (Vault).md` (what writes the folder), `Cloud/Documentation - Cloud - MCP Mirror.md`, `Overseer/Documentation - Overseer (Actions).md` (presence, spotlight, context), `Overseer/Insights/Documentation - Knowledge Insights.md` (the Insights drop-down, ghost threads, related notes), `Views/Documentation - Views - Home, Processing & Shared UI.md` (`Theme`, `Orb` performance rules).
