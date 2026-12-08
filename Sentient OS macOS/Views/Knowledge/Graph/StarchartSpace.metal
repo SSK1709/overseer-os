@@ -158,14 +158,15 @@ float rayFan(float2 o, float rpx, float scale, float time, float count, float sa
         float perp = rpx * abs(sin(d));
         float w = width * (1.0 + rpx / (scale * 5.0));
         float len = reach * scale * (0.3 + 0.7 * h2 * h2);
-        float shimmer = 0.55 + 0.45 * sin(time * (0.35 + 0.9 * h3) + h1 * 31.0);
+        // Each ray brightens and fades on its own slow cycle, sometimes nearly vanishing.
+        float shimmer = sq(0.5 + 0.5 * sin(time * (0.22 + 0.45 * h3) + h1 * 31.0)) * 0.92 + 0.08;
         sum += exp(-sq(perp / w)) * exp(-rpx / len) * (0.25 + 0.75 * h3) * shimmer;
     }
     return sum;
 }
 
 /// The light, before exposure: core, glow, rays and the horizontal streak.
-float3 centreLight(float2 o, float scale, float time) {
+float3 centreLight(float2 o, float scale, float time, float beat) {
     float rpx = max(length(o), 1e-3);
     float rs = rpx / scale;
     float breathe = 0.93 + 0.05 * sin(time * 0.9) + 0.02 * sin(time * 3.7 + 1.3);
@@ -176,15 +177,20 @@ float3 centreLight(float2 o, float scale, float time) {
              + hot * exp(-rs / 0.28) * 2.2                   // its hot inner glow
              + warm * (0.7 / (1.0 + sq(rs / 0.75)))          // the broad orange glow
              + warm * exp(-rs / 3.2) * 0.07;                 // light scattered far out
-    // Fine rays in every direction, and a few broader, softer ones.
-    float fine = rayFan(o, rpx, scale, time, 64.0, 1.7, 0.55, 5.5);
-    float broad = rayFan(o, rpx, scale, time * 0.6, 18.0, 9.1, 2.2, 3.0);
-    c += float3(1.0, 0.88, 0.7) * (fine * 0.38 + broad * 0.16) * smoothstep(0.04, 0.3, rs);
+    // The aura: a soft, round bloom of gold light round the centre, swelling with the heartbeat.
+    float aura = 1.0 + 0.35 * beat;
+    c += float3(1.0, 0.72, 0.38) * exp(-sq(rs / (1.15 * aura))) * 0.55
+       + float3(1.0, 0.86, 0.64) * exp(-sq(rs / (0.5 * aura))) * 0.6;
+    // A few fine rays, and fewer broader, softer ones, each fading in and out.
+    float fine = rayFan(o, rpx, scale, time, 16.0, 1.7, 0.6, 5.5);
+    float broad = rayFan(o, rpx, scale, time * 0.6, 6.0, 9.1, 2.2, 3.0);
+    c += float3(1.0, 0.88, 0.7) * (fine * 0.5 + broad * 0.2) * smoothstep(0.04, 0.3, rs);
     // The horizontal streak: a hairline and a soft band, long and warm.
     float streak = exp(-sq(o.y / (scale * 0.028))) * exp(-abs(o.x) / (scale * 4.5)) * 0.9
                  + exp(-sq(o.y / (scale * 0.11))) * exp(-abs(o.x) / (scale * 2.2)) * 0.22;
     c += float3(1.0, 0.8, 0.58) * streak;
-    return c * breathe;
+    // The heartbeat: the whole light flares on each beat.
+    return c * breathe * (1.0 + 1.6 * beat);
 }
 
 } // namespace starchart
@@ -202,7 +208,7 @@ using namespace starchart;
 /// on-screen tilt (rad) · squash: minor/major axis ratio of the disk ellipse · energy, halo,
 /// haloStrength: the presence signal (Overseer/OverseerPresence.swift) · veil: 0…1 dims the
 /// vortex while a solar system is open, so its planets stay readable · beat: 0…1, the hole's
-/// heartbeat while Sidekick waits for the user · waves: two rings of light travelling out from the
+/// heartbeat while Sidekick thinks, works or waits for the user · waves: two rings of light travelling out from the
 /// shadow (radius in shadow radii, strength; radius < 0 = off) in waveColor (finish, fail, waiting) ·
 /// nebulaTex, nebulaRect: the baked nebula and the points it covers (origin xy, size zw).
 [[ stitchable ]] half4 starchartSpace(float2 position, half4 color, float time, float2 hole,
@@ -210,7 +216,6 @@ using namespace starchart;
                                       float energy, float3 halo, float haloStrength, float veil,
                                       float beat, float4 waves, float3 waveColor,
                                       texture2d<half> nebulaTex, float4 nebulaRect) {
-    energy *= 1.0 + 0.35 * beat;
     float2 o = position - hole;
     float rpx = max(length(o), 1e-3);
     float rs = rpx / shadowR;
@@ -222,7 +227,7 @@ using namespace starchart;
     float2 d = float2(u.x, u.y / squash) / shadowR;
 
     float dim = 1.0 - 0.55 * veil;
-    col += centreLight(o, shadowR, time) * energy * dim;
+    col += centreLight(o, shadowR, time, beat) * energy * dim;
     float shadow = 0.0;
 
     // The presence halo: a ring of coloured light just outside the shadow, never inside it.

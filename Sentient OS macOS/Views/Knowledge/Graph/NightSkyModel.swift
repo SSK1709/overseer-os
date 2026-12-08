@@ -146,8 +146,21 @@ final class NightSkyModel: ObservableObject {
     private var lastPresence: OverseerPresence = .idle
     private var beatWeight: Double = 0
     private var beatClock: Double = 0
-    /// 0…1, the heartbeat now (StarchartSpace.metal brightens and swells the hole with it).
+    /// 0…1, the heartbeat now (StarchartSpace.metal brightens and swells the light with it).
     private(set) var holeBeat: Double = 0
+    /// Thinking or working: the light beats like a heart (lub-dub), dimming between beats, in place
+    /// of a coloured ring. 0…1, eased in and out.
+    private var workWeight: Double = 0
+    private var workClock: Double = 0
+    /// What the shader gets as energy: the presence's, dimmed between the work heartbeats.
+    var lightEnergy: Double { diskEnergy * (1 - 0.4 * workWeight) }
+
+    /// While Sidekick thinks or works the Starchart shows it with the heartbeat, not a halo ring.
+    static func starchartLook(_ presence: OverseerPresence) -> OverseerPresence.Look {
+        var look = presence.look
+        if presence == .thinking || presence == .acting { look.haloStrength = 0 }
+        return look
+    }
     private struct Wave { let start: TimeInterval; let color: SIMD3<Double>; let reach: Double; let strength: Double }
     private var waves: [Wave] = []
     /// For the shader: two rings (radius in shadow radii, strength; radius < 0 = none) and their colour.
@@ -467,7 +480,7 @@ final class NightSkyModel: ObservableObject {
                 if presence == .waiting { sound(.nextNode) }
                 lastPresence = presence
             }
-            let look = presence.look                          // static: the state's look, no motion
+            let look = Self.starchartLook(presence)           // static: the state's look, no motion
             diskEnergy = look.energy; haloColor = look.halo; haloStrength = look.haloStrength
             chimeForAttentionIfDue()
             return
@@ -486,7 +499,7 @@ final class NightSkyModel: ObservableObject {
         advanceDissolves(now: now)
         advanceBirths(now: now)
         let presence = OverseerPresence.current()
-        easePresence(dt: dt, look: presence.look)
+        easePresence(dt: dt, look: Self.starchartLook(presence))
         reactToPresence(presence, now: now, dt: dt)
 
         // The orbits ease to a stop while the pointer rests on a body or a link is being drawn.
@@ -579,7 +592,20 @@ final class NightSkyModel: ObservableObject {
             beatClock = 0
         }
         let phase = (beatClock / period).truncatingRemainder(dividingBy: 1)
-        holeBeat = beatWeight * exp(-phase * 5) * (1 - exp(-phase * 40))      // a quick swell, slow fall
+        let waitBeat = beatWeight * exp(-phase * 5) * (1 - exp(-phase * 40))      // a quick swell, slow fall
+
+        // Thinking or working: a heartbeat, lub-dub every 1.1 s (a little quicker while working).
+        let working = presence == .thinking || presence == .acting
+        workWeight += ((working ? 1 : 0) - workWeight) * (1 - exp(-dt * 3))
+        if workWeight > 0.001 {
+            workClock = (workClock + dt * (presence == .acting ? 1.15 : 1)).truncatingRemainder(dividingBy: 3600)
+        } else {
+            workClock = 0
+        }
+        let p = (workClock / 1.1).truncatingRemainder(dividingBy: 1)
+        func thump(_ t: Double) -> Double { t < 0 ? 0 : exp(-t * 9) * (1 - exp(-t * 70)) * 1.25 }
+        let heart = min(1, thump(p) + 0.65 * thump(p - 0.24))
+        holeBeat = max(waitBeat, workWeight * heart)
 
         // Advance the rings: out from the shadow, easing, fading as they go.
         let outer = Double((orbits?.outerRadius ?? 470) / StarchartGeometry.shadowRadius)

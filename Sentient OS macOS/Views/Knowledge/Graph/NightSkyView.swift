@@ -85,11 +85,11 @@ struct NightSkyView: View {
                                     .float2(model.camera.pan.x, model.camera.pan.y),
                                     .float(StarchartGeometry.roll),
                                     .float(StarchartGeometry.squash),
-                                    .float(model.diskEnergy),          // the presence signal
+                                    .float(model.lightEnergy),         // the presence signal
                                     .float3(model.haloColor.x, model.haloColor.y, model.haloColor.z),
                                     .float(model.haloStrength),
                                     .float(model.systemBlend),
-                                    .float(model.holeBeat),            // Sidekick is waiting
+                                    .float(model.holeBeat),            // the heartbeat: Sidekick working or waiting
                                     .float4(model.waveUniform.x, model.waveUniform.y, model.waveUniform.z, model.waveUniform.w),
                                     .float3(model.waveColor.x, model.waveColor.y, model.waveColor.z),
                                     StarchartNebula.argument, StarchartNebula.rectArgument))
