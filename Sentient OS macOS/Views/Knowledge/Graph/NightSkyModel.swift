@@ -254,6 +254,7 @@ final class NightSkyModel: ObservableObject {
             orbits = StarchartOrbits(graph: g, entrance: true)
             Log("Starchart: \(g.nodes.count) notes · \(g.edges.count) threads · \(g.domains.count) solar systems")
         }
+        let waitingBefore = Set((graph?.nodes ?? []).filter(\.needsAttention).map(\.url))
         graph = g
         labelMemory = [:]
         glow = [Double](repeating: 0, count: g.nodes.count)
@@ -269,6 +270,9 @@ final class NightSkyModel: ObservableObject {
         resolveSpotlight()
         resolveSelection()
         resolveAttention()
+        // An agent that has just come to need approval chimes (the entrance chimes for the rest).
+        let waitingNow = Set(g.nodes.filter(\.needsAttention).map(\.url))
+        if entered, !attentionChimePending, !waitingNow.subtracting(waitingBefore).isEmpty { sound(.nextNode) }
     }
 
     private func clearVault() {
@@ -597,12 +601,21 @@ final class NightSkyModel: ObservableObject {
                                 toZoom: systemZoom, toPan: nil)
         focusedSystem = s
         shownSystem = s
+        obeliskOpen = false
         sound(.zoomIn)
+        // Arriving at a system where something waits for you (an agent to approve): its chime.
+        if members(of: s).contains(where: { attentionSet.contains($0) }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                guard let self, self.focusedSystem == s else { return }
+                self.sound(.nextNode)
+            }
+        }
         redrawIfStatic()
     }
 
     /// Back out to the galaxy, where the camera was before.
     func leaveSystem() {
+        obeliskOpen = false
         guard focusedSystem != nil else { return }
         dismissHover()
         let to = galaxyCamera ?? SkyCamera(pan: .zero, zoom: galaxyFitZoom(viewSize), initialized: true)
@@ -639,7 +652,7 @@ final class NightSkyModel: ObservableObject {
     }
 
     private func galaxyFitZoom(_ size: CGSize) -> CGFloat {
-        let outer = orbits?.outerRadius ?? 470
+        let outer = orbits?.reachRadius ?? 470
         let fit = min(size.width / (outer * 2 * 1.04), size.height / (outer * 2 * StarchartGeometry.squash * 1.04))
         return min(max(fit, minimumZoom), 1.1)
     }
@@ -650,7 +663,7 @@ final class NightSkyModel: ObservableObject {
     /// Knowledge page's camera. Call on viewport-size changes, not on every render or reopen.
     func fitToContent(in size: CGSize, padding: CGFloat = 24) {
         guard let orbits, size.width > 2 * padding, size.height > 2 * padding else { return }
-        let r = orbits.outerRadius * 0.92
+        let r = orbits.reachRadius * 0.92
         let corners = [CGPoint(x: -r, y: -r), CGPoint(x: r, y: -r), CGPoint(x: -r, y: r), CGPoint(x: r, y: r)]
             .map(StarchartGeometry.project)
         let minX = corners.map(\.x).min()!, maxX = corners.map(\.x).max()!
@@ -724,7 +737,7 @@ final class NightSkyModel: ObservableObject {
     }
 
     private func clampPan() {
-        let limit = (orbits?.outerRadius ?? 470) * 1.1 * camera.zoom + 200
+        let limit = (orbits?.reachRadius ?? 470) * 1.1 * camera.zoom + 200
         camera.pan.x = min(max(camera.pan.x, -limit), limit)
         camera.pan.y = min(max(camera.pan.y, -limit), limit)
     }
@@ -769,7 +782,7 @@ final class NightSkyModel: ObservableObject {
                                      domainName: hoverPlace(h),
                                      preview: n.preview,
                                      recentlyChanged: n.recentlyChanged,
-                                     needsReview: attentionSet.contains(h),
+                                     needsReview: n.kind == .note && attentionSet.contains(h),
                                      anchor: toScreen(orbits.pos[h], size: size),
                                      kind: n.kind)
             if !n.isRoot { sound(.hover) }
@@ -987,7 +1000,9 @@ final class NightSkyModel: ObservableObject {
 
     private func resolveAttention() {
         guard let graph else { attentionSet = []; return }
-        attentionSet = Set(graph.nodes.indices.filter { attentionURLs.contains(graph.nodes[$0].url.standardizedFileURL) })
+        attentionSet = Set(graph.nodes.indices.filter {
+            graph.nodes[$0].needsAttention || attentionURLs.contains(graph.nodes[$0].url.standardizedFileURL)
+        })
     }
 
     private func chimeForAttentionIfDue() {
@@ -1074,6 +1089,22 @@ final class NightSkyModel: ObservableObject {
     }
 
     /// A body was opened: the teleport sound, and the exit that follows stays quiet.
+    /// The obelisk's summary panel (clicking the obelisk): every agent and what it does.
+    @Published var obeliskOpen = false
+
+    func openObelisk(_ i: Int) {
+        if let s = system(of: i), focusedSystem != s { enterSystem(s) }
+        dismissHover()
+        sound(.select)
+        obeliskOpen = true
+    }
+
+    func closeObelisk() {
+        guard obeliskOpen else { return }
+        obeliskOpen = false
+        sound(.deselect)
+    }
+
     func willOpen() {
         sound(.select)
         quietExit = true

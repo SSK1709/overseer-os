@@ -45,8 +45,8 @@ nonisolated enum AgentObelisk {
 
     static func members(root: URL, home: URL) -> [Member] {
         let own = AgentRegistry.contracts(root: root).filter { $0.system.lowercased() == system.lowercased() }.map { c in
-            Member(name: c.name, origin: "Sentient agent", schedule: c.schedule.label,
-                   stable: c.instructions, detail: "Instructions:\n" + c.instructions)
+            Member(name: c.name, origin: c.engine == .claudeCode ? "Sentient agent run by Claude Code" : "Sentient agent",
+                   schedule: c.schedule.label, stable: c.hash, detail: "Instructions:\n" + c.instructions)
         }
         let scripts = OutsideAgentSource.scriptJobs(home: home).map { job in
             let log = job.log.map { OutsideAgentSource.tail($0, lines: 14) } ?? []
@@ -116,6 +116,54 @@ nonisolated enum AgentObelisk {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
         return clean.count > maxSummary ? String(clean.prefix(maxSummary - 1)) + "…" : clean
+    }
+
+    // MARK: The summary (clicking the obelisk)
+
+    /// One agent in the obelisk's summary panel.
+    struct Row: Sendable, Equatable, Identifiable {
+        let name: String
+        let origin: String
+        let schedule: String
+        let standing: String         // "Waiting for your approval", "Next run …", "Runs outside Sentient", …
+        let last: String             // its last report's first line, its log's last line, or its prompt
+        let file: URL?               // an agent contract opens from here
+        let waiting: Bool            // needs the user's approval
+        var id: String { origin + "/" + name }
+    }
+
+    struct Report: Sendable, Equatable {
+        let inscription: String
+        let written: Bool            // the model's, for exactly these agents (else the plain list)
+        let rows: [Row]
+    }
+
+    static func report(root: URL, home: URL, registry: AgentRegistry = .shared, cache: URL = cacheFile,
+                       now: Date = Date()) -> Report {
+        let members = members(root: root, home: home)
+        let inscription = inscription(for: members, file: cache)
+        var rows: [Row] = AgentRegistry.contracts(root: root).filter { $0.system.lowercased() == system.lowercased() }.map { c in
+            let standing = registry.status(c, now: now)
+            let state = registry.state(c.name)
+            let last = c.problems.first ?? state.lastSummary ?? "Hasn't run yet."
+            return Row(name: c.name, origin: c.engine == .claudeCode ? "Sentient agent · Claude Code" : "Sentient agent",
+                       schedule: c.schedule.label, standing: standing.label,
+                       last: last, file: c.url, waiting: standing == .needsApproval)
+        }
+        rows += OutsideAgentSource.scriptJobs(home: home).map { job in
+            let line = job.log.flatMap(OutsideAgentSource.lastLogLine).map { when, text in
+                text + (when.map { " (" + $0.formatted(date: .abbreviated, time: .shortened) + ")" } ?? "")
+            }
+            return Row(name: job.name, origin: "Script on this Mac", schedule: job.schedule, standing: "Runs outside Sentient",
+                       last: line ?? "No log yet.", file: nil, waiting: false)
+        }
+        rows += (OutsideAgentSource.routineJobs(home: home) + OutsideAgentSource.taskJobs(home: home)).map { job in
+            let first = job.prompt.split(separator: "\n").first.map(String.init) ?? ""
+            return Row(name: job.name, origin: job.origin, schedule: job.schedule.isEmpty ? "On its own schedule" : job.schedule,
+                       standing: "Runs in Claude", last: first.count > 160 ? String(first.prefix(159)) + "…" : first,
+                       file: nil, waiting: false)
+        }
+        return Report(inscription: inscription.text, written: inscription.current, rows: rows)
     }
 
     // MARK: Cache

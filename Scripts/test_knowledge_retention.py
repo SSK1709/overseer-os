@@ -129,6 +129,17 @@ import Foundation
         check(SkyEntityKind(identity: obeliskID) == .obelisk && agentSystem != nil
               && agentSystem!.planets.map { agentSky.nodes[$0].kind } == [.agent, .agent],
               "the obelisk is the agents' centre, however rich an agent is; every agent orbits it")
+        let orbitsNow = agentOrbits.orbits!
+        let agentIndex = orbitsNow.systems.firstIndex { agentSky.nodes[$0.star].kind == .obelisk }!
+        let otherIndex = orbitsNow.systems.indices.first { $0 != agentIndex && !orbitsNow.systems[$0].fixed }
+        let obeliskAt = orbitsNow.systemCenter(agentIndex), otherAt = otherIndex.map(orbitsNow.systemCenter)
+        orbitsNow.step(elapsed: 90, galaxyRate: 1, planetRate: 1)
+        let detached = orbitsNow.systems[agentIndex]
+        check(detached.fixed && orbitsNow.systems.filter(\.fixed).count == 1 && orbitsNow.systemCenter(agentIndex) == obeliskAt
+              && otherIndex != nil && orbitsNow.systemCenter(otherIndex!) != otherAt
+              && detached.band - detached.extent > orbitsNow.systems.filter { !$0.fixed }.map { $0.band + $0.extent }.max()!
+              && orbitsNow.reachRadius > orbitsNow.outerRadius,
+              "the obelisk's system is out of orbit: it holds its place beyond the disk while the others turn")
         entitySky.beginLinkDrag(ai, at: .zero)
         check(entitySky.linkDrag == nil, "a link drag cannot start from an agent")
 

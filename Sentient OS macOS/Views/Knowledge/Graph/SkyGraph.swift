@@ -36,6 +36,8 @@ struct SkyNode: Identifiable {
     var kind: SkyEntityKind = .note
     /// The file that defines a non-note body (an agent's contract), if it has one.
     var document: URL? = nil
+    /// Waiting for the user (an agent awaiting approval): pulses like a note awaiting review.
+    var needsAttention = false
 
     var id: URL { url }
     /// The file opening it shows in the reader (and whose history it has): the note itself, or the
@@ -147,7 +149,8 @@ struct SkyGraph {
                                preview: e.preview,
                                twinklePhase: Double(h % 6283) / 1000.0,
                                twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1,
-                               wordCount: max(0, e.weight), kind: e.kind, document: e.document)
+                               wordCount: max(0, e.weight), kind: e.kind, document: e.document,
+                               needsAttention: e.needsAttention)
             // The file that defines an entity (an agent's contract) is shown as the entity, not as a
             // second body: it takes the note's place, keeping its threads; links to the file land on it.
             if let doc = e.document?.standardizedFileURL, let k = index[doc], nodes[k].kind == .note, !nodes[k].isRoot {

@@ -430,7 +430,9 @@ struct SkyRenderer {
             guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
             else { continue }
 
-            let g = model.glow.indices.contains(i) ? model.glow[i] : 0
+            // Waiting for approval: the body itself breathes, brighter and larger, in time with its rings.
+            let beat = n.needsAttention ? pow(0.5 + 0.5 * sin(t * 2 * .pi / 2.2 + n.twinklePhase * 6.283), 2) : 0
+            let g = max(model.glow.indices.contains(i) ? model.glow[i] : 0, 0.75 * beat)
             let dim = ((focusSet.isEmpty || focusSet.contains(i)) ? 1.0 : 1.0 - 0.62 * model.focusBlend)
                 * systemVisibility(i, model: model)
             let twinkle = 0.94 + 0.06 * sin(t * n.twinkleSpeed + n.twinklePhase)

@@ -113,6 +113,20 @@ nonisolated final class Calls: @unchecked Sendable {
             check(OverseerActionRegistry.action(named: name)?.risk == .reversible, "\(name) is a reversible registry action")
         }
 
+        // MARK: The Claude Code engine
+        let cc = contract("---\nschedule: daily 07:00\nengine: claude-code\nfolder: ~/Desktop/Qahwa\naccess: edit\nweb: yes\n---\nTidy the README.", "Builder")
+        check(cc.problems.isEmpty && cc.engine == .claudeCode && cc.access == .edit && cc.web
+              && cc.folder == (NSHomeDirectory() as NSString).appendingPathComponent("Desktop/Qahwa"), "engine, folder (tilde expanded) and access")
+        check(contract("---\nschedule: manual\n---\nGo.").engine == .sentient && contract("---\nengine: claude-code\n---\nGo.").access == .read,
+              "Sentient by default; Claude Code reads only unless told otherwise")
+        check(contract("---\nengine: codex\n---\nGo.").problems == ["engine should be sentient or claude-code."], "unknown engine")
+        check(contract("---\nengine: claude-code\naccess: root\n---\nGo.").problems == ["access should be read, edit or full."], "unknown access")
+        check(contract("---\naccess: edit\nfolder: /tmp\n---\nGo.").problems
+              == ["access only applies with engine: claude-code.", "folder only applies with engine: claude-code."], "access and folder need claude-code")
+        check(contract("---\nengine: claude-code\nfolder: Projects/x\n---\nGo.").problems == ["folder should be a full path, like ~/Desktop/Project."], "relative folder")
+        check(contract("---\nengine: claude-code\nedits: link_notes\n---\nGo.").problems.contains { $0.contains("use access") }, "no Sentient edits for Claude Code")
+        check(AgentContract.template(name: "T").contains("claude-code"), "the template mentions Claude Code")
+
         // MARK: Registry: approval by hash, pause, due
         let base = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let registry = AgentRegistry(stateFile: base.appendingPathComponent("State/state.json"))
@@ -247,6 +261,44 @@ nonisolated final class Calls: @unchecked Sendable {
         let before = calls.count
         _ = await AgentRunner.run(changed, context: context, registry: runs2, now: mon8, model: fake(answer("x")))
         check(calls.count == before, "an edited contract doesn't run until approved again")
+        // Claude Code runs
+        let ccFolder = base.appendingPathComponent("Project", isDirectory: true)
+        try fm.createDirectory(at: ccFolder, withIntermediateDirectories: true)
+        let builderText = "---\nschedule: manual\nengine: claude-code\nfolder: \(ccFolder.path)\naccess: read\n---\nCheck the build."
+        try write(builderText, "Agents/Builder.md", in: vault)
+        let builder = AgentRegistry.contracts(root: vault).first { $0.name == "Builder" }!
+        let ccRequest = AgentRunner.request(builder, root: vault, now: mon8)
+        check(ccRequest.engine == .claudeCode && ccRequest.root.standardizedFileURL == ccFolder.standardizedFileURL && ccRequest.vault == vault
+              && ccRequest.timeout == AgentRunner.claudeCodeTimeout && ccRequest.schema.isEmpty, "Claude Code works in the agent's folder")
+        check(ccRequest.prompt.contains("Check the build.") && ccRequest.prompt.contains(vault.path) && ccRequest.prompt.contains("unattended")
+              && ccRequest.prompt.contains("not change them"), "its prompt: instructions, the vault, unattended, its access")
+        let readArgs = AgentRunner.claudeCodeArguments(ccRequest)
+        check(readArgs.starts(with: ["-p", "--output-format", "json"]) && readArgs.contains("Read,Glob,Grep,LS")
+              && readArgs.contains("Bash,Edit,Write,MultiEdit,NotebookEdit,WebSearch,WebFetch") && readArgs.suffix(2) == ["--add-dir", vault.path]
+              && !readArgs.contains("--dangerously-skip-permissions"), "read: read tools only, no web, the vault added")
+        var editReq = AgentRunner.Request(prompt: "", schema: "", web: true, root: ccFolder, timeout: 1, engine: .claudeCode, access: .edit, vault: vault)
+        let editArgs = AgentRunner.claudeCodeArguments(editReq)
+        check(editArgs.contains("acceptEdits") && editArgs.contains("Bash") && !editArgs.contains { $0.contains("WebSearch") }, "edit: edits, no shell, web allowed")
+        var fullReq = ccRequest; fullReq.access = .full
+        let fullArgs = AgentRunner.claudeCodeArguments(fullReq)
+        check(fullArgs.contains("--dangerously-skip-permissions") && fullArgs.contains("WebSearch,WebFetch"), "full: everything but the web it wasn't given")
+        check(try AgentRunner.claudeCodeReport(stdout: "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Built fine.\"}", status: 0, stderr: "") == "Built fine.",
+              "Claude Code's report is its result")
+        check((try? AgentRunner.claudeCodeReport(stdout: "{\"subtype\":\"error_max_turns\",\"is_error\":true}", status: 1, stderr: "")) == nil
+              && (try? AgentRunner.claudeCodeReport(stdout: "", status: 1, stderr: "not logged in")) == nil, "failures are failures")
+        runs2.approve(builder, now: mon8)
+        let ccBefore = calls.count
+        let ccRun = await AgentRunner.run(builder, context: context, registry: runs2, now: mon8,
+                                          model: fake("  The build is green. \(AgentRunner.runMarker)\n- [[Atlas]] is current.  "))
+        let ccReport = read(builder.reportPath, in: vault)
+        check(ccRun.ok && calls.count == ccBefore + 1 && calls.last?.engine == .claudeCode && ccRun.applied.isEmpty
+              && ccReport.contains("The build is green.") && ccReport.components(separatedBy: AgentRunner.runMarker).count - 1 == 1,
+              "a Claude Code run: its final message is the report, as written")
+        try fm.removeItem(at: ccFolder)
+        let gone = await AgentRunner.run(builder, context: context, registry: runs2, now: mon8.addingTimeInterval(60), model: fake("x"))
+        check(!gone.ok && calls.count == ccBefore + 1 && gone.summary.contains(ccFolder.path), "a missing folder: not run, and said why: \(gone.summary)")
+        try fm.removeItem(at: vault.appendingPathComponent("Agents/Builder.md"))
+        try? fm.removeItem(at: vault.appendingPathComponent(builder.reportPath))
 
         // MARK: The Starchart's agents
         let entities = AgentSkySource.entities(root: vault, registry: runs2, now: mon8)
@@ -257,6 +309,7 @@ nonisolated final class Calls: @unchecked Sendable {
         check(byName["Linker"]?.preview.hasPrefix("Runs when you ask · More") == true
               && byName["Reader"]?.preview.hasPrefix("Waiting for your approval") == true
               && byName["Linker"]?.recentlyChanged == true, "hover card: standing and last run")
+        check(byName["Reader"]?.needsAttention == true && byName["Linker"]?.needsAttention == false, "agents waiting for approval ask for attention")
         OutsideAgentSource.homeOverride = base.appendingPathComponent("EmptyHome")
         let sky = SkyEntitySources.entities(in: KnowledgeVault(root: vault))
         check(sky.filter { $0.kind == .agent }.count == 2 && sky.filter { $0.kind == .obelisk }.count == 1 && sky.count == 3,
@@ -327,6 +380,14 @@ nonisolated final class Calls: @unchecked Sendable {
         let obelisks = AgentObeliskSource.entities(root: vault, home: home, cache: cacheFile)
         check(obelisks.count == 1 && obelisks[0].kind == .obelisk && obelisks[0].system == "Agents" && obelisks[0].document == nil
               && obelisks[0].preview == "Your agents keep you ahead." && obelisks[0].title == "The Obelisk", "the obelisk body")
+        let panel = AgentObelisk.report(root: vault, home: home, registry: runs2, cache: cacheFile, now: mon8)
+        check(panel.inscription == "Your agents keep you ahead." && panel.written && panel.rows.map(\.name) == members2.map(\.name),
+              "the obelisk's panel: its inscription and every agent")
+        let readerRow = panel.rows.first { $0.name == "Reader" }!, autoRow = panel.rows.first { $0.name == "Auto Answer" }!
+        check(readerRow.waiting && readerRow.file == vault.appendingPathComponent("Agents/Reader.md") && readerRow.standing == "Waiting for your approval",
+              "a waiting agent, with its contract to open")
+        check(!autoRow.waiting && autoRow.file == nil && autoRow.origin == "Script on this Mac" && autoRow.standing == "Runs outside Sentient"
+              && autoRow.last.contains("Waiting for today's window"), "outside agents: their last log line")
         let bare = base.appendingPathComponent("BareVault")
         try fm.createDirectory(at: bare, withIntermediateDirectories: true)
         check(AgentObeliskSource.entities(root: bare, home: base.appendingPathComponent("Nowhere")).isEmpty, "no agents: no obelisk")

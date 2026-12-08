@@ -55,6 +55,14 @@ struct NightSkyView: View {
         let agents: Int          // AgentScheduler.revision: an agent was approved, paused or ran
     }
 
+    /// Read when the obelisk's panel opens, and again whenever an agent changes (not per frame).
+    @State private var obeliskReport: AgentObelisk.Report?
+
+    private func readObeliskReport() {
+        obeliskReport = model.obeliskOpen ? AgentObelisk.report(root: VaultGenerator.vaultRoot,
+            home: OutsideAgentSource.homeOverride ?? FileManager.default.homeDirectoryForCurrentUser) : nil
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
@@ -116,6 +124,14 @@ struct NightSkyView: View {
                     // also wrap the live sky (TimelineView + shader) on every hover and zoom.
                     .animation(.easeInOut(duration: 0.35), value: model.focusedSystem)
                     .animation(.easeOut(duration: 0.2), value: model.selection)
+                    if model.obeliskOpen, let obeliskReport {
+                        ObeliskPanel(report: obeliskReport,
+                                     onOpen: { url in model.closeObelisk(); model.willOpen(); onOpen(url) },
+                                     onClose: { model.closeObelisk() })
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                            .padding(.trailing, 22).padding(.vertical, 60)
+                            .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    }
                     ZStack {
                         if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
                             SkyHoverCard(info: model.hoverInfo!, width: card.width)
@@ -148,6 +164,9 @@ struct NightSkyView: View {
             if inside { model.didEnter() } else { model.didExit() }
         }
         .onDisappear { model.didExit() }
+        .onChange(of: model.obeliskOpen) { _, _ in readObeliskReport() }
+        .onChange(of: AgentScheduler.shared.revision) { _, _ in readObeliskReport() }
+        .animation(.easeOut(duration: 0.25), value: model.obeliskOpen)
         // Reruns on every sky entry (silent refresh) AND when the vault first arrives — with the
         // Starchart as the window's default, this view mounts before the async vault
         // scan finishes, so the graph must build the moment the vault lands.
@@ -364,6 +383,83 @@ struct SkyDoorToolbarItem: ToolbarContent {
     }
 }
 
+// MARK: - The obelisk's summary (click the obelisk)
+
+/// What every agent at the obelisk does: its inscription, then one row per agent with where it runs,
+/// when, where it stands and what it last did. A Sentient agent's row opens its contract.
+private struct ObeliskPanel: View {
+    let report: AgentObelisk.Report
+    var onOpen: (URL) -> Void
+    var onClose: () -> Void
+    @State private var scheduler = AgentScheduler.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    MonoCaps("Obelisk · \(report.rows.count) agent\(report.rows.count == 1 ? "" : "s")",
+                             size: 8.5, tracking: 2, color: Theme.Ink.label)
+                    Text(AgentObelisk.title).font(.system(size: 19, design: .serif)).foregroundStyle(Theme.Ink.statusInk)
+                }
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.Ink.label)
+                        .frame(width: 24, height: 24).background(Theme.Ink.cardBG.opacity(0.6), in: Circle())
+                }
+                .buttonStyle(.plain).help("Close (Esc)")
+            }
+            Text(report.inscription)
+                .font(.system(size: 13, design: .serif)).italic(!report.written)
+                .foregroundStyle(Theme.Ink.statusInk.opacity(0.92))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
+            HStack(spacing: 10) {
+                if scheduler.running == AgentObelisk.title {
+                    MonoCaps("Writing its inscription…", size: 7.5, tracking: 1.5, color: Theme.dawnCyan)
+                } else {
+                    Button("Rewrite inscription") { scheduler.rewriteObelisk() }
+                        .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.dawnCyan)
+                }
+            }
+            .padding(.top, 8)
+            Rectangle().fill(Theme.stroke).frame(height: 1).padding(.vertical, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(report.rows) { row in rowView(row) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never)
+        }
+        .padding(18)
+        .frame(width: 380)
+        .frame(maxHeight: 620)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.Ink.cardBG.opacity(0.95), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+    }
+
+    private func rowView(_ row: AgentObelisk.Row) -> some View {
+        let amber = Color(red: 1, green: 0.74, blue: 0.32)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(row.name).font(.system(size: 14, design: .serif)).foregroundStyle(Theme.Ink.statusInk)
+                Spacer()
+                if let file = row.file {
+                    Button("Open") { onOpen(file) }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.dawnCyan)
+                }
+            }
+            MonoCaps("\(row.origin) · \(row.schedule)", size: 7.5, tracking: 1.2, color: Theme.Ink.label)
+            Text(scheduler.running == row.name ? "Running now…" : row.standing)
+                .font(.system(size: 11, weight: row.waiting ? .semibold : .regular))
+                .foregroundStyle(row.waiting ? amber : Theme.Ink.body)
+            if !row.last.isEmpty {
+                Text(row.last).font(.system(size: 11)).foregroundStyle(Theme.Ink.body.opacity(0.85)).lineLimit(3)
+            }
+        }
+    }
+}
+
 // MARK: - The hover card
 
 private struct SkyHoverCard: View {
@@ -522,6 +618,7 @@ private final class SkyEventNSView: NSView {
         case .body(let i):
             guard !moved, let model else { break }
             if toggleOnClick { model.toggleSelection(i) }
+            else if model.graph?.nodes[i].kind == .obelisk { model.openObelisk(i) }   // its summary
             else if model.systemsZoom, model.focusedSystem == nil, let s = model.system(of: i) {
                 model.enterSystem(s)                                    // a body far off: fly to its system
             } else if let url = model.openURL(i) {          // a note, or an entity's own file
@@ -636,10 +733,20 @@ private final class SkyEventNSView: NSView {
     private func approve(_ contract: AgentContract) {
         let alert = NSAlert()
         alert.messageText = "Approve “\(contract.name)”?"
-        let edits = contract.edits.isEmpty ? "It can read your notes but not change them."
-            : "It can read your notes and add Related links between them (recorded, undoable from History)."
+        let web = contract.web ? "It can search the web." : "It has no web access."
+        let what: String
+        if contract.engine == .claudeCode {
+            let folder = contract.folder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "your knowledge base"
+            what = "Your own Claude Code runs it, with your login, settings, MCP servers and skills, in \(folder). "
+                + "\(contract.access.label) \(web)"
+            if contract.access == .full { alert.alertStyle = .critical }
+        } else {
+            what = (contract.edits.isEmpty ? "It can read your notes but not change them."
+                : "It can read your notes and add Related links between them (recorded, undoable from History).") + " " + web
+        }
         alert.informativeText = """
-            \(contract.schedule.label). \(edits) \(contract.web ? "It can search the web." : "It has no web access.")
+            \(contract.schedule.label). \(what)\(contract.engine == .claudeCode && contract.access == .full
+                ? "\n\nFull access: it can run any command and change any file it can reach, without asking. Approve only if you trust these instructions.\n" : "")
             It writes its report to \(contract.reportPath).
 
             This approves the contract as it is now. Any change to the file pauses it until you approve it again.
@@ -687,7 +794,8 @@ private final class SkyEventNSView: NSView {
 
     override func keyDown(with event: NSEvent) {
         guard event.keyCode == 53 else { return }
-        if let model, !model.selection.isEmpty { model.clearSelection() }
+        if let model, model.obeliskOpen { model.closeObelisk() }
+        else if let model, !model.selection.isEmpty { model.clearSelection() }
         else if let model, model.focusedSystem != nil { model.leaveSystem() }
         else { onExit?() }
     }

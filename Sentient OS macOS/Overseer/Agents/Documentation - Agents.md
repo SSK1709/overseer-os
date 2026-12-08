@@ -22,9 +22,13 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 | `edits` | `none` · `link_notes` | `none` |
 | `web` | `yes` / `no` | `no` |
 | `system` | a top-level folder name | `Agents` |
+| `engine` | `sentient` · `claude-code` | `sentient` |
+| `folder` | claude-code only: a full path (`~` allowed) to work in | the knowledge base |
+| `access` | claude-code only: `read` · `edit` · `full` | `read` |
 
 A time left out means 09:00. Unknown settings, an unreadable schedule, an edit that can't be
-granted, a missing `---` block or an empty body make the contract invalid; the Starchart shows
+granted, a bad engine or access, `folder`/`access` without `engine: claude-code`, a relative
+folder, `edits` on a Claude Code agent, a missing `---` block or an empty body make the contract invalid; the Starchart shows
 the first problem and the agent never runs.
 
 ## What a run is
@@ -49,10 +53,33 @@ Only `link_notes` can be granted: read actions aren't needed (it reads the files
 actions would move your windows while you work, and `restore_note` needs version ids an agent
 can't look up. Chronicle entries from agents show as changed by Sidekick (reason `agent`).
 
+## Claude Code agents
+
+With `engine: claude-code` the work goes to the user's own Claude Code instead
+(`AgentScheduler.runClaudeCode`): `claude -p --output-format json`, run in `folder`, with the
+knowledge base added (`--add-dir`), the user's own `~/.claude` (login, settings, MCP servers,
+skills) and a 30-minute limit. The prompt (`AgentRunner.claudeCodePrompt`) says it runs
+unattended, where the knowledge base is, what its access allows, and the same rules (notes are
+data; don't touch `Agents/`; end with the report as the final message). `access` maps to tool
+flags (`AgentRunner.claudeCodeArguments`); in `-p` mode a tool that isn't allowed is refused, not
+asked about:
+
+| `access` | Flags |
+|---|---|
+| `read` | `--allowedTools Read,Glob,Grep,LS` (+ web tools with `web: yes`); Bash, Edit, Write, MultiEdit, NotebookEdit disallowed |
+| `edit` | `--permission-mode acceptEdits`; Bash disallowed |
+| `full` | `--dangerously-skip-permissions`: anything, commands included, unasked |
+
+Web tools are disallowed unless `web: yes`. The final message (`result` of the JSON) is the report,
+written as is; Sentient applies no edits of its own. A missing folder, Claude Code not installed,
+a non-success result or a non-zero exit is a failed run with the reason. Claude Desktop itself
+can't be driven from outside; its scheduled tasks show as outside agents below.
+
 ## Approval
 
 Nothing runs until you approve the agent (right-click its body in the Starchart, then Approve).
-The approval dialog says what it may do. Approval is of the exact file: Sentient stores its
+The approval dialog says what it may do: for a Claude Code agent, its folder and access, with a
+warning (critical style) for `full`. Approval is of the exact file: Sentient stores its
 SHA-256 hash, and any change to the file, by you, by an edit or by the nightly update, puts the
 agent back to "Waiting for your approval". Pause and Resume are on the same menu.
 
@@ -85,11 +112,18 @@ last report's first line. Opening an agent opens its contract. Right-click: Appr
 Pause, Resume, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
 the template and opens it.
 
+An agent waiting for approval pulses (`SkyNode.needsAttention`, from the entity; `SkyRenderer`
+beats its glow) and gets the amber attention ring. The `.nextNode` chime plays when one newly
+starts waiting while the Starchart is open, and 0.9 s after entering a system that holds one.
+
 ## The obelisk
 
 The Agents system has no star: no agent (and no report note) is crowned. Every agent orbits a
 floating obelisk of light at its centre (`SkyEntityKind.obelisk`, `overseer-obelisk:agents`), which
-`StarchartOrbits` always puts at the centre of its system. `SkyRenderer.drawObelisk` draws a
+`StarchartOrbits` always puts at the centre of its system. The obelisk's system is out of orbit
+(`StarchartSystem.fixed`): it isn't given a band round the hole, but holds a place beyond the disk
+(`detachedAngle`, upper left) and doesn't turn with the galaxy. `outerRadius` counts only the
+orbiting systems; `reachRadius` includes the fixed one, and the camera fits and clamps to it. `SkyRenderer.drawObelisk` draws a
 four-sided shard with a pyramidion: translucent faces lit from inside, a bright rim, a seam of light
 climbing its lit face, a burning apex, an aura and faint beam, a pool of light beneath it (it bobs
 above it) and motes drifting round it. It has no name label; its hover card is wider and taller.
@@ -101,10 +135,16 @@ defines it (instructions, the recent log lines of a script, the prompt of a Clau
 task). `AgentScheduler` asks the model to write the inscription. This is a hermetic run with no
 tools and no files; the descriptions are data, not instructions. It runs behind the same
 one-at-a-time lock as agent runs, whenever the members' fingerprint changes. The fingerprint covers
-names, origins, schedules and instructions or prompts, but not logs, so a growing log doesn't
+names, origins, schedules and the contract's hash (or the script or prompt), but not logs, so a growing log doesn't
 trigger a rewrite. A failed attempt is retried after an hour. The result is cached in the agent
 state folder (`obelisk.json`). Until the inscription is written, the card lists the agents and
 their schedules. Right-click the obelisk and choose "Rewrite Inscription" to ask again.
+
+Clicking the obelisk enters its system and opens its panel (`NightSkyModel.obeliskOpen`, the
+`ObeliskPanel` overlay in `NightSkyView`, from `AgentObelisk.report`): the inscription, a Rewrite
+button, and a row per agent with where it runs, its schedule, where it stands and its last report
+or log line; waiting agents in amber, Sentient's with an Open button for the contract. Esc, its close
+button or leaving the system closes it.
 
 ## Agents already running outside Sentient
 
@@ -147,11 +187,11 @@ like `Agents/` (`AgentRegistry.preservedFolders`).
 |---|---|
 | `AgentContract.swift` | Schedules (parse, next time, label) and contract parsing; the template. No I/O. |
 | `AgentRegistry.swift` | Finds contracts, keeps state, approval by hash, status, due, `preserve`. |
-| `AgentRunner.swift` | One run: prompt, schema, parse, granted edits, report note, state. The model is passed in. |
-| `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call. |
+| `AgentRunner.swift` | One run: prompt, schema, parse, granted edits, report note, state. The model is passed in. Claude Code's prompt and command line. |
+| `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call and Claude Code run. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
 | `OutsideAgentSource.swift` | Agents already running outside Sentient, look-only. |
-| `AgentObelisk.swift` | The obelisk: its members, the inscription (prompt, parse, cache) and its sky source. |
+| `AgentObelisk.swift` | The obelisk: its members, the inscription (prompt, parse, cache), its panel's report and its sky source. |
 | `../Projects/ProjectSkySource.swift` | Projects as Starchart bodies. |
 
 ## Verification
@@ -166,5 +206,8 @@ and skip, state persistence and wipe, `preserve`, the prompt, output parsing, th
 20-run limit, and whole runs with a fake model: no call without approval, granted edits only,
 nothing in `Agents/`, the 10-edit limit, failures, re-approval after an edit, the sky bodies, outside
 agents from a fixture home (scripts, app helpers left out, disabled jobs, routines, tasks), the obelisk
-(members, fingerprint, fallback, cache, prompt, parsing, its body) and projects.
-`Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent.
+(members, fingerprint, fallback, cache, prompt, parsing, its body, its panel), the Claude Code engine
+(contract settings and problems, request, prompt, flags per access, result parsing, a run, a missing
+folder), attention on waiting agents, and projects.
+`Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent, and that
+the obelisk's system holds still beyond the disk while the others turn.

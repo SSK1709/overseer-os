@@ -8,7 +8,8 @@
 //  agent behind the same lock. A scheduled run missed by more than six hours (the Mac was off) is
 //  skipped, not run late. Also the commands the Starchart offers on an agent: approve, run, pause,
 //  resume, and New Agent.
-//  The live model call is here (`callModel`): a read-only, hermetic structured run over the vault.
+//  The live calls are here: `callModel`, a read-only hermetic structured run over the vault, and
+//  `runClaudeCode`, the user's own Claude Code for agents with engine: claude-code.
 //  Started from AppState.startAfterHome. Doc: Overseer/Agents/Documentation - Agents.md
 //
 
@@ -187,6 +188,7 @@ import Observation
     /// Read-only and hermetic: the vault is the working directory, no MCP servers or user config,
     /// web search only when the contract allows it.
     static func callModel(_ request: AgentRunner.Request, hermetic: Bool = false) async throws -> String {
+        if request.engine == .claudeCode { return try await runClaudeCode(request) }
         var inv = CodexCLI.Invocation(prompt: request.prompt)
         inv.feature = hermetic ? "agent-obelisk" : "agent"
         inv.toolsDisabled = hermetic           // the obelisk writes from the descriptions alone
@@ -197,6 +199,18 @@ import Observation
         inv.outputSchema = request.schema
         inv.timeout = request.timeout
         return try await FrontierRun.run(inv).jsonResult
+    }
+
+    // MARK: Claude Code agents
+
+    /// Your own Claude Code, headless, in the agent's folder: your login, settings, MCP servers and
+    /// skills, with only the tools its access allows. Its session is kept like any other.
+    static func runClaudeCode(_ request: AgentRunner.Request) async throws -> String {
+        guard let binary = ClaudeCLI.locateBinary() else { throw AgentRunError.claudeCode("isn't installed on this Mac") }
+        let out = try await CodexCLI.executeAsync(binary: binary, args: AgentRunner.claudeCodeArguments(request), stdinText: request.prompt,
+                                                  cwd: request.root.path, timeout: request.timeout,
+                                                  extraEnv: ClaudeCLI.baseEnv, includeCustomProviderKey: false)
+        return try AgentRunner.claudeCodeReport(stdout: out.stdout, status: out.status, stderr: out.stderr)
     }
 
     /// Factory reset: forget approvals and runs (the vault, and so the contracts, goes separately).

@@ -56,7 +56,7 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `NoteHistoryView.swift` | The reader's History sheet (clock icon): the open note's recorded versions, the lines changed in each, and Restore. Data from the Chronicle; see `Chronicle/Documentation - Chronicle (Knowledge History).md`. |
 | `MarkdownView.swift` | A hand-rolled block renderer for the vault's small verified subset (`#`/`##`/`###`, paragraphs, `- ` bullets, `---`, fenced code and box-drawing trees, inline bold / italic / code / links); `[[wikilinks]]` render as sky-blue links over a custom `sentient-wiki:` URL scheme (unresolved ones dim and inert). |
 | `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. Merges entities from the registered sources after the notes. |
-| `Graph/SkyEntity.swift` | The entity model: `SkyEntityKind` (note, agent, project) read from the identity's URL scheme (`file:` notes, `overseer-agent:`, `overseer-project:`), clean slug identities, and `SkyEntity`, the value a source supplies (title, preview, solar system by name, links by identity, defining document, weight). |
+| `Graph/SkyEntity.swift` | The entity model: `SkyEntityKind` (note, agent, project, obelisk) read from the identity's URL scheme (`file:` notes, `overseer-agent:`, `overseer-project:`, `overseer-obelisk:`), clean slug identities, and `SkyEntity`, the value a source supplies (title, preview, solar system by name, links by identity, defining document, weight). |
 | `Graph/EntitySource.swift` | `SkyEntitySource` and the registry `SkyEntitySources.all` (empty until the agent registry adds the first). Keeps only titled entities of the source's own kind, once each. |
 | `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the hole (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
 | `Graph/StarchartSpace.metal` | The backdrop per pixel: deep space, nebulae (sampled from the baked texture), a one-cell-per-pixel starfield with weak lensing near the hole, and the black hole: a thin disk from the innermost stable orbit (1.15 shadow radii) outward, blackbody colour from the Novikov–Thorne profile, Doppler beaming and gravitational redshift, turbulent log-spiral streaks, the lensed far side over and under the shadow, the near side crossing in front of it, the photon ring, the presence halo and waves, and a veil while a system is open. |
@@ -86,10 +86,10 @@ note while it has one. What differs by kind:
 
 Three sources are registered: projects (`ProjectSkySource`, `Overseer Projects/*.md`), agents already
 running outside Sentient (`OutsideAgentSource`, look-only), the obelisk at their centre (`AgentObeliskSource`:
-the Agents system has no star; an obelisk stands there, and every agent orbits it), and Sentient's own agents (`AgentSkySource`): one body per `Agents/*.md` contract,
+the Agents system has no star; an obelisk stands there, and every agent orbits it; that system is out of orbit, held beyond the disk, and clicking the obelisk opens its panel of every agent), and Sentient's own agents (`AgentSkySource`): one body per `Agents/*.md` contract,
 threaded to its report note. The contract file is not drawn twice: `SkyGraph.merge` puts the agent
 in the contract note's place, keeping its threads. Right-click an agent to approve, run, pause or
-resume it, and empty sky for "New Agent…". See `Overseer/Agents/Documentation - Agents.md`.
+resume it, and empty sky for "New Agent…". Agents waiting for approval pulse and chime (`needsAttention`). See `Overseer/Agents/Documentation - Agents.md`.
 
 ## The reader and editor
 

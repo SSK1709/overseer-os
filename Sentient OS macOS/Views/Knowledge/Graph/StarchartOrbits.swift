@@ -55,6 +55,9 @@ struct StarchartSystem {
     let band: CGFloat             // distance of its star from the hole
     let angle: Double             // its place on the band at clock 0
     let extent: CGFloat           // radius of its outermost orbit
+    /// Out of orbit: it holds its place beside the disk instead of turning round the hole
+    /// (the agents' system, round its obelisk).
+    var fixed = false
 }
 
 /// A body's orbit around its centre (a star, or the hole for rogue bodies).
@@ -83,6 +86,10 @@ final class StarchartOrbits {
     let systemOf: [Int]
     /// The disk's outer radius: just past the outermost system.
     let outerRadius: CGFloat
+    /// What the camera must be able to show: the disk, and any system parked beside it.
+    let reachRadius: CGFloat
+    /// Where a detached system is parked (disk-plane angle): upper left on screen.
+    static let detachedAngle = -2.45
     private let orbits: [StarchartOrbit?]           // per node; nil for stars and the hole
     private let graph: SkyGraph
     private(set) var pos: [CGPoint]
@@ -112,7 +119,9 @@ final class StarchartOrbits {
                 return a.richness != b.richness ? a.richness > b.richness : $0 < $1
             }
         }
-        let filled = members.indices.filter { !members[$0].isEmpty }
+        // The obelisk's system keeps apart: off the bands, parked beside the disk (below).
+        let detached = members.indices.filter { !members[$0].isEmpty && graph.nodes[members[$0][0]].kind == .obelisk }
+        let filled = members.indices.filter { !members[$0].isEmpty && !detached.contains($0) }
 
         // Bands: one ring for a few systems, more for many. Bigger systems take the outer bands.
         let n = filled.count
@@ -150,6 +159,21 @@ final class StarchartOrbits {
                 systems.append(StarchartSystem(domain: d, star: star, planets: planets, band: r, angle: angle, extent: extent))
             }
         }
+        // Detached systems: beyond the outermost band, up and to the left on screen, holding still.
+        let diskEdge = (systems.map { $0.band + $0.extent }.max() ?? 330) + 95
+        for (j, d) in detached.enumerated() {
+            let star = members[d][0]
+            let planets = Array(members[d].dropFirst())
+            let extent = max(30, min(16 + 7 * CGFloat(planets.count), 96))
+            systemOf[star] = systems.count
+            for (k, p) in planets.enumerated() {
+                systemOf[p] = systems.count
+                orbits[p] = Self.planetOrbit(graph.nodes[p], k: k, of: planets.count, extent: extent)
+            }
+            let band = max(400, diskEdge) + 70 + extent + CGFloat(j) * (2 * extent + 40)
+            systems.append(StarchartSystem(domain: d, star: star, planets: planets, band: band,
+                                           angle: Self.detachedAngle, extent: extent, fixed: true))
+        }
         // Rogue bodies: top-level notes outside any folder, on their own ring near the hole.
         let rogues = graph.nodes.indices.filter { !graph.nodes[$0].isRoot && graph.nodes[$0].domain < 0 }
         for (k, i) in rogues.enumerated() {
@@ -162,7 +186,8 @@ final class StarchartOrbits {
         self.systems = systems
         self.systemOf = systemOf
         self.orbits = orbits
-        outerRadius = max(400, (systems.map { $0.band + $0.extent }.max() ?? 330) + 95)
+        outerRadius = max(400, (systems.filter { !$0.fixed }.map { $0.band + $0.extent }.max() ?? 330) + 95)
+        reachRadius = max(outerRadius, (systems.filter(\.fixed).map { $0.band + $0.extent + 30 }.max() ?? 0))
         pos = [CGPoint](repeating: .zero, count: count)
         recompute()
     }
@@ -242,7 +267,7 @@ final class StarchartOrbits {
             return CGPoint(x: (w.x * c - w.y * s) * scale, y: (w.x * s + w.y * c) * scale)
         }
         for sys in systems {
-            let ang = sys.angle + galaxyTurn
+            let ang = sys.angle + (sys.fixed ? 0 : galaxyTurn)
             let center = CGPoint(x: sys.band * CGFloat(cos(ang)), y: sys.band * CGFloat(sin(ang)))
             pos[sys.star] = place(center)
             for planet in sys.planets {

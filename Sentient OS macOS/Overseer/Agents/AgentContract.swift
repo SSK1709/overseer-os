@@ -12,12 +12,17 @@
 //      edits: link_notes               none (default) · link_notes
 //      web: no                         yes / no (default no)
 //      system: Projects                the solar system it joins (default: Agents)
+//      engine: sentient                sentient (default) · claude-code
+//      folder: ~/Desktop/Attendance    claude-code only: where it works (default: the knowledge base)
+//      access: read                    claude-code only: read (default) · edit · full
 //      ---
 //      # Morning Brief
 //      Read what changed overnight and write me a short brief…
 //
-//  Every run is a read-only model run over the knowledge base; it always writes its report, and
-//  may make only the edits listed, through the Overseer action registry (recorded, undoable).
+//  engine: sentient (default): a read-only model run over the knowledge base; it always writes its
+//  report, and may make only the edits listed, through the Overseer action registry (recorded,
+//  undoable). engine: claude-code: your own Claude Code (`claude -p`, with your login, MCP servers
+//  and skills) works in `folder` with the tools `access` allows; its final message is the report.
 //  Pure parsing and scheduling: no I/O, so tests can drive it directly.
 //  Used by AgentRegistry, AgentRunner, AgentScheduler. Doc: Overseer/Agents/Documentation - Agents.md
 //
@@ -109,6 +114,29 @@ nonisolated enum AgentSchedule: Sendable, Equatable {
     }
 }
 
+/// Who carries out the instructions.
+nonisolated enum AgentEngine: String, Sendable, Equatable {
+    case sentient                    // Sentient's own read-only model run (the default)
+    case claudeCode                  // your Claude Code, headless (`claude -p`), in a folder you name
+
+    var label: String { self == .sentient ? "Sentient" : "Claude Code" }
+}
+
+/// What a Claude Code agent may do with its tools.
+nonisolated enum AgentAccess: String, Sendable, Equatable {
+    case read                        // read and search files (and the web, if web: yes); change nothing
+    case edit                        // also create and edit files; no shell commands
+    case full                        // anything Claude Code can do, commands included, unasked
+
+    var label: String {
+        switch self {
+        case .read: "It can read files in that folder and your knowledge base, but not change them."
+        case .edit: "It can read, create and edit files there (no shell commands)."
+        case .full: "It can do anything Claude Code can do there, including running commands, without asking first."
+        }
+    }
+}
+
 nonisolated struct AgentContract: Sendable, Equatable {
     /// The edits an agent may be allowed: reversible registry actions (recorded, undoable).
     /// Read actions are unnecessary (it reads the files), interface actions would move the user's
@@ -126,6 +154,9 @@ nonisolated struct AgentContract: Sendable, Equatable {
     let web: Bool
     let system: String
     let instructions: String         // the body, frontmatter removed
+    var engine: AgentEngine = .sentient
+    var folder: String? = nil        // claude-code: its working folder, ~ expanded; nil = the knowledge base
+    var access: AgentAccess = .read  // claude-code: its tools
     let hash: String                 // SHA-256 of the whole file: what the user approves
     let problems: [String]           // anything that keeps it from running, in plain words
 
@@ -160,7 +191,7 @@ nonisolated struct AgentContract: Sendable, Equatable {
             problems.append("It has no contract: start the file with a --- block (schedule, edits).")
         }
 
-        let known: Set<String> = ["schedule", "edits", "web", "system"]
+        let known: Set<String> = ["schedule", "edits", "web", "system", "engine", "folder", "access"]
         for key in fields.keys.sorted() where !known.contains(key) { problems.append("Unknown setting “\(key)”.") }
 
         var schedule = AgentSchedule.manual
@@ -183,12 +214,36 @@ nonisolated struct AgentContract: Sendable, Equatable {
             default: problems.append("web should be yes or no.")
             }
         }
+        var engine = AgentEngine.sentient
+        if let raw = fields["engine"]?.lowercased() {
+            switch raw.replacingOccurrences(of: " ", with: "-") {
+            case "", "sentient": engine = .sentient
+            case "claude-code", "claudecode", "claude": engine = .claudeCode
+            default: problems.append("engine should be sentient or claude-code.")
+            }
+        }
+        var access = AgentAccess.read
+        if let raw = fields["access"]?.lowercased(), !raw.isEmpty {
+            if let a = AgentAccess(rawValue: raw) { access = a } else { problems.append("access should be read, edit or full.") }
+            if engine != .claudeCode { problems.append("access only applies with engine: claude-code.") }
+        }
+        var folder: String?
+        if let raw = fields["folder"], !raw.isEmpty {
+            let expanded = (raw as NSString).expandingTildeInPath
+            if engine != .claudeCode { problems.append("folder only applies with engine: claude-code.") }
+            else if !expanded.hasPrefix("/") { problems.append("folder should be a full path, like ~/Desktop/Project.") }
+            else { folder = (expanded as NSString).standardizingPath }
+        }
+        if engine == .claudeCode && !edits.isEmpty {
+            problems.append("A Claude Code agent makes its own changes: use access (read, edit or full) instead of edits.")
+        }
         let system = fields["system"].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? defaultSystem
         let instructions = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if instructions.isEmpty { problems.append("It has no instructions below the contract.") }
         if SkyEntityKind.agent.identity(name) == nil { problems.append("Its file name needs letters or digits.") }
         return AgentContract(name: name, url: url, path: path, schedule: schedule, edits: edits, web: web,
-                             system: system, instructions: instructions, hash: hash(text), problems: problems)
+                             system: system, instructions: instructions, engine: engine, folder: folder, access: access,
+                             hash: hash(text), problems: problems)
     }
 
     /// The file a new agent starts as.
@@ -208,6 +263,9 @@ nonisolated struct AgentContract: Sendable, Equatable {
 
         Schedules: manual · hourly · every 6 hours · daily 09:00 · weekdays 08:30 · weekly mon 09:00
         Edits it may make: link_notes (add a Related link between two notes)
+        To have your Claude Code do the work instead (your login, MCP servers and skills), add:
+          engine: claude-code   folder: ~/path/to/work/in   access: read · edit · full
+        (full lets it run commands unattended; edits don't apply to it)
         Nothing runs until you approve the agent from its star in the Starchart (right-click).
         Any change to this file pauses it until you approve it again.
         """

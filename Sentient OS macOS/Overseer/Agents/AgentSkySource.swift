@@ -22,7 +22,8 @@ struct AgentSkySource: SkyEntitySource {
         AgentRegistry.contracts(root: root).compactMap { contract -> SkyEntity? in
             guard let id = SkyEntityKind.agent.identity(contract.name) else { return nil }
             let state = registry.state(contract.name)
-            var preview = registry.status(contract, now: now).label
+            let standing = registry.status(contract, now: now)
+            var preview = standing.label
             if let problem = contract.problems.first { preview += ": " + problem }
             else if let summary = state.lastSummary, !summary.isEmpty { preview += " · " + summary }
             let report = root.appendingPathComponent(contract.reportPath)
@@ -30,7 +31,8 @@ struct AgentSkySource: SkyEntitySource {
                              links: FileManager.default.fileExists(atPath: report.path) ? [report.standardizedFileURL] : [],
                              document: contract.url,
                              weight: max(200, contract.instructions.count / 4),
-                             recentlyChanged: state.lastRun.map { now.timeIntervalSince($0) < 86_400 } ?? false)
+                             recentlyChanged: state.lastRun.map { now.timeIntervalSince($0) < 86_400 } ?? false,
+                             needsAttention: standing == .needsApproval)
         }
     }
 }

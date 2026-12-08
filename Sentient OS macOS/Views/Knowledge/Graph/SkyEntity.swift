@@ -75,6 +75,8 @@ nonisolated struct SkyEntity: Sendable, Equatable {
     /// Stands in for a note's word count when sizing it.
     var weight: Int = 200
     var recentlyChanged = false
+    /// Waiting for the user (an agent awaiting approval): it pulses, and the Starchart chimes.
+    var needsAttention = false
 
     var kind: SkyEntityKind { SkyEntityKind(identity: id) }
 }
