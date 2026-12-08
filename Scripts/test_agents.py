@@ -294,6 +294,32 @@ nonisolated final class Calls: @unchecked Sendable {
         check(capped.applied.count == AgentRunner.maxEdits && capped.refused.count == 2, "at most \(AgentRunner.maxEdits) edits a run")
         check(read(linker.reportPath, in: vault).components(separatedBy: AgentRunner.runMarker).count - 1 == 2, "runs accumulate in one report note")
 
+        // display: desktop — the run asks for the card and keeps it.
+        try write("---\nschedule: daily 04:00\nweb: yes\ndisplay: desktop\n---\nPrayer times. Display it on my desktop.\n", "Agents/Prayer.md", in: vault)
+        let prayer = OverseerAgentRegistry.contracts(root: vault).first { $0.name == "Prayer" }!
+        check(prayer.display == .desktop && prayer.isValid, "display: desktop is a setting")
+        check(AgentReach.outOfReach(prayer).isEmpty, "with display: desktop, asking for the desktop is in reach")
+        let displays = base.appendingPathComponent("Displays")
+        AgentRunner.displayFolder = displays
+        runs2.approve(prayer, now: mon8)
+        let card: [String: Any] = ["title": "Prayer Times", "subtitle": "Tue, Dec 8 · Amherst",
+                                   "items": [["label": "Fajr", "value": "5:42 AM", "at": "05:42"], ["label": "Maghrib", "value": "4:17 PM", "at": "16:17"],
+                                             ["label": "Method", "value": "ISNA", "at": ""]]]
+        let withCard = String(decoding: try! JSONSerialization.data(withJSONObject: ["report": "Times below.", "edits": [], "display": card]), as: UTF8.self)
+        let shown = await AgentRunner.run(prayer, context: context, registry: runs2, now: mon8, model: fake(withCard))
+        let kept = AgentDisplay.load("Prayer", in: displays)
+        check(shown.ok && kept?.title == "Prayer Times" && kept?.rows.count == 3 && kept?.rows[0].at == "05:42" && kept?.rows[2].at == nil
+              && kept?.name == "Prayer", "a desktop agent's card is kept after its run")
+        check(calls.last?.schema.contains("\"display\"") == true && calls.last?.prompt.contains("DESKTOP DISPLAY") == true,
+              "its run asks for the card")
+        let plainRun = AgentRunner.request(reader, root: vault, now: mon8)
+        check(!plainRun.schema.contains("display") && !plainRun.prompt.contains("DESKTOP DISPLAY")
+              && plainRun.prompt.contains("say at the top of the report, in one line, what you couldn't do"),
+              "other agents aren't asked for one, and every agent says what it couldn't do")
+        check((try? JSONSerialization.jsonObject(with: Data(AgentRunner.schema(for: prayer).utf8))) != nil, "the desktop schema is valid JSON")
+        try fm.removeItem(at: vault.appendingPathComponent("Agents/Prayer.md"))
+        try? fm.removeItem(at: vault.appendingPathComponent("Agents/Reports/Prayer.md"))
+
         runs2.approve(reader, now: mon8)
         let refusedAll = await AgentRunner.run(reader, context: context, registry: runs2, now: mon8,
                                                model: fake(answer("Nothing new.", [edit("overseer_link_notes", ["from": "Mira", "to": "Zed"])])))
@@ -529,6 +555,56 @@ nonisolated final class Calls: @unchecked Sendable {
             AgentRunStatus.saveQueue([], to: qf)
             check(!FileManager.default.fileExists(atPath: qf.path) && AgentRunStatus.loadQueue(qf).isEmpty, "an empty queue leaves no file")
         }
+        // The desktop card's content, as the day goes on.
+        do {
+            var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/New_York")!
+            let made = cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 15, minute: 5))!
+            check(AgentDisplay.clock("5:42") == "05:42" && AgentDisplay.clock("17:05") == "17:05" && AgentDisplay.clock("25:00") == nil
+                  && AgentDisplay.clock("5pm") == nil && AgentDisplay.clock("") == nil && AgentDisplay.clock("5:7") == nil, "times are 24-hour HH:mm")
+            let many = (0..<20).map { ["label": "R\($0)", "value": "v", "at": ""] }
+            check(AgentDisplay.from(["title": "", "subtitle": "s", "items": many], name: "N", updated: made)?.rows.count == AgentDisplay.maxRows
+                  && AgentDisplay.from(["title": "", "subtitle": "s", "items": many], name: "N", updated: made)?.title == "N", "at most 12 rows; the name when untitled")
+            check(AgentDisplay.from(["title": "T", "subtitle": "", "items": []], name: "N", updated: made) == nil
+                  && AgentDisplay.from("nope", name: "N", updated: made) == nil, "nothing to show is no card")
+            let d = AgentDisplay(name: "P", title: "P", subtitle: "", rows: [
+                .init(label: "Asr", value: "2:00 PM", at: "14:00"), .init(label: "Maghrib", value: "4:17 PM", at: "16:17"),
+                .init(label: "Isha", value: "5:41 PM", at: "17:41"), .init(label: "Note", value: "x", at: nil)], updated: made)
+            let at = { (h: Int, m: Int) in cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: h, minute: m))! }
+            check(d.nextIndex(now: at(15, 10), calendar: cal) == 1 && d.isPast(0, now: at(15, 10), calendar: cal)
+                  && !d.isPast(1, now: at(15, 10), calendar: cal) && !d.isPast(3, now: at(15, 10), calendar: cal), "the next row is marked; earlier ones are past")
+            check(d.nextIndex(now: at(17, 0), calendar: cal) == 2 && d.nextIndex(now: at(18, 0), calendar: cal) == nil, "the marker moves without a run")
+            let tomorrow = cal.date(byAdding: .day, value: 1, to: at(2, 0))!
+            check(d.nextIndex(now: tomorrow, calendar: cal) == nil && d.isPast(1, now: tomorrow, calendar: cal)
+                  && d.footer(now: tomorrow, calendar: cal).hasPrefix("From yesterday"), "the next day it says it's from yesterday")
+            check(d.footer(now: at(15, 10), calendar: cal).hasPrefix("Updated "), "same day: when it was updated")
+            check(AgentDisplay.countdown(to: at(16, 17), from: at(15, 5)) == "in 1 h 12 min" && AgentDisplay.countdown(to: at(16, 17), from: at(16, 10)) == "in 7 min"
+                  && AgentDisplay.countdown(to: at(17, 0), from: at(16, 0)) == "in 1 h" && AgentDisplay.countdown(to: at(16, 0), from: at(16, 1)) == "now", "countdown")
+            let folder = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("disp")
+            AgentDisplay.store(d, in: folder)
+            check(AgentDisplay.load("P", in: folder) == d, "kept on disk")
+            AgentDisplay.remove("P", in: folder)
+            check(AgentDisplay.load("P", in: folder) == nil, "and removed")
+
+            func agent(_ front: String, _ body: String) -> AgentContract {
+                AgentContract.parse("---\nschedule: manual\n\(front)---\n\(body)\n", url: URL(fileURLWithPath: "/v/Agents/A.md"), path: "Agents/A.md")
+            }
+            check(agent("display: wall\n", "x").problems.contains("display should be none or desktop.")
+                  && agent("engine: claude-code\ndisplay: desktop\n", "x").problems.contains("display: desktop works only with Sentient's own engine.")
+                  && agent("display: none\n", "x").display == .none && agent("", "x").display == .none, "display is checked")
+            let mine = agent("web: yes\n", "Each day, produce a short report with today's prayer times. Display it on my desktop.")
+            check(AgentReach.outOfReach(mine).count == 1 && AgentReach.outOfReach(mine)[0].contains("display: desktop"), "your prayer agent's ask is caught")
+            check(AgentReach.outOfReach(agent("", "Email me the summary and remind me at 5.")).count == 2, "email and reminders are caught")
+            check(AgentReach.outOfReach(agent("", "Save it to a file on my desktop.")).count == 2, "files and the desktop")
+            check(AgentReach.outOfReach(agent("engine: claude-code\nfolder: ~/x\naccess: edit\n", "Save it to a file.")).isEmpty, "Claude Code agents can write files")
+            check(AgentReach.outOfReach(agent("", "Read my notes and tell me what's due this week.")).isEmpty, "a plain agent is fine")
+            check(AgentContract.template(name: "X").contains("display: desktop"), "the template mentions it")
+
+            let draft = ObeliskCommand.parse(#"{"name":"Prayer Times","schedule":"daily 04:00","web":true,"link_notes":false,"engine":"sentient","folder":"","access":"read","instructions":"List today's prayer times.","desktop":true}"#)
+            check(draft?.desktop == true && ObeliskCommand.contract(draft!).contains("display: desktop\n---"), "the obelisk can make a desktop agent")
+            let cc = ObeliskCommand.parse(#"{"name":"Fixer","schedule":"manual","web":false,"link_notes":false,"engine":"claude-code","folder":"~/x","access":"edit","instructions":"Fix it.","desktop":true}"#)
+            check(cc?.desktop == false && ObeliskCommand.schema.contains("\"desktop\"") && ObeliskCommand.prompt("x", existing: [], now: made).contains("desktop: true if"),
+                  "only for Sentient's engine; the obelisk is told about it")
+        }
         print("Agents: \(checks) checks passed")
     }
 }
@@ -540,7 +616,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     source.write_text(FIXTURE)
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
-                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRunStatus.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
+                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentDisplay.swift"), str(APP / "Overseer/Agents/AgentRunStatus.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
                     str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Agents/ObeliskCommand.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
@@ -577,4 +653,14 @@ for ok, label in [
     if not ok:
         raise SystemExit("FAIL: " + label)
     _n += 1
-print(f"PASS: {_n} agent run status source checks")
+_panels = (_app / "Views/Desktop/AgentDesktopPanels.swift").read_text()
+for ok, label in [
+    ("CGWindowLevelForKey(.desktopIconWindow)) + 1" in _panels and ".canJoinAllSpaces" in _panels, "desktop cards sit on the desktop, behind windows, on every Space"),
+    ("status(contract).isApproved" in _panels, "only approved, unpaused agents show a card"),
+    ("AgentDesktopPanels.shared.refresh()" in _sched, "cards follow every change to an agent"),
+    ("AgentReach.outOfReach(contract)" in _sky, "approving warns about what it can't do"),
+]:
+    if not ok:
+        raise SystemExit("FAIL: " + label)
+    _n += 1
+print(f"PASS: {_n} agent run status and desktop card source checks")

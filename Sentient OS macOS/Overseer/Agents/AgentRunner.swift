@@ -23,6 +23,8 @@ nonisolated enum AgentRunner {
     static let timeout: TimeInterval = 1_200
     /// Starts every run in a report note; the note is split on it to keep the newest `keptRuns`.
     static let runMarker = "<!-- agent run -->"
+    /// Where desktop cards are kept (tests point it elsewhere).
+    nonisolated(unsafe) static var displayFolder = AgentDisplay.folder
 
     struct Request: Sendable {
         let prompt: String
@@ -45,12 +47,22 @@ nonisolated enum AgentRunner {
     struct Output: Sendable, Equatable {
         let report: String
         let edits: [ProposedEdit]
+        /// display: desktop agents: the card's content (its name and time are filled in after).
+        var display: AgentDisplay? = nil
     }
     struct Outcome: Sendable, Equatable {
         let ok: Bool
         let summary: String
         let applied: [String]
         let refused: [String]
+    }
+
+    /// The answer's schema for this contract: with `display` when it shows a desktop card.
+    static func schema(for contract: AgentContract) -> String {
+        guard contract.display == .desktop else { return schema }
+        return schema.replacingOccurrences(of: #""required":["report","edits"]}"#,
+                                           with: #""required":["report","edits","display"]}"#)
+            .replacingOccurrences(of: #""report":{"type":"string"},"#, with: #""report":{"type":"string"},"# + AgentDisplay.schemaProperty + ",")
     }
 
     static let schema = """
@@ -99,15 +111,19 @@ nonisolated enum AgentRunner {
         - report: Markdown for the user. Lead with what matters, keep it short, don't start with a heading,
           and refer to notes as [[Title]]. If there is nothing worth saying, say so in one line.
         - \(edits)
-
-        Answer with JSON only: {"report": "...", "edits": [{"action": "...", "arguments": "{...}"}]}.
+        - You can only read, write this report\(contract.edits.isEmpty ? "" : " and propose the edits above")\(contract.display == .desktop ? " and fill in the desktop display" : ""). If your
+          instructions ask for anything else (showing things on screen, sending messages, setting reminders,
+          creating files), do the rest and say at the top of the report, in one line, what you couldn't do.
+        \(contract.display == .desktop ? "\n" + AgentDisplay.promptSection + "\n" : "")
+        Answer with JSON only: {"report": "...", "edits": [{"action": "...", "arguments": "{...}"}]\(contract.display == .desktop
+            ? #", "display": {"title": "...", "subtitle": "...", "items": [{"label": "...", "value": "...", "at": "HH:mm or empty"}]}"# : "")}.
         """
     }
 
     /// The run's request: Sentient's read-only run over the knowledge base, or Claude Code in its folder.
     static func request(_ contract: AgentContract, root: URL, now: Date) -> Request {
         guard contract.engine == .claudeCode else {
-            return Request(prompt: prompt(contract, now: now), schema: schema, web: contract.web, root: root, timeout: timeout)
+            return Request(prompt: prompt(contract, now: now), schema: schema(for: contract), web: contract.web, root: root, timeout: timeout)
         }
         let folder = contract.folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? root
         return Request(prompt: claudeCodePrompt(contract, folder: folder, vault: root, now: now), schema: "",
@@ -163,7 +179,8 @@ nonisolated enum AgentRunner {
             }
             return nil
         }
-        return Output(report: report.replacingOccurrences(of: runMarker, with: ""), edits: edits)
+        return Output(report: report.replacingOccurrences(of: runMarker, with: ""), edits: edits,
+                      display: AgentDisplay.from(obj["display"], name: "", updated: .distantPast))
     }
 
     /// The report's first line as plain prose (no list marker, bold or wikilink brackets), for the
@@ -269,6 +286,12 @@ nonisolated enum AgentRunner {
                     : parse(raw) else { throw AgentRunError.unreadable }
             let (applied, refused) = await apply(output.edits, contract: contract, context: context)
             try await writeReport(contract, now: now, body: output.report, applied: applied, refused: refused, context: context)
+            if contract.display == .desktop, var card = output.display {
+                card.name = contract.name
+                card.updated = Date()
+                if card.title.isEmpty { card.title = contract.name }
+                AgentDisplay.store(card, in: displayFolder)
+            }
             outcome = Outcome(ok: true, summary: summary(output.report), applied: applied, refused: refused)
         } catch is CancellationError {
             outcome = Outcome(ok: false, summary: "Stopped before it finished.", applied: [], refused: [])

@@ -94,7 +94,7 @@ import Observation
     }
 
     func tick(now: Date = Date()) {
-        defer { updateWaiting() }
+        defer { updateWaiting(); AgentDesktopPanels.shared.refresh() }
         guard running == nil, !busy else { return }
         let all = contracts()
         while let name = queue.first {
@@ -281,7 +281,10 @@ import Observation
 
     func isQueued(_ name: String) -> Bool { queue.contains(name) && running != name }
 
-    private func changed() { revision += 1 }
+    private func changed() {
+        revision += 1
+        AgentDesktopPanels.shared.refresh()   // display: desktop cards follow approval, pause and runs
+    }
 
     // MARK: Commands (the Starchart)
 

@@ -154,7 +154,7 @@ def main() -> None:
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
             str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
-            str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/OutsideAgentSource.swift"),
+            str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentDisplay.swift"), str(APP / "Overseer/Agents/OutsideAgentSource.swift"),
             str(APP / "Overseer/Agents/AgentObelisk.swift"),
             str(APP / "Overseer/Projects/ProjectSkySource.swift"),
             str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/Insights/RelatedNotes.swift"),

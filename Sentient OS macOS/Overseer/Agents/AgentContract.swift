@@ -15,6 +15,7 @@
 //      engine: sentient                sentient (default) · claude-code
 //      folder: ~/Desktop/Attendance    claude-code only: where it works (default: the knowledge base)
 //      access: read                    claude-code only: read (default) · edit · full
+//      display: desktop                none (default) · desktop: a card on your desktop (sentient only)
 //      ---
 //      # Morning Brief
 //      Read what changed overnight and write me a short brief…
@@ -122,6 +123,12 @@ nonisolated enum AgentEngine: String, Sendable, Equatable {
     var label: String { self == .sentient ? "Sentient" : "Claude Code" }
 }
 
+/// Where an agent's result is shown besides its report note.
+nonisolated enum AgentDisplayPlace: String, Sendable, Equatable {
+    case none
+    case desktop                     // a card on the desktop, behind your windows (AgentDesktopPanels)
+}
+
 /// What a Claude Code agent may do with its tools.
 nonisolated enum AgentAccess: String, Sendable, Equatable {
     case read                        // read and search files (and the web, if web: yes); change nothing
@@ -157,6 +164,7 @@ nonisolated struct AgentContract: Sendable, Equatable {
     var engine: AgentEngine = .sentient
     var folder: String? = nil        // claude-code: its working folder, ~ expanded; nil = the knowledge base
     var access: AgentAccess = .read  // claude-code: its tools
+    var display: AgentDisplayPlace = .none
     let hash: String                 // SHA-256 of the whole file: what the user approves
     let problems: [String]           // anything that keeps it from running, in plain words
 
@@ -191,7 +199,7 @@ nonisolated struct AgentContract: Sendable, Equatable {
             problems.append("It has no contract: start the file with a --- block (schedule, edits).")
         }
 
-        let known: Set<String> = ["schedule", "edits", "web", "system", "engine", "folder", "access"]
+        let known: Set<String> = ["schedule", "edits", "web", "system", "engine", "folder", "access", "display"]
         for key in fields.keys.sorted() where !known.contains(key) { problems.append("Unknown setting “\(key)”.") }
 
         var schedule = AgentSchedule.manual
@@ -237,13 +245,18 @@ nonisolated struct AgentContract: Sendable, Equatable {
         if engine == .claudeCode && !edits.isEmpty {
             problems.append("A Claude Code agent makes its own changes: use access (read, edit or full) instead of edits.")
         }
+        var display = AgentDisplayPlace.none
+        if let raw = fields["display"]?.lowercased(), !raw.isEmpty {
+            if let d = AgentDisplayPlace(rawValue: raw) { display = d } else { problems.append("display should be none or desktop.") }
+            if display == .desktop && engine == .claudeCode { problems.append("display: desktop works only with Sentient's own engine.") }
+        }
         let system = fields["system"].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? defaultSystem
         let instructions = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if instructions.isEmpty { problems.append("It has no instructions below the contract.") }
         if SkyEntityKind.agent.identity(name) == nil { problems.append("Its file name needs letters or digits.") }
         return AgentContract(name: name, url: url, path: path, schedule: schedule, edits: edits, web: web,
                              system: system, instructions: instructions, engine: engine, folder: folder, access: access,
-                             hash: hash(text), problems: problems)
+                             display: display, hash: hash(text), problems: problems)
     }
 
     /// The file a new agent starts as.
@@ -263,6 +276,7 @@ nonisolated struct AgentContract: Sendable, Equatable {
 
         Schedules: manual · hourly · every 6 hours · daily 09:00 · weekdays 08:30 · weekly mon 09:00
         Edits it may make: link_notes (add a Related link between two notes)
+        To show its result on your desktop as a small card, add: display: desktop
         To have your Claude Code do the work instead (your login, MCP servers and skills), add:
           engine: claude-code   folder: ~/path/to/work/in   access: read · edit · full
         (full lets it run commands unattended; edits don't apply to it)

@@ -982,10 +982,15 @@ private final class SkyEventNSView: NSView {
             what = (contract.edits.isEmpty ? "It can read your notes but not change them."
                 : "It can read your notes and add Related links between them (recorded, undoable from History).") + " " + web
         }
+        let desktop = contract.display == .desktop ? " It also shows a small card on your desktop, updated each run." : ""
+        let unreachable = AgentReach.outOfReach(contract)
+        let warning = unreachable.isEmpty ? "" : "\n\nHeads up: its instructions ask it to "
+            + unreachable.joined(separator: "; ") + ". It can't do that, and will say so in its report.\n"
+        if !unreachable.isEmpty, alert.alertStyle != .critical { alert.alertStyle = .warning }
         alert.informativeText = """
             \(contract.schedule.label). \(what)\(contract.engine == .claudeCode && contract.access == .full
-                ? "\n\nFull access: it can run any command and change any file it can reach, without asking. Approve only if you trust these instructions.\n" : "")
-            It writes its report to \(contract.reportPath).
+                ? "\n\nFull access: it can run any command and change any file it can reach, without asking. Approve only if you trust these instructions.\n" : "")\(warning)
+            It writes its report to \(contract.reportPath).\(desktop)
 
             This approves the contract as it is now. Any change to the file pauses it until you approve it again.
             """
