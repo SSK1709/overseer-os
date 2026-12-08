@@ -54,7 +54,14 @@ final class StarchartSound {
         var minimumGap: TimeInterval { self == .hover ? 0.09 : 0.05 }
 
         /// Voices per cue, so quick repeats overlap instead of cutting each other off.
-        var voices: Int { self == .hover ? 3 : 1 }
+        /// nextNode is 2 s long and sounds on every heartbeat (about every second), so two overlap.
+        var voices: Int {
+            switch self {
+            case .hover: 3
+            case .nextNode: 2
+            default: 1
+            }
+        }
     }
 
     nonisolated static let loopName = "UIStarchartLoopRedux"

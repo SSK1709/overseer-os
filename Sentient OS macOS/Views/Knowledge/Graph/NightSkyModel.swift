@@ -594,11 +594,15 @@ final class NightSkyModel: ObservableObject {
         let phase = (beatClock / period).truncatingRemainder(dividingBy: 1)
         let waitBeat = beatWeight * exp(-phase * 5) * (1 - exp(-phase * 40))      // a quick swell, slow fall
 
-        // Thinking or working: a heartbeat, lub-dub every 1.1 s (a little quicker while working).
+        // Thinking or working: a heartbeat, lub-dub every 1.1 s (a little quicker while working),
+        // the nextNode chime sounding on each beat.
         let working = presence == .thinking || presence == .acting
         workWeight += ((working ? 1 : 0) - workWeight) * (1 - exp(-dt * 3))
         if workWeight > 0.001 {
+            let before = workClock
             workClock = (workClock + dt * (presence == .acting ? 1.15 : 1)).truncatingRemainder(dividingBy: 3600)
+            // The nextNode chime on every beat (the lub), from the first one, while still working.
+            if working, before == 0 || floor(before / 1.1) != floor(workClock / 1.1) { sound(.nextNode) }
         } else {
             workClock = 0
         }
