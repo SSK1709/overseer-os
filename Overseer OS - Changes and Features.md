@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (new agents coalesce out of light).
+Last updated: 8 December 2026 (every agent's status at once; closing a card dissolves it).
 
 ---
 
@@ -431,7 +431,9 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   with a clock; then **Finished** with the first line of what it found and **Open report**, or
   **Didn't finish** and why. The agent pulses in the sky meanwhile. When it ends you also get a
   notification (even with Sentient in front); clicking it opens the report. Scheduled runs show the
-  same way.
+  same way. With several agents running, waiting or just finished, the card shows the one that matters
+  most and a drop-down appears under it in the middle ("3 agents") listing every other status. Close a
+  finished card with its × and it dissolves: it blurs and lifts away as motes of its light drift up.
 - **Put it on your desktop:** add `display: desktop` to the contract (or ask the obelisk for an
   agent that shows on your desktop), approve it, and its latest result sits on the desktop as a
   small card, behind your windows and on every Space. Rows with a time (prayer times, classes)

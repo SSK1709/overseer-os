@@ -110,8 +110,8 @@ the editor not holding an edit. "Run Now" queues the agent behind that same chec
 
 ## Seeing a run (Run Now to report)
 
-`AgentScheduler.card` (an `AgentRunCard`, `AgentRunStatus.swift`) is what you see of the latest run,
-asked for or scheduled:
+`AgentScheduler.cards` (one `AgentRunCard` per agent, `AgentRunStatus.swift`) is what you see of each
+agent's latest run, asked for or scheduled:
 
 - **Waiting:** from the moment Run Now is pressed, with the first thing in the way
   (`AgentScheduler.blockers`, worded by `AgentRunStatus.reason`): another agent ("“Brief”"), the
@@ -122,8 +122,15 @@ asked for or scheduled:
 - **Finished**, with the report's first line, or **Didn't finish** with the reason. Run Now on an
   agent that can't run (not approved, paused, its file gone) ends here at once, saying why.
 
-The card is drawn at the top of the Starchart by `AgentRunBanner` (Cancel while waiting, Open
-report or Show agent after; closes itself 10 minutes after finishing). The agent's body pulses
+The cards are drawn at the top of the Starchart by `AgentRunStack`: `AgentRunStatus.ordered` puts the
+one that matters most first (running, then waiting in queue order, then the newest finished; expired
+ones left out) as the `AgentRunBanner` (Cancel while waiting, Open report or Show agent after; closes
+itself 10 minutes after finishing). With more than one showing, a drop-down appears under it in the
+middle ("3 agents", a dot in each status's colour) listing the rest as banners of their own. Every
+queued agent has its own waiting card: the first waits for what's in the way, each after it for the
+one ahead (“Brief”). Closing a finished card (`dismissCard(name)`) dissolves it first: over 0.95 s it
+blurs, brightens and lifts away while 36 motes of its light drift up off it (`DissolveMotes`);
+instant with Reduce Motion. The agent's body pulses
 while it waits or runs (`KnowledgeView` adds it to the sky's attention). The right-click menu says
 "Waiting to run…" with Cancel Run, and the obelisk's row "Waiting to run…".
 
