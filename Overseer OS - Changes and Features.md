@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (a radiant light replaced the black hole).
+Last updated: 8 December 2026 (the light: fewer streaks that come and go, an aura, a heartbeat while Sidekick works).
 
 ---
 
@@ -94,10 +94,10 @@ the light itself. Every `[[wikilink]]` between notes is a thread of light.
 
 ### How it works
 - **A radiant light.** At the centre, a Metal shader (`StarchartSpace.metal`) draws a blinding
-  white point inside a warm orange glow, with fine rays of light fanning out in every direction
-  (each its own angle, length and shimmer), a few broader soft rays, and a long horizontal streak
-  across it, the way a lens catches a light that bright. It breathes a little and its rays
-  shimmer. (An earlier version was a realistic star with flares and CMEs; it was swapped for this
+  white point inside a warm orange glow and a soft gold aura, with a long horizontal streak across
+  it (the way a lens catches a light that bright) and a few rays fanning out round it: 16 fine and
+  6 broad, each at its own angle and length, each brightening and fading on its own slow cycle,
+  some almost vanishing before they return. The light breathes a little. (An earlier version was a realistic star with flares and CMEs; it was swapped for this
   look.) Nebulae are baked once into a texture, and the starfield is one cell per pixel.
 - **Orbits.** The systems circle the light once in 9 minutes, in one, two or three bands (biggest
   outermost, turning together so they never collide). Planets orbit their star Kepler-style: the
@@ -364,8 +364,8 @@ One state for the whole app, shown on the light and the threads.
 |---|---|---|
 | idle | nothing happening | the light at rest, the odd spark along a thread |
 | attentive | Sidekick's field is open | faint white tint round the light |
-| thinking | a request is starting | cyan glow, a brighter light with livelier rays, light relaying along every thread |
-| acting | a request is running | the same, brighter and busier |
+| thinking | a request is starting | the light beats like a heart, flaring and dimming, light relaying along every thread |
+| acting | a request is running | the same heartbeat, a little quicker, brighter and busier |
 | waiting | Sidekick asked you something | amber glow, the light beats with amber rings, a chime |
 | done / failed | the finish | green or red rings out from the light |
 | updating | the knowledge base is being built | violet glow, light flowing down the threads into the centre |
@@ -375,7 +375,9 @@ Open the Starchart while Sidekick works. The HUD names the state under the title
 
 ### How it works
 The state is read inside each frame and eased over about 0.4 s, never published per frame. The
-shader tints the glow round the light and brightens it with each heartbeat; light pulses relay from body to body along
+shader tints the glow round the light in the state's colour, except while Sidekick thinks or
+works: then there's no ring, and the light beats like a heart instead (lub-dub every 1.1 s, a
+little quicker while working), flaring on each beat, dimming between them, the aura swelling. Light pulses relay from body to body along
 the threads. Under Reduce Motion the look applies without animation.
 
 ### Possible next steps
