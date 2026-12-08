@@ -143,6 +143,15 @@ where it lived (`Derelict.rebirth`, `Chronicle.restore`, reason `restore`: Histo
 undo it); it rejoins its own solar system. A deleted agent drifts here too, and a reborn one asks
 for approval again. The sky reloads whenever the vault's note count changes (`LoadKey.notes`).
 
+**Dissolving.** When a note or agent vanishes from the sky and its file is gone (a moved or renamed
+note isn't lost), it dissolves where it was (`NightSkyModel.spawnDissolves`, drawn by
+`SkyRenderer.drawDissolves`): a flash as the body gives way, then a dozen shards and a stream of
+embers, each on its own curve, drift to the Derelict's wreck, cooling from white to amber, and the
+wreck glows as they land. Its lost note stays hidden until they arrive (`lostReveal`, ~3 s in),
+then fades in. More than 12 at once is a bulk change (the knowledge update) and gets no show; a
+static sky (animations off) skips it. Right-click a note → Move to Trash… sends it to the macOS
+Trash as a recorded change (History shows it), so it dissolves and can be reborn.
+
 **Attention.** Notes changed by the nightly AI update and still waiting in Review pulse with an
 expanding amber ring and a warm glow; their hover card says so. KnowledgeView passes them in
 (`attention:`) whenever it reloads. Agents waiting for approval join them. Every waiting body keeps

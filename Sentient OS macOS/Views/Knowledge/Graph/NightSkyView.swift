@@ -757,6 +757,10 @@ private final class SkyEventNSView: NSView {
             add(askAbout.count > 1 ? "Ask Sidekick about \(askAbout.count) stars…" : "Ask Sidekick about “\(title)”…", "sparkles") {
                 commands.ask(askAbout)
             }
+            if model.graph?.nodes[i].kind == .note, let file {
+                menu.addItem(.separator())
+                add("Move to Trash…", "trash") { [weak self] in self?.trashNote(file, title: title) }
+            }
         } else if !selection.isEmpty {
             add("Ask Sidekick about \(selection.count == 1 ? "“\(model.nodeTitle(selection[0]))”" : "\(selection.count) stars")…", "sparkles") {
                 commands.ask(selection)
@@ -826,6 +830,33 @@ private final class SkyEventNSView: NSView {
             fail.informativeText = "\(error)"
             fail.runModal()
         }
+    }
+
+    /// A note to the macOS Trash, as a recorded change: it dissolves and drifts to the Derelict.
+    private func trashNote(_ file: URL, title: String) {
+        let alert = NSAlert()
+        alert.messageText = "Move “\(title)” to the Trash?"
+        alert.informativeText = "It dissolves and drifts to the Derelict, where you can rebirth it. "
+            + "It's also in the macOS Trash, and History records it."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try Chronicle.shared.recordChange(root: VaultGenerator.vaultRoot, reason: .editor) {
+                try FileManager.default.trashItem(at: file, resultingItemURL: nil)
+            }
+        } catch {
+            let fail = NSAlert()
+            fail.messageText = "Couldn't move “\(title)” to the Trash"
+            fail.informativeText = error.localizedDescription
+            fail.runModal()
+            return
+        }
+        Log("Starchart: a note was moved to the Trash")
+        VaultActivity.shared.markChanged()
+        OverseerStage.shared.vaultChanged()
     }
 
     private func deleteAgent(_ contract: AgentContract) {

@@ -246,6 +246,7 @@ final class NightSkyModel: ObservableObject {
         let g = await Task.detached(priority: .userInitiated) { SkyGraph.build(from: vault) }.value
         guard !Task.isCancelled, revision == loadRevision else { return }
         preservesPreviewGraph = false
+        let oldGraph = graph, oldPos = orbits?.pos
         let focusedDomain = focusedSystem.flatMap { orbits?.systems.indices.contains($0) == true ? orbits?.systems[$0].domain : nil }
         let focusedName = focusedDomain.flatMap { graph?.domains.indices.contains($0) == true ? graph?.domains[$0] : nil }
         if let old = orbits {
@@ -255,6 +256,7 @@ final class NightSkyModel: ObservableObject {
             Log("Starchart: \(g.nodes.count) notes · \(g.edges.count) threads · \(g.domains.count) solar systems")
         }
         graph = g
+        spawnDissolves(old: oldGraph, oldPos: oldPos, new: g, root: vault.root)
         labelMemory = [:]
         glow = [Double](repeating: 0, count: g.nodes.count)
         pulses = []
@@ -289,7 +291,68 @@ final class NightSkyModel: ObservableObject {
         relayNeighbors = []; inflowParent = []
         labelMemory = [:]
         waves = []; waveUniform = [-1, 0, -1, 0]
+        dissolves = []
         graph = nil
+    }
+
+    // MARK: Dissolving: a deleted note or agent breaks into shards that drift to the Derelict
+
+    struct SkyDissolve {
+        let origin: CGPoint            // world, where it was
+        let lost: URL?                 // the lost note it becomes in the Derelict, if it's there yet
+        let kind: SkyEntityKind
+        let seed: Double
+        var start: TimeInterval? = nil // set by the first animated tick after the arrival
+    }
+    static let dissolveDuration: TimeInterval = 4.4
+    /// When the lost note it became fades in among the Derelict's dead stars.
+    static let dissolveLanding: TimeInterval = 3.0
+    /// More vanishing at once is a bulk change (the knowledge update): no show for that.
+    static let dissolveLimit = 12
+    private(set) var dissolves: [SkyDissolve] = []
+    /// The Derelict's wreck, where the shards go (looked up only while something is dissolving).
+    var wreckIndex: Int? { graph?.nodes.firstIndex { $0.kind == .wreck } }
+
+    /// Notes and agents in the old sky that are gone from the new one and whose files are gone
+    /// (a moved or renamed note isn't lost) dissolve from where they were.
+    private func spawnDissolves(old: SkyGraph?, oldPos: [CGPoint]?, new g: SkyGraph, root: URL) {
+        guard animates, let old, let oldPos, wreckIndex != nil else { return }
+        let present = Set(g.nodes.map(\.url))
+        let lostIDs = Set(g.nodes.filter { $0.kind == .lost }.map(\.url))
+        let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        var gone: [SkyDissolve] = []
+        for (i, n) in old.nodes.enumerated() where (n.kind == .note || n.kind == .agent) && !n.isRoot && !present.contains(n.url) {
+            guard oldPos.indices.contains(i) else { continue }
+            let file = n.kind == .note ? n.url : n.document
+            if let file, FileManager.default.fileExists(atPath: file.path) { continue }
+            let lost = file.flatMap { f -> URL? in
+                let path = f.resolvingSymlinksInPath().standardizedFileURL.path
+                guard path.hasPrefix(rootPath) else { return nil }
+                let id = Derelict.identity(String(path.dropFirst(rootPath.count)))
+                return lostIDs.contains(id) ? id : nil
+            }
+            gone.append(SkyDissolve(origin: oldPos[i], lost: lost, kind: n.kind, seed: n.twinklePhase))
+        }
+        guard !gone.isEmpty, gone.count <= Self.dissolveLimit else { return }
+        gone.forEach(dissolve)
+        Log("Starchart: \(gone.count) dissolving toward the Derelict")
+    }
+
+    func dissolve(_ d: SkyDissolve) { dissolves.append(d) }
+
+    /// The dissolves' clocks: they start once the sky is arrived and showing, and end on their own.
+    private func advanceDissolves(now: TimeInterval) {
+        guard !dissolves.isEmpty else { return }
+        let ready = !arrivalPending && arrivalStart == nil
+        for k in dissolves.indices where dissolves[k].start == nil && ready { dissolves[k].start = now }
+        dissolves.removeAll { $0.start.map { now - $0 > Self.dissolveDuration } ?? false }
+    }
+
+    /// A lost note still waiting for its shards to reach it stays hidden, then fades in.
+    func lostReveal(_ url: URL, t: TimeInterval) -> Double {
+        guard !dissolves.isEmpty, let d = dissolves.first(where: { $0.lost == url }) else { return 1 }
+        guard let start = d.start else { return 0 }
+        return min(1, max(0, (t - start - Self.dissolveLanding) / 0.9))
     }
 
     // MARK: The frame tick (called from the Canvas closure — main thread, no published writes)
@@ -324,6 +387,7 @@ final class NightSkyModel: ObservableObject {
             focusBlend = hoverIndex == nil ? spotlightBlend : 1
             if hoverIndex == nil { focusIndex = nil; focusNeighbors = [] }
             pulses = []; lastTick = nil; waves = []; waveUniform = [-1, 0, -1, 0]; holeBeat = 0
+            dissolves = []
             if arrivalPending || arrivalStart != nil { finishArrival(playSounds: arrivalPending) }
             let presence = OverseerPresence.current()
             if presence != lastPresence {
@@ -346,6 +410,7 @@ final class NightSkyModel: ObservableObject {
         let dt = lastTick.map { min(max(now - $0, 0), 1.0 / 20) } ?? 1.0 / 60
         lastTick = now
         advanceArrival(now: now)
+        advanceDissolves(now: now)
         let presence = OverseerPresence.current()
         easePresence(dt: dt, look: presence.look)
         reactToPresence(presence, now: now, dt: dt)

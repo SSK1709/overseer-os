@@ -103,6 +103,7 @@ struct SkyRenderer {
         drawPulses(ctx, size: size, model: model, graph: graph, sim: sim, t: t, reveal: threadReveal)
         drawStars(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf,
                   starReveal: starReveal, focusSet: focusSet)
+        drawDissolves(ctx, size: size, model: model, sim: sim, t: t, zf: zf)
         drawAttention(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf, reveal: starReveal)
         drawCommandLayer(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf)
         drawTitles(ctx, size: size, model: model, graph: graph, sim: sim, zf: zf,
@@ -465,7 +466,8 @@ struct SkyRenderer {
                 continue
             }
             if n.kind == .lost {
-                drawLost(ctx, at: p, r: r, t: t, phase: n.twinklePhase, glow: g, close: close, alpha: dim * starReveal)
+                drawLost(ctx, at: p, r: r, t: t, phase: n.twinklePhase, glow: g, close: close,
+                         alpha: dim * starReveal * model.lostReveal(n.url, t: t))
                 continue
             }
 
@@ -519,6 +521,91 @@ struct SkyRenderer {
                 drawKindMark(light, kind: n.kind, at: p, r: r, t: t, phase: n.twinklePhase,
                              alpha: (0.55 + 0.45 * g) * dim * starReveal)
             }
+        }
+    }
+
+    /// A deleted note or agent coming apart where it was: a flash as the body gives way, then its
+    /// shards and a stream of fine embers, each on its own curve, drifting to the Derelict's wreck,
+    /// shrinking and cooling to amber as they go; a breath of light at the wreck as they arrive.
+    private static func drawDissolves(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
+                                      sim: StarchartOrbits, t: TimeInterval, zf: CGFloat) {
+        guard !model.dissolves.isEmpty, let w = model.wreckIndex, sim.pos.indices.contains(w) else { return }
+        let target = model.toScreen(sim.pos[w], size: size)
+        var light = ctx
+        light.blendMode = .plusLighter
+        func hash(_ x: Double) -> Double { let v = sin(x) * 43758.5453; return v - floor(v) }
+        func ease(_ x: Double) -> Double { let c = min(1, max(0, x)); return c * c * (3 - 2 * c) }
+        let ember: RGB = (r: 1.0, g: 0.60, b: 0.24)
+        let burst = 0.7, shards = 12, motes = 30
+        var arriving = 0.0
+        for d in model.dissolves {
+            guard let start = d.start else { continue }
+            let age = t - start
+            guard age >= 0, age < NightSkyModel.dissolveDuration else { continue }
+            let o = model.toScreen(d.origin, size: size)
+            let unit = max(3, 6 * zf)
+            let core: RGB = d.kind == .agent ? (r: 0.72, g: 0.84, b: 1.0) : (r: 0.93, g: 0.91, b: 1.0)
+
+            // The body gives way: a flash that swells and dies.
+            if age < burst + 0.6 {
+                let f = age / (burst + 0.6)
+                let rr = unit * CGFloat(2 + 3 * f)
+                light.fill(circle(o, rr), with: .radialGradient(Gradient(colors: [
+                    Color(red: core.r, green: core.g, blue: core.b, opacity: 0.85 * (1 - f) * (1 - f)),
+                    Color(red: ember.r, green: ember.g, blue: ember.b, opacity: 0.25 * (1 - f)), .clear]),
+                    center: o, startRadius: 0, endRadius: rr))
+            }
+
+            let dx = target.x - o.x, dy = target.y - o.y
+            let dist = max(1, hypot(dx, dy))
+            let nx = -dy / dist, ny = dx / dist
+            for k in 0..<(shards + motes) {
+                let isShard = k < shards
+                let key = d.seed * 97.13 + Double(k) * 12.989
+                let h1 = hash(key), h2 = hash(key + 1.7), h3 = hash(key + 3.1), h4 = hash(key + 5.3)
+                let ang = h1 * 2 * .pi
+                let spread = unit * CGFloat(1.2 + 3.2 * h2) * (isShard ? 1 : 1.7)
+                let delay = burst * 0.6 + (isShard ? 0.2 : 0.05) + 0.9 * h3
+                let travel = 1.5 + 0.8 * h4
+                let u = min(1, max(0, (age - delay) / travel))
+                guard age - delay < travel else { continue }                 // arrived
+                if u > 0.75 { arriving += isShard ? 1 : 0.4 }
+                let open = CGFloat(ease(age / burst))
+                let from = CGPoint(x: o.x + CGFloat(cos(ang)) * spread * open, y: o.y + CGFloat(sin(ang)) * spread * open)
+                let bend = CGFloat(h2 - 0.5) * dist * 0.55
+                let ctrl = CGPoint(x: (from.x + target.x) / 2 + nx * bend, y: (from.y + target.y) / 2 + ny * bend)
+                let e = CGFloat(pow(u, 1.6))                                      // slow to leave, quick to land
+                let q = CGPoint(x: (1 - e) * (1 - e) * from.x + 2 * (1 - e) * e * ctrl.x + e * e * target.x,
+                                y: (1 - e) * (1 - e) * from.y + 2 * (1 - e) * e * ctrl.y + e * e * target.y)
+                let fade = (u < 0.8 ? 1 : (1 - u) / 0.2) * min(1, age / 0.25)
+                let cool = min(1, u * 1.4)                                       // white-hot to amber
+                let col = Color(red: core.r + (ember.r - core.r) * cool, green: core.g + (ember.g - core.g) * cool,
+                                blue: core.b + (ember.b - core.b) * cool)
+                let shrink = CGFloat(1 - 0.65 * u)
+                if isShard {
+                    let s = unit * CGFloat(0.55 + 0.5 * h4) * shrink
+                    var piece = light
+                    piece.translateBy(x: q.x, y: q.y)
+                    piece.rotate(by: .radians(t * (1 + 3 * h4) + h1 * 6))
+                    var tri = Path()
+                    tri.addLines([CGPoint(x: -s, y: -s * 0.45), CGPoint(x: s * 0.9, y: -s * 0.2), CGPoint(x: -s * 0.2, y: s * 0.7)])
+                    tri.closeSubpath()
+                    piece.fill(tri, with: .color(col.opacity(0.85 * fade)))
+                    light.fill(circle(q, s * 2.2), with: .radialGradient(Gradient(colors: [col.opacity(0.3 * fade), .clear]),
+                                                                        center: q, startRadius: 0, endRadius: s * 2.2))
+                } else {
+                    let s = max(0.8, unit * CGFloat(0.16 + 0.14 * h1)) * shrink
+                    light.fill(circle(q, s * 3), with: .radialGradient(Gradient(colors: [col.opacity(0.8 * fade), .clear]),
+                                                                      center: q, startRadius: 0, endRadius: s * 3))
+                }
+            }
+        }
+        // The wreck drinks them in.
+        if arriving > 0 {
+            let a = min(0.55, arriving * 0.05)
+            let rr = max(14, 20 * zf)
+            light.fill(circle(target, rr), with: .radialGradient(Gradient(colors: [
+                Color(red: ember.r, green: ember.g, blue: ember.b, opacity: a), .clear]), center: target, startRadius: 0, endRadius: rr))
         }
     }
 
@@ -1073,6 +1160,7 @@ struct SkyRenderer {
             for (i, n) in graph.nodes.enumerated() {
                 if let openMembers, !openMembers.contains(i), !model.isSelected(i) { continue }
                 if n.kind.isLandmark { continue }          // it is its own landmark; the card names it
+                if n.kind == .lost, model.lostReveal(n.url, t: t) < 0.5 { continue }   // its shards are still on the way
                 let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
                 let g = model.glow.indices.contains(i) ? model.glow[i] : 0
                 var a = max(0, min(1, (zoom - threshold) / 0.4))
