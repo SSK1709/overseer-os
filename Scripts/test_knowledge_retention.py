@@ -19,6 +19,7 @@ enum VaultGenerator {
     static var vaultRoot: URL { URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("vault") }
 }
 enum WritingStyle { static let fileName = ".fixture-writing-style.md" }
+extension URL { nonisolated static var sentientSupport: URL { URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("support") } }
 func Log(_ text: String) { }
 final class Chronicle: @unchecked Sendable {
     static let shared = Chronicle()
@@ -74,10 +75,11 @@ import Foundation
               && SkyEntityKind.note.identity("x") == nil && SkyEntityKind.agent.identity("!!") == nil,
               "kinds are read from identity schemes; slugs are clean")
         check(model.graph!.nodes.allSatisfy { $0.kind == .note && $0.openURL == $0.url },
-              "with no sources registered the sky is notes only, each opening itself")
+              "a vault with no Agents folder is notes only, each opening itself")
+        let agentDoc = vault.root.appendingPathComponent("Agents/Morning Brief.md")
         let mixed = SkyGraph.build(from: vault, entities: [
             SkyEntity(id: agentID, title: "Morning Brief", preview: "Writes the day's brief.", system: "Projects",
-                      links: [alpha, URL(string: "overseer-project:nowhere")!], document: beta),
+                      links: [alpha, URL(string: "overseer-project:nowhere")!], document: agentDoc),
             SkyEntity(id: projectID, title: "Launch", preview: "Ship it.", system: "Launch", links: [agentID]),
             SkyEntity(id: agentID, title: "Duplicate", preview: "")])
         let ai = mixed.nodes.firstIndex { $0.url == agentID }!
@@ -89,8 +91,14 @@ import Foundation
               "an entity joins its named solar system, or founds one")
         check(mixed.edges.count == 5 && mixed.adjacency[ai].contains(mixed.nodes.firstIndex { $0.url == alpha }!)
               && mixed.adjacency[pi] == [ai], "entity links thread to notes and entities; dangling links are dropped")
-        check(mixed.nodes[ai].openURL == beta && mixed.nodes[pi].openURL == nil,
+        check(mixed.nodes[ai].openURL == agentDoc && mixed.nodes[pi].openURL == nil,
               "an entity opens its defining document, or nothing")
+        let replaced = SkyGraph.build(from: vault, entities: [
+            SkyEntity(id: agentID, title: "Beta Agent", preview: "", system: "Projects", document: beta)])
+        let ri = replaced.nodes.firstIndex { $0.url == agentID }!
+        check(replaced.nodes.count == 3 && !replaced.nodes.contains { $0.url == beta } && replaced.nodes[ri].kind == .agent
+              && replaced.nodes[ri].openURL == beta && replaced.adjacency[ri].contains(replaced.nodes.firstIndex { $0.url == alpha }!),
+              "a note that defines an entity is shown as the entity, keeping its threads")
         struct FakeAgents: SkyEntitySource {
             let kind = SkyEntityKind.agent
             let id: URL
@@ -106,7 +114,7 @@ import Foundation
         let entitySky = NightSkyModel.preview(graph: mixed, minimumZoom: 0.1)
         let projectsSystem = entitySky.system(of: ai)!
         check(!entitySky.isNote(ai) && !entitySky.isNote(pi) && entitySky.isNote(mixed.nodes.firstIndex { $0.url == alpha }!)
-              && entitySky.openURL(ai) == beta && entitySky.openURL(pi) == nil,
+              && entitySky.openURL(ai) == agentDoc && entitySky.openURL(pi) == nil,
               "only notes can be linked; entities open their own file")
         check(mixed.nodes[entitySky.orbits!.systems[projectsSystem].star].kind == .note,
               "a solar system's star is a note while it has one; entities orbit it")
@@ -313,6 +321,8 @@ def main() -> None:
             str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
+            str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
+            str(APP / "Overseer/Agents/AgentContract.swift"),
             str(support), str(fixture), "-o", str(binary),
         ], check=True, timeout=60)
         subprocess.run([str(binary), str(directory)], check=True, timeout=30)

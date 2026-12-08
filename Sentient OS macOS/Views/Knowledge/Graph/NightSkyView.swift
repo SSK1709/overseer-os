@@ -52,6 +52,7 @@ struct NightSkyView: View {
         let root: URL?
         let ready: Bool
         let active: Bool
+        let agents: Int          // AgentScheduler.revision: an agent was approved, paused or ran
     }
 
     var body: some View {
@@ -150,7 +151,8 @@ struct NightSkyView: View {
         // Reruns on every sky entry (silent refresh) AND when the vault first arrives — with the
         // Starchart as the window's default, this view mounts before the async vault
         // scan finishes, so the graph must build the moment the vault lands.
-        .task(id: LoadKey(root: vault?.root, ready: entranceReady, active: isActive)) {
+        .task(id: LoadKey(root: vault?.root, ready: entranceReady, active: isActive,
+                           agents: AgentScheduler.shared.revision)) {
             guard entranceReady, isActive else { return }
             await model.load(vault: vault)
         }
@@ -565,6 +567,7 @@ private final class SkyEventNSView: NSView {
                 add("Zoom into \(name)", "plus.magnifyingglass") { [weak model] in model?.enterSystem(s) }
             }
             if let file { add("Show History", "clock.arrow.circlepath") { commands.history(file) } }
+            if model.graph?.nodes[i].kind == .agent { addAgentCommands(url, to: menu, add) }
             menu.addItem(.separator())
             add(model.isSelected(i) ? "Deselect" : "Select", model.isSelected(i) ? "circle.slash" : "circle.dashed") { [weak model] in
                 model?.toggleSelection(i)
@@ -584,10 +587,72 @@ private final class SkyEventNSView: NSView {
             }
             add("Clear Selection", "xmark") { [weak model] in model?.clearSelection() }
         } else {
-            return
+            add("New Agent…", "sparkle.magnifyingglass") { [weak self] in self?.newAgent() }
         }
         model.clearHover()
         NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    // MARK: Agents (Overseer/Agents): approve, run, pause, resume, create
+
+    private func addAgentCommands(_ id: URL, to menu: NSMenu, _ add: (String, String, @escaping () -> Void) -> Void) {
+        let scheduler = AgentScheduler.shared
+        guard let contract = scheduler.contracts().first(where: { $0.id == id }) else { return }
+        let name = contract.name
+        menu.addItem(.separator())
+        if scheduler.running == name {
+            let item = NSMenuItem(title: "Running now…", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+            return
+        }
+        switch AgentRegistry.shared.status(contract) {
+        case .invalid:
+            let item = NSMenuItem(title: contract.problems.first ?? "Needs fixing", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        case .needsApproval:
+            add("Approve “\(name)”…", "checkmark.seal") { [weak self] in self?.approve(contract) }
+        case .paused:
+            add("Resume “\(name)”", "play") { scheduler.setPaused(name, false) }
+        case .manual, .scheduled:
+            add("Run “\(name)” Now", "play.circle") { scheduler.runNow(name) }
+            add("Pause", "pause") { scheduler.setPaused(name, true) }
+        }
+    }
+
+    /// Approval is the agent's permission to run: say exactly what it is allowed to do.
+    private func approve(_ contract: AgentContract) {
+        let alert = NSAlert()
+        alert.messageText = "Approve “\(contract.name)”?"
+        let edits = contract.edits.isEmpty ? "It can read your notes but not change them."
+            : "It can read your notes and add Related links between them (recorded, undoable from History)."
+        alert.informativeText = """
+            \(contract.schedule.label). \(edits) \(contract.web ? "It can search the web." : "It has no web access.")
+            It writes its report to \(contract.reportPath).
+
+            This approves the contract as it is now. Any change to the file pauses it until you approve it again.
+            """
+        alert.addButton(withTitle: "Approve")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        AgentScheduler.shared.approve(contract.name)
+    }
+
+    private func newAgent() {
+        let alert = NSAlert()
+        alert.messageText = "New Agent"
+        alert.informativeText = "Name it. Its contract opens next: say what it should do and when. Nothing runs until you approve it."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "Morning Brief"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn,
+              let url = AgentScheduler.shared.newAgent(named: field.stringValue) else { return }
+        model?.willOpen()
+        onOpen?(url)
     }
 
     // MARK: Scroll + pinch (trackpad pans, wheel/⌘-scroll/pinch zoom — Figma manners)

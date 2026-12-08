@@ -1,0 +1,150 @@
+//
+//  AgentScheduler.swift
+//  Sentient OS macOS
+//
+//  Runs the knowledge base's agents: checks every minute which approved agents are due, and runs
+//  them one at a time, only while nothing else is using the model or the knowledge base (Sidekick
+//  idle, no knowledge update in progress, the editor not holding an edit). "Run Now" queues an
+//  agent behind the same lock. A scheduled run missed by more than six hours (the Mac was off) is
+//  skipped, not run late. Also the commands the Starchart offers on an agent: approve, run, pause,
+//  resume, and New Agent.
+//  The live model call is here (`callModel`): a read-only, hermetic structured run over the vault.
+//  Started from AppState.startAfterHome. Doc: Overseer/Agents/Documentation - Agents.md
+//
+
+import Foundation
+import Observation
+
+@MainActor @Observable final class AgentScheduler {
+    static let shared = AgentScheduler()
+
+    /// The agent running now, if any.
+    private(set) var running: String?
+    /// Bumped whenever an agent's state changes, so the Starchart rebuilds its agents.
+    private(set) var revision = 0
+
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var queue: [String] = []           // Run Now requests waiting for the lock
+    @ObservationIgnored private let registry = AgentRegistry.shared
+
+    private var root: URL { VaultGenerator.vaultRoot }
+
+    func start() {
+        guard timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            Task { @MainActor in AgentScheduler.shared.tick() }
+        }
+        Task { try? await Task.sleep(for: .seconds(30)); tick() }
+    }
+
+    /// Something else is using the model or the knowledge base.
+    var busy: Bool {
+        if OverseerPresence.coordinator?.run.isRunning == true { return true }
+        if VaultActivity.shared.editorBusy { return true }
+        switch ProcessingCoordinator.shared.state {
+        case .loadingModel, .processing, .preparing, .stopping: return true
+        default: return false
+        }
+    }
+
+    func contracts() -> [AgentContract] { AgentRegistry.contracts(root: root) }
+
+    func tick(now: Date = Date()) {
+        guard running == nil, !busy else { return }
+        let all = contracts()
+        while let name = queue.first {
+            queue.removeFirst()
+            if let c = all.first(where: { $0.name == name }), registry.status(c, now: now).isApproved { launch(c); return }
+        }
+        for c in all {
+            switch registry.due(c, now: now) {
+            case .run: launch(c); return
+            case .skip:
+                registry.update(c.name) { $0.skippedUntil = now }
+                Log("Agents: skipped a missed run (more than 6 hours late)")
+                changed()
+            case .wait: break
+            }
+        }
+    }
+
+    private func launch(_ contract: AgentContract) {
+        running = contract.name
+        Log("Agents: running an agent")
+        let context = OverseerStage.liveContext()
+        task = Task { [weak self] in
+            let outcome = await AgentRunner.run(contract, context: context, registry: AgentRegistry.shared,
+                                                model: { try await AgentScheduler.callModel($0) })
+            Log("Agents: run \(outcome.ok ? "done" : "failed"), \(outcome.applied.count) edit(s) made, \(outcome.refused.count) refused")
+            guard let self else { return }
+            self.running = nil
+            self.task = nil
+            self.changed()
+            self.tick()
+        }
+        changed()
+    }
+
+    private func changed() { revision += 1 }
+
+    // MARK: Commands (the Starchart)
+
+    func runNow(_ name: String) {
+        if !queue.contains(name) && running != name { queue.append(name) }
+        tick()
+    }
+
+    func approve(_ name: String) {
+        guard let c = contracts().first(where: { $0.name == name }) else { return }
+        registry.approve(c)
+        changed()
+    }
+
+    func setPaused(_ name: String, _ paused: Bool) {
+        registry.setPaused(name, paused)
+        if paused { queue.removeAll { $0 == name } }
+        changed()
+    }
+
+    /// Create `Agents/<name>.md` from the template (a recorded change) and return it; nil if the
+    /// name is unusable. An existing agent of that name is returned untouched.
+    func newAgent(named raw: String) -> URL? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard !name.isEmpty, !name.hasPrefix("."), SkyEntityKind.agent.identity(name) != nil else { return nil }
+        let url = root.appendingPathComponent(AgentContract.folder, isDirectory: true).appendingPathComponent(name + ".md")
+        guard !FileManager.default.fileExists(atPath: url.path) else { return url }
+        do {
+            try Chronicle.shared.recordChange(root: root, reason: .editor) {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try AgentContract.template(name: name).write(to: url, atomically: true, encoding: .utf8)
+            }
+        } catch {
+            Log("Agents: couldn't create a new agent (\(error.localizedDescription))")
+            return nil
+        }
+        changed()
+        OverseerStage.shared.vaultChanged()
+        return url
+    }
+
+    // MARK: The model
+
+    /// Read-only and hermetic: the vault is the working directory, no MCP servers or user config,
+    /// web search only when the contract allows it.
+    static func callModel(_ request: AgentRunner.Request) async throws -> String {
+        var inv = CodexCLI.Invocation(prompt: request.prompt)
+        inv.feature = "agent"
+        inv.sandbox = .readOnly
+        inv.cwd = request.root.path
+        inv.webSearch = request.web
+        inv.includeUserConfig = false
+        inv.outputSchema = request.schema
+        inv.timeout = request.timeout
+        return try await FrontierRun.run(inv).jsonResult
+    }
+
+    /// Factory reset: forget approvals and runs (the vault, and so the contracts, goes separately).
+    static func eraseForReset() { AgentRegistry.shared.wipe() }
+}

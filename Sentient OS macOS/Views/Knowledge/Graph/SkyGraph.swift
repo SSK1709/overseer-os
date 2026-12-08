@@ -141,14 +141,22 @@ struct SkyGraph {
         for (i, n) in nodes.enumerated() { index[n.url.standardizedFileURL] = i }
         for e in entities where index[e.id] == nil {
             let h = stableHash(e.id.absoluteString)
-            index[e.id] = nodes.count
-            nodes.append(SkyNode(url: e.id, title: e.title,
-                                 domain: e.system.flatMap { domainIndex[$0] } ?? -1,
-                                 degree: 0, isRoot: false, recentlyChanged: e.recentlyChanged,
-                                 preview: e.preview,
-                                 twinklePhase: Double(h % 6283) / 1000.0,
-                                 twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1,
-                                 wordCount: max(0, e.weight), kind: e.kind, document: e.document))
+            let node = SkyNode(url: e.id, title: e.title,
+                               domain: e.system.flatMap { domainIndex[$0] } ?? -1,
+                               degree: 0, isRoot: false, recentlyChanged: e.recentlyChanged,
+                               preview: e.preview,
+                               twinklePhase: Double(h % 6283) / 1000.0,
+                               twinkleSpeed: 1.1 + Double((h >> 16) % 1000) / 1000.0 * 2.1,
+                               wordCount: max(0, e.weight), kind: e.kind, document: e.document)
+            // The file that defines an entity (an agent's contract) is shown as the entity, not as a
+            // second body: it takes the note's place, keeping its threads; links to the file land on it.
+            if let doc = e.document?.standardizedFileURL, let k = index[doc], nodes[k].kind == .note, !nodes[k].isRoot {
+                nodes[k] = node
+                index[e.id] = k
+            } else {
+                index[e.id] = nodes.count
+                nodes.append(node)
+            }
         }
         for e in entities {
             guard let i = index[e.id] else { continue }

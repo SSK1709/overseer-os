@@ -6,8 +6,7 @@
 //  store (the agent contracts in the vault, later projects) and returns SkyEntity values;
 //  SkyGraph.build asks every registered source once per graph build, off the main thread, so a
 //  source must be cheap, synchronous and never throw: on any failure it returns what it has.
-//  Register a source by adding it to `SkyEntitySources.all`. None are registered yet; the agent
-//  registry adds the first.
+//  Register a source by adding it to `SkyEntitySources.all`: agents (AgentSkySource) so far.
 //  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md
 //
 
@@ -20,7 +19,7 @@ protocol SkyEntitySource {
 }
 
 enum SkyEntitySources {
-    static let all: [any SkyEntitySource] = []
+    static let all: [any SkyEntitySource] = [AgentSkySource()]
 
     /// Every source's entities, keeping only well-formed ones: an id of the source's own
     /// (non-note) kind, a title, and no id seen before.

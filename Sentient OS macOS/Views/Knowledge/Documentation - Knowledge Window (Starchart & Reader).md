@@ -84,7 +84,10 @@ note while it has one. What differs by kind:
 | Select, Ask Sidekick | Yes | Yes; Sidekick's context names it by id (`overseer-agent:morning-brief`) |
 | Hover card | Star / Planet · system | Agent (or Project) · system |
 
-No source is registered yet, so today the sky is notes only. The agent registry is the first source.
+Agents are the one registered source (`AgentSkySource`): one body per `Agents/*.md` contract,
+threaded to its report note. The contract file is not drawn twice: `SkyGraph.merge` puts the agent
+in the contract note's place, keeping its threads. Right-click an agent to approve, run, pause or
+resume it, and empty sky for "New Agent…". See `Overseer/Agents/Documentation - Agents.md`.
 
 ## The reader and editor
 

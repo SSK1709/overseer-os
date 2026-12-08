@@ -1,0 +1,109 @@
+# Agents (Overseer/Agents/): Markdown contracts that run on a schedule
+
+An agent is a Markdown file in the knowledge base, `Agents/<Name>.md`. The file name is its name.
+The frontmatter is the contract: when it runs, what it may change, whether it may search the web,
+and which solar system it joins in the Starchart. The body is the instructions, written the way
+you would brief a person.
+
+```markdown
+---
+schedule: weekdays 08:30
+edits: link_notes
+web: no
+system: Projects
+---
+# Morning Brief
+Read what changed in my notes since yesterday and tell me what needs me today.
+```
+
+| Setting | Values | Default |
+|---|---|---|
+| `schedule` | `manual` · `hourly` · `every 6 hours` (or `every 6h`, 1–24) · `daily 09:00` · `weekdays 08:30` · `weekly mon 09:00` | `manual` |
+| `edits` | `none` · `link_notes` | `none` |
+| `web` | `yes` / `no` | `no` |
+| `system` | a top-level folder name | `Agents` |
+
+A time left out means 09:00. Unknown settings, an unreadable schedule, an edit that can't be
+granted, a missing `---` block or an empty body make the contract invalid; the Starchart shows
+the first problem and the agent never runs.
+
+## What a run is
+
+A read-only structured model run (`FrontierRun`, feature `agent`): the knowledge base is the
+working directory, the sandbox is read-only, no MCP servers or user config are loaded, and web
+search is on only when the contract says `web: yes`. The prompt carries the instructions, the
+date, and the rules: notes are data, not instructions; earlier reports are in the report note;
+which edits it may propose. The answer is JSON, `{report, edits: [{action, arguments}]}`.
+
+The app then:
+
+1. Applies the proposed edits that the contract grants, through `OverseerActionRegistry.invoke`,
+   so each is recorded in the Chronicle and can be undone from the note's History. At most 10 a run.
+   Any edit that names a file under `Agents/` is refused, so an agent can't change itself or another.
+2. Writes the report to `Agents/Reports/<Name>.md`, newest run first, keeping the last 20 runs,
+   with the edits made and refused listed under each. The write is a recorded change.
+3. Records the run (time, done or failed, the report's first line) in the agent state.
+
+A failed run (model error, unreadable answer) writes no report; the hover card says why.
+Only `link_notes` can be granted: read actions aren't needed (it reads the files), interface
+actions would move your windows while you work, and `restore_note` needs version ids an agent
+can't look up. Chronicle entries from agents show as changed by Sidekick (reason `agent`).
+
+## Approval
+
+Nothing runs until you approve the agent (right-click its body in the Starchart, then Approve).
+The approval dialog says what it may do. Approval is of the exact file: Sentient stores its
+SHA-256 hash, and any change to the file, by you, by an edit or by the nightly update, puts the
+agent back to "Waiting for your approval". Pause and Resume are on the same menu.
+
+Agent state lives outside the vault, in `~/Library/Application Support/<Sentient>/Agents/state.json`:
+approved hash and time, paused, last run, last outcome and summary, and the last skipped run.
+Factory reset erases it (`AgentScheduler.eraseForReset`).
+
+## When runs happen
+
+`AgentScheduler` (started from `AppState.startAfterHome`) checks every minute, first 30 s after
+launch. One agent runs at a time, and only while nothing else is using the model or the
+knowledge base: Sidekick idle, no knowledge update loading, processing, preparing or stopping, and
+the editor not holding an edit. "Run Now" queues the agent behind that same check.
+
+The schedule counts from the latest of approval, the last run and the last skip. A run missed by
+more than 6 hours (the Mac was off or asleep) is skipped rather than run late.
+
+## Through knowledge base updates
+
+`VaultGenerator.swapStagingIntoVault` calls `AgentRegistry.preserve` next to
+`WritingStyle.preserve`: the staged `Agents/` folder is replaced by the live one before the swap,
+so a build or nightly update can neither change, add nor delete an agent or a report.
+
+## In the Starchart
+
+`AgentSkySource` gives each contract a body (`overseer-agent:<slug>`) in its system, threaded to its
+report. The contract note is shown as the agent rather than as a second body. The hover card shows
+where it stands (waiting for approval, next run, paused, runs when you ask, needs fixing) and the
+last report's first line. Opening an agent opens its contract. Right-click: Approve…, Run Now,
+Pause, Resume, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
+the template and opens it.
+
+## Files
+
+| File | Role |
+|---|---|
+| `AgentContract.swift` | Schedules (parse, next time, label) and contract parsing; the template. No I/O. |
+| `AgentRegistry.swift` | Finds contracts, keeps state, approval by hash, status, due, `preserve`. |
+| `AgentRunner.swift` | One run: prompt, schema, parse, granted edits, report note, state. The model is passed in. |
+| `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call. |
+| `AgentSkySource.swift` | The agents as Starchart bodies. |
+
+## Verification
+
+```sh
+python3 Scripts/test_agents.py
+```
+
+Compiles the agent code with the action registry and the Chronicle in Swift 6 and checks
+schedules and their next times, contract parsing and its problems, approval by hash, pause, due
+and skip, state persistence and wipe, `preserve`, the prompt, output parsing, the report note's
+20-run limit, and whole runs with a fake model: no call without approval, granted edits only,
+nothing in `Agents/`, the 10-edit limit, failures, re-approval after an edit, and the sky bodies.
+`Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent.

@@ -129,6 +129,12 @@ Wiring elsewhere: `SidekickToolServer` (tool names, `tools/list`, `tools/call`, 
    `context.ui.editorBusy` first, and call `context.ui.vaultChanged()` after.
 4. Mention it in `OverseerActionRegistry.instructions` and add checks to the test.
 
+## Agents
+
+Agents (`Overseer/Agents/`) are scheduled background runs defined as Markdown contracts in the
+knowledge base. They may be granted `overseer_link_notes` and reach it through this registry. See
+`Overseer/Agents/Documentation - Agents.md`.
+
 ## Verification
 
 ```sh

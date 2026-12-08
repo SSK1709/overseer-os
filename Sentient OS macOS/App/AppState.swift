@@ -187,6 +187,7 @@ final class AppState {
     /// later; entering Home never installs wake, enables login, or requests notification access.
     private func startAfterHome() {
         ChronicleRecorder.recordLaunchBaseline()   // knowledge history: catch edits made while closed
+        AgentScheduler.shared.start()              // the knowledge base's agents (Agents/*.md)
         CodexSetup.shared.startKeepingCurrent { [weak self] in
             self?.commandCoordinator.run.isRunning ?? true
         }

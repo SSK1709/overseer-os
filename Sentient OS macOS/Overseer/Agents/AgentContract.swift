@@ -1,0 +1,215 @@
+//
+//  AgentContract.swift
+//  Sentient OS macOS
+//
+//  An agent is a Markdown file in the knowledge base: `Agents/<Name>.md`. Its frontmatter is the
+//  contract (when it runs, which recorded edits it may make, whether it may search the web, where
+//  it sits in the Starchart); its body is the instructions. The file name is the agent's name.
+//
+//      ---
+//      schedule: weekdays 08:30        manual · hourly · every 6 hours · daily 09:00 ·
+//                                      weekdays 08:30 · weekly mon 09:00
+//      edits: link_notes               none (default) · link_notes
+//      web: no                         yes / no (default no)
+//      system: Projects                the solar system it joins (default: Agents)
+//      ---
+//      # Morning Brief
+//      Read what changed overnight and write me a short brief…
+//
+//  Every run is a read-only model run over the knowledge base; it always writes its report, and
+//  may make only the edits listed, through the Overseer action registry (recorded, undoable).
+//  Pure parsing and scheduling: no I/O, so tests can drive it directly.
+//  Used by AgentRegistry, AgentRunner, AgentScheduler. Doc: Overseer/Agents/Documentation - Agents.md
+//
+
+import Foundation
+import CryptoKit
+
+nonisolated enum AgentSchedule: Sendable, Equatable {
+    case manual
+    case everyHours(Int)                         // 1…24, counted from the last run
+    case daily(hour: Int, minute: Int)
+    case weekdays(hour: Int, minute: Int)
+    case weekly(weekday: Int, hour: Int, minute: Int)   // weekday: 1 = Sunday … 7 = Saturday
+
+    static let days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+    static let dayNames = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"]
+
+    /// Parses `manual`, `hourly`, `every 6 hours` / `every 6h`, `daily 09:00`, `weekdays 8:30`,
+    /// `weekly mon 09:00`. Time defaults to 09:00. Nil when it can't be read.
+    init?(_ raw: String) {
+        let words = raw.lowercased().split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        guard let head = words.first else { self = .manual; return }
+        func time(_ s: String?) -> (Int, Int)? {
+            guard let s else { return (9, 0) }
+            let parts = s.split(separator: ":").compactMap { Int($0) }
+            guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
+            return (parts[0], parts[1])
+        }
+        switch head {
+        case "manual", "never", "off":
+            guard words.count == 1 else { return nil }
+            self = .manual
+        case "hourly":
+            guard words.count == 1 else { return nil }
+            self = .everyHours(1)
+        case "every":
+            var rest = words.dropFirst().joined()                   // "6hours", "6h", "6hrs"
+            for unit in ["hours", "hour", "hrs", "hr", "h"] where rest.hasSuffix(unit) { rest = String(rest.dropLast(unit.count)); break }
+            guard let n = Int(rest), (1...24).contains(n) else { return nil }
+            self = .everyHours(n)
+        case "daily":
+            guard words.count <= 2, let t = time(words.dropFirst().first) else { return nil }
+            self = .daily(hour: t.0, minute: t.1)
+        case "weekdays":
+            guard words.count <= 2, let t = time(words.dropFirst().first) else { return nil }
+            self = .weekdays(hour: t.0, minute: t.1)
+        case "weekly":
+            guard words.count >= 2, words.count <= 3,
+                  let day = Self.days.firstIndex(where: { words[1].hasPrefix($0) }),
+                  let t = time(words.count == 3 ? words[2] : nil) else { return nil }
+            self = .weekly(weekday: day + 1, hour: t.0, minute: t.1)
+        default:
+            return nil
+        }
+    }
+
+    /// The first time strictly after `date` that this schedule fires. Nil for manual.
+    func next(after date: Date, calendar: Calendar = .current) -> Date? {
+        func at(_ hour: Int, _ minute: Int, matching ok: (Date) -> Bool) -> Date? {
+            var day = calendar.startOfDay(for: date)
+            for _ in 0..<15 {
+                if let candidate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
+                   candidate > date, ok(candidate) { return candidate }
+                guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: day) else { return nil }
+                day = tomorrow
+            }
+            return nil
+        }
+        switch self {
+        case .manual: return nil
+        case .everyHours(let n): return date.addingTimeInterval(TimeInterval(n) * 3600)
+        case .daily(let h, let m): return at(h, m) { _ in true }
+        case .weekdays(let h, let m): return at(h, m) { !calendar.isDateInWeekend($0) }
+        case .weekly(let wd, let h, let m): return at(h, m) { calendar.component(.weekday, from: $0) == wd }
+        }
+    }
+
+    /// "Weekdays at 08:30".
+    var label: String {
+        func t(_ h: Int, _ m: Int) -> String { String(format: "%02d:%02d", h, m) }
+        switch self {
+        case .manual: return "Runs when you ask"
+        case .everyHours(1): return "Every hour"
+        case .everyHours(let n): return "Every \(n) hours"
+        case .daily(let h, let m): return "Daily at \(t(h, m))"
+        case .weekdays(let h, let m): return "Weekdays at \(t(h, m))"
+        case .weekly(let wd, let h, let m): return "\(Self.dayNames[wd - 1]) at \(t(h, m))"
+        }
+    }
+}
+
+nonisolated struct AgentContract: Sendable, Equatable {
+    /// The edits an agent may be allowed: reversible registry actions (recorded, undoable).
+    /// Read actions are unnecessary (it reads the files), interface actions would move the user's
+    /// windows while they work, and restore_note needs version ids an agent can't look up.
+    static let grantableEdits = ["overseer_link_notes"]
+    static let folder = "Agents"
+    static let reportsFolder = "Reports"
+    static let defaultSystem = "Agents"
+
+    let name: String
+    let url: URL
+    let path: String                 // relative to the knowledge base, e.g. "Agents/Morning Brief.md"
+    let schedule: AgentSchedule
+    let edits: [String]              // full action names, each in grantableEdits
+    let web: Bool
+    let system: String
+    let instructions: String         // the body, frontmatter removed
+    let hash: String                 // SHA-256 of the whole file: what the user approves
+    let problems: [String]           // anything that keeps it from running, in plain words
+
+    var id: URL { SkyEntityKind.agent.identity(name) ?? URL(string: "overseer-agent:agent")! }
+    var isValid: Bool { problems.isEmpty }
+    var reportPath: String { "\(Self.folder)/\(Self.reportsFolder)/\(name).md" }
+
+    static func hash(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func parse(_ text: String, url: URL, path: String) -> AgentContract {
+        let name = url.deletingPathExtension().lastPathComponent
+        var fields: [String: String] = [:]
+        var body = text
+        var problems: [String] = []
+        let lines = text.components(separatedBy: "\n")
+        if lines.first?.trimmingCharacters(in: .whitespaces) == "---",
+           let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) {
+            for line in lines[1..<end] {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+                guard let colon = trimmed.firstIndex(of: ":") else { problems.append("Can't read the line “\(trimmed)”."); continue }
+                let key = trimmed[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+                var value = trimmed[trimmed.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                if value.hasPrefix("[") && value.hasSuffix("]") { value = String(value.dropFirst().dropLast()) }
+                if value.count >= 2, let q = value.first, q == "\"" || q == "'", value.last == q { value = String(value.dropFirst().dropLast()) }
+                fields[key] = value
+            }
+            body = lines[(end + 1)...].joined(separator: "\n")
+        } else {
+            problems.append("It has no contract: start the file with a --- block (schedule, edits).")
+        }
+
+        let known: Set<String> = ["schedule", "edits", "web", "system"]
+        for key in fields.keys.sorted() where !known.contains(key) { problems.append("Unknown setting “\(key)”.") }
+
+        var schedule = AgentSchedule.manual
+        if let raw = fields["schedule"] {
+            if let parsed = AgentSchedule(raw) { schedule = parsed }
+            else { problems.append("Can't read the schedule “\(raw)”.") }
+        }
+        var edits: [String] = []
+        for raw in (fields["edits"] ?? "").split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        where !raw.isEmpty && raw != "none" {
+            let full = raw.hasPrefix("overseer_") ? raw : "overseer_" + raw
+            if grantableEdits.contains(full) { if !edits.contains(full) { edits.append(full) } }
+            else { problems.append("“\(raw)” isn't an edit an agent can be given (allowed: link_notes).") }
+        }
+        var web = false
+        if let raw = fields["web"]?.lowercased() {
+            switch raw {
+            case "yes", "true", "on": web = true
+            case "no", "false", "off", "": web = false
+            default: problems.append("web should be yes or no.")
+            }
+        }
+        let system = fields["system"].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? defaultSystem
+        let instructions = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if instructions.isEmpty { problems.append("It has no instructions below the contract.") }
+        if SkyEntityKind.agent.identity(name) == nil { problems.append("Its file name needs letters or digits.") }
+        return AgentContract(name: name, url: url, path: path, schedule: schedule, edits: edits, web: web,
+                             system: system, instructions: instructions, hash: hash(text), problems: problems)
+    }
+
+    /// The file a new agent starts as.
+    static func template(name: String) -> String {
+        """
+        ---
+        schedule: manual
+        edits: none
+        web: no
+        system: \(defaultSystem)
+        ---
+        # \(name)
+
+        Write what this agent should do each time it runs, as you would brief a person.
+        It reads your knowledge base (it can't change notes unless you list edits above) and
+        writes a report to Agents/Reports/\(name).md.
+
+        Schedules: manual · hourly · every 6 hours · daily 09:00 · weekdays 08:30 · weekly mon 09:00
+        Edits it may make: link_notes (add a Related link between two notes)
+        Nothing runs until you approve the agent from its star in the Starchart (right-click).
+        Any change to this file pauses it until you approve it again.
+        """
+    }
+}

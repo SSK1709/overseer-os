@@ -125,6 +125,9 @@ struct KnowledgeView: View {
         .onChange(of: OverseerStage.shared.vaultRevision) { _, _ in       // an Overseer action changed a note
             if isPresented && !editing { Task { await loadVault() } }
         }
+        .onChange(of: AgentScheduler.shared.revision) { _, _ in          // an agent was approved, paused, or ran
+            if isPresented && !editing { Task { await loadVault() } }
+        }
         .onChange(of: overseerFocus, initial: true) { _, focus in     // what Sidekick's context sees
             OverseerStage.shared.knowledgeFocus = focus
         }
