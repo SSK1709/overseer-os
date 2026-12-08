@@ -783,12 +783,31 @@ private final class SkyEventNSView: NSView {
             menu.addItem(item)
         case .needsApproval:
             add("Approve “\(name)”…", "checkmark.seal") { [weak self] in self?.approve(contract) }
+            add("Deny", "xmark.seal") { scheduler.deny(name) }
+        case .denied:
+            add("Approve “\(name)”…", "checkmark.seal") { [weak self] in self?.approve(contract) }
         case .paused:
             add("Resume “\(name)”", "play") { scheduler.setPaused(name, false) }
         case .manual, .scheduled:
             add("Run “\(name)” Now", "play.circle") { scheduler.runNow(name) }
             add("Pause", "pause") { scheduler.setPaused(name, true) }
         }
+        menu.addItem(.separator())
+        add("Delete Agent…", "trash") { [weak self] in self?.deleteAgent(contract) }
+    }
+
+    private func deleteAgent(_ contract: AgentContract) {
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(contract.name)”?"
+        alert.informativeText = "Its contract is deleted and it stops running. It drifts to the Derelict, where you can "
+            + "rebirth it (it will ask for approval again). Its reports stay in "
+            + "\(AgentContract.folder)/\(AgentContract.reportsFolder)."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        AgentScheduler.shared.deleteAgent(contract.name)
     }
 
     /// Approval is the agent's permission to run: say exactly what it is allowed to do.

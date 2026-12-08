@@ -169,6 +169,17 @@ nonisolated final class Calls: @unchecked Sendable {
         check(registry.due(daily, now: date(2026, 12, 7, 12), calendar: cal) == .wait, "ran: waits for tomorrow")
         let edited = contract("---\nschedule: daily 09:00\n---\nGo now.", "Daily")
         check(registry.status(edited, now: mon8, calendar: cal) == .needsApproval, "a changed contract needs approval again")
+        let denyMe = contract("---\nschedule: daily 09:00\n---\nDo it.", "Denied")
+        registry.deny(denyMe)
+        check(registry.status(denyMe, now: mon8, calendar: cal) == .denied && registry.due(denyMe, now: date(2026, 12, 8, 9, 1), calendar: cal) == .wait,
+              "a denied agent never runs and stops asking")
+        let denyEdited = contract("---\nschedule: daily 09:00\n---\nDo it, differently.", "Denied")
+        check(registry.status(denyEdited, now: mon8, calendar: cal) == .needsApproval, "a changed file asks again")
+        registry.approve(denyMe, now: mon8)
+        check(registry.status(denyMe, now: mon8, calendar: cal).isApproved && registry.state("Denied").deniedHash == nil, "approving clears a denial")
+        registry.forget("Denied")
+        check(registry.state("Denied") == AgentState() && registry.status(denyMe, now: mon8, calendar: cal) == .needsApproval,
+              "a forgotten (deleted) agent asks again if it returns")
         registry.setPaused("Daily", true)
         check(registry.status(daily, now: mon8, calendar: cal) == .paused, "paused")
         check(registry.due(daily, now: date(2026, 12, 8, 9, 1), calendar: cal) == .wait, "paused never due")

@@ -155,6 +155,32 @@ import Observation
         changed()
     }
 
+    func deny(_ name: String) {
+        guard let c = contracts().first(where: { $0.name == name }) else { return }
+        registry.deny(c)
+        queue.removeAll { $0 == name }
+        changed()
+    }
+
+    /// Delete the agent's contract as a recorded change (the Chronicle keeps it, so it can be reborn
+    /// from the Derelict) and forget its approval and runs. Its reports stay in Agents/Reports.
+    @discardableResult
+    func deleteAgent(_ name: String) -> Bool {
+        guard running != name, let c = contracts().first(where: { $0.name == name }) else { return false }
+        do {
+            try Chronicle.shared.recordChange(root: root, reason: .editor) { try FileManager.default.removeItem(at: c.url) }
+        } catch {
+            Log("Agents: couldn't delete an agent (\(error.localizedDescription))")
+            return false
+        }
+        registry.forget(name)
+        queue.removeAll { $0 == name }
+        Log("Agents: deleted an agent")
+        changed()
+        OverseerStage.shared.vaultChanged()
+        return true
+    }
+
     func setPaused(_ name: String, _ paused: Bool) {
         registry.setPaused(name, paused)
         if paused { queue.removeAll { $0 == name } }

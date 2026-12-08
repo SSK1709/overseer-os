@@ -16,6 +16,8 @@ import Foundation
 
 nonisolated struct AgentState: Codable, Sendable, Equatable {
     var approvedHash: String?
+    /// The version the user declined to approve: it stops asking until the file changes.
+    var deniedHash: String?
     var approvedAt: Date?
     var paused = false
     var lastRun: Date?
@@ -28,6 +30,7 @@ nonisolated struct AgentState: Codable, Sendable, Equatable {
 nonisolated enum AgentStanding: Sendable, Equatable {
     case invalid                     // the contract has problems
     case needsApproval               // never approved, or changed since
+    case denied                      // the user declined this version; asks again once it changes
     case paused
     case manual                      // approved; runs only when asked
     case scheduled(Date)             // approved; next run
@@ -36,6 +39,7 @@ nonisolated enum AgentStanding: Sendable, Equatable {
         switch self {
         case .invalid: "Needs fixing"
         case .needsApproval: "Waiting for your approval"
+        case .denied: "Denied: it won't run unless you approve it"
         case .paused: "Paused"
         case .manual: "Runs when you ask"
         case .scheduled(let d): "Next run " + d.formatted(date: .abbreviated, time: .shortened)
@@ -116,7 +120,22 @@ nonisolated final class AgentRegistry: @unchecked Sendable {
 
     func approve(_ contract: AgentContract, now: Date = Date()) {
         guard contract.isValid else { return }
-        update(contract.name) { $0.approvedHash = contract.hash; $0.approvedAt = now; $0.paused = false; $0.skippedUntil = nil }
+        update(contract.name) { $0.approvedHash = contract.hash; $0.approvedAt = now; $0.paused = false; $0.skippedUntil = nil; $0.deniedHash = nil }
+    }
+
+    /// Decline this version: it never runs, and stops asking (no pulse) until the file changes.
+    func deny(_ contract: AgentContract) {
+        update(contract.name) { $0.deniedHash = contract.hash; $0.approvedHash = nil; $0.approvedAt = nil }
+    }
+
+    /// Forget an agent entirely (it was deleted): a reborn contract asks for approval again.
+    func forget(_ name: String) {
+        lock.lock(); defer { lock.unlock() }
+        var all = loadLocked()
+        guard all.removeValue(forKey: key(name)) != nil else { return }
+        cache = all
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601; enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try? enc.encode(all).write(to: stateFile, options: .atomic)
     }
 
     func setPaused(_ name: String, _ paused: Bool) { update(name) { $0.paused = paused } }
@@ -131,7 +150,7 @@ nonisolated final class AgentRegistry: @unchecked Sendable {
     func status(_ contract: AgentContract, now: Date = Date(), calendar: Calendar = .current) -> AgentStanding {
         guard contract.isValid else { return .invalid }
         let s = state(contract.name)
-        guard s.approvedHash == contract.hash else { return .needsApproval }
+        guard s.approvedHash == contract.hash else { return s.deniedHash == contract.hash ? .denied : .needsApproval }
         if s.paused { return .paused }
         guard let anchor = anchor(s), let next = contract.schedule.next(after: anchor, calendar: calendar) else { return .manual }
         return .scheduled(next)

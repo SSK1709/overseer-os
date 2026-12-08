@@ -83,6 +83,13 @@ warning (critical style) for `full`. Approval is of the exact file: Sentient sto
 SHA-256 hash, and any change to the file, by you, by an edit or by the nightly update, puts the
 agent back to "Waiting for your approval". Pause and Resume are on the same menu.
 
+**Deny** (same menu, while it waits) declines that exact version: it never runs, stops pulsing and
+asking, and reads "Denied"; Approve… is still offered, and any change to the file asks again
+(`AgentState.deniedHash`, `AgentStanding.denied`). **Delete Agent…** (every agent) deletes the
+contract as a recorded change and forgets its state (`AgentScheduler.deleteAgent`,
+`AgentRegistry.forget`); the Chronicle keeps the file, so it drifts to the Derelict and can be
+reborn there, asking for approval again. Its reports stay.
+
 Agent state lives outside the vault, in `~/Library/Application Support/<Sentient>/Agents/state.json`:
 approved hash and time, paused, last run, last outcome and summary, and the last skipped run.
 Factory reset erases it (`AgentScheduler.eraseForReset`).
