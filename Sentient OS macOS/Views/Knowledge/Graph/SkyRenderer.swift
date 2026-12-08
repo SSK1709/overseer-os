@@ -513,140 +513,160 @@ struct SkyRenderer {
         }
     }
 
-    /// The obelisk at the centre of the agents' system: a tall four-sided shard capped by a
-    /// pyramidion, hovering and bobbing gently. Two faces (one in shadow, one lit) with a bright
-    /// rim; a seam of light that climbs its lit face; a hot point at the apex; an aura and a faint
-    /// vertical beam; a pool of light below it (so it reads as floating) and a few motes drifting
-    /// round it. Translucent like the hexagon planets, never a solid.
+    /// The obelisk: a colossal monolith, floating. A dark armoured spire, faceted and tapering to a
+    /// point at both ends, split down its face by a seam through which its core burns; ribbed fins
+    /// at its joints, a beam of light thrown straight up from its tip into the sky, and a ring of
+    /// light on the ground below that it hovers over. Drawn additively where it glows.
     private static func drawObelisk(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, t: TimeInterval,
                                     phase: Double, glow g: Double, close: Double, alpha: Double) {
         guard alpha > 0.01 else { return }
-        let a = alpha * (1 + 0.5 * g)
-        let h = min(max(r * 3.6, 12), 128)                  // height
-        let w = h * 0.2                                       // base width
-        let bob = CGFloat(sin(t * 0.9 + phase)) * h * 0.045
+        let a = alpha * (1 + 0.4 * g)
+        let h = min(max(r * 4.4, 14), 156)                  // height
+        let w = h * 0.30                                      // width at the shoulders
+        let bob = CGFloat(sin(t * 0.7 + phase)) * h * 0.035
         let c = CGPoint(x: p.x, y: p.y + bob)
         let top = c.y - h * 0.5, bottom = c.y + h * 0.5
-        let shoulderY = top + h * 0.13
-        let wt = w * 0.36                                     // half-width at the shoulders
-        let ridge = c.x + w * 0.07                            // the edge between the faces, seen a little off-centre
-        let violet: RGB = (r: 0.62, g: 0.52, b: 1.0)
+        let upper = top + h * 0.19, lower = bottom - h * 0.25     // shoulders
+        let gap = w * 0.04                                    // the seam's half-width
+        let violet: RGB = (r: 0.50, g: 0.45, b: 1.0)
+        let core = whiter(dawn, 0.35)
         func ink(_ rgb: RGB, _ o: Double) -> Color { Color(red: rgb.r, green: rgb.g, blue: rgb.b, opacity: max(0, min(1, o))) }
+        let breathe = 0.82 + 0.18 * sin(t * 1.1 + phase)     // the core's slow pulse
+        let edge = max(0.6, min(1.4, h / 100))
 
         var light = ctx
         light.blendMode = .plusLighter
 
-        // Aura, and a faint beam through it.
-        let auraR = h * 1.25
-        light.fill(circle(c, auraR), with: .radialGradient(Gradient(stops: [
-            .init(color: ink(dawn, 0.20 * a), location: 0),
-            .init(color: ink(violet, 0.08 * a), location: 0.35),
-            .init(color: ink(dawn, 0.02 * a), location: 0.7),
-            .init(color: .clear, location: 1)]), center: c, startRadius: 0, endRadius: auraR))
-        let beam = CGRect(x: c.x - w * 0.18, y: c.y - h * 1.35, width: w * 0.36, height: h * 2.7)
-        light.fill(Path(ellipseIn: beam), with: .linearGradient(Gradient(stops: [
-            .init(color: .clear, location: 0),
-            .init(color: ink(dawn, 0.10 * a), location: 0.35),
-            .init(color: ink(dawn, 0.16 * a), location: 0.5),
-            .init(color: ink(dawn, 0.10 * a), location: 0.65),
-            .init(color: .clear, location: 1)]), startPoint: CGPoint(x: c.x, y: beam.minY), endPoint: CGPoint(x: c.x, y: beam.maxY)))
+        // The beam: thrown straight up from the tip, far past it, fading as it climbs.
+        let beamTop = top - h * 2.6
+        let beamShade: (Double) -> GraphicsContext.Shading = { o in
+            .linearGradient(Gradient(stops: [.init(color: .clear, location: 0), .init(color: ink(dawn, 0.35 * o), location: 0.55),
+                                             .init(color: ink(core, o), location: 1)]),
+                            startPoint: CGPoint(x: c.x, y: beamTop), endPoint: CGPoint(x: c.x, y: top))
+        }
+        var shaft = light
+        shaft.clip(to: Path(CGRect(x: c.x - w, y: beamTop, width: w * 2, height: top - beamTop)))
+        for (wide, o) in [(0.55, 0.05), (0.34, 0.07), (0.18, 0.12)] {         // a soft shaft, brighter at its heart
+            shaft.fill(Path(ellipseIn: CGRect(x: c.x - w * wide, y: beamTop, width: w * wide * 2, height: (top - beamTop) * 2)),
+                       with: beamShade(o * a * breathe))
+        }
+        light.fill(Path(CGRect(x: c.x - w * 0.06, y: beamTop, width: w * 0.12, height: top - beamTop)), with: beamShade(0.55 * a * breathe))
 
-        // The pool of light it floats over (fixed: the gap under it breathes as it bobs).
-        let poolY = p.y + h * 0.5 + h * 0.08
-        let pulse = 0.5 + 0.5 * sin(t * 1.3 + phase)
-        let pool = CGRect(x: c.x - w * 1.7, y: poolY - w * 0.32, width: w * 3.4, height: w * 0.64)
-        light.fill(Path(ellipseIn: pool), with: .radialGradient(Gradient(stops: [
-            .init(color: ink(dawn, (0.30 + 0.12 * pulse) * a), location: 0),
-            .init(color: ink(violet, 0.10 * a), location: 0.5),
-            .init(color: .clear, location: 1)]), center: CGPoint(x: c.x, y: poolY), startRadius: 0, endRadius: w * 1.7))
-        let ringScale = 0.7 + 0.5 * pulse
-        let ring = CGRect(x: c.x - w * 1.5 * ringScale, y: poolY - w * 0.28 * ringScale,
-                          width: w * 3 * ringScale, height: w * 0.56 * ringScale)
-        light.stroke(Path(ellipseIn: ring), with: .color(ink(dawn, 0.35 * (1 - pulse) * a)), lineWidth: 0.7)
+        // Aura round the spire.
+        let auraR = h * 0.95
+        light.fill(Path(ellipseIn: CGRect(x: c.x - auraR * 0.55, y: c.y - auraR, width: auraR * 1.1, height: auraR * 2)),
+                   with: .radialGradient(Gradient(stops: [
+                    .init(color: ink(dawn, 0.16 * a), location: 0), .init(color: ink(violet, 0.06 * a), location: 0.45),
+                    .init(color: .clear, location: 1)]), center: c, startRadius: 0, endRadius: auraR))
 
-        // The two faces.
-        let apex = CGPoint(x: c.x + w * 0.02, y: top)
-        let shoulderL = CGPoint(x: c.x - wt, y: shoulderY), shoulderR = CGPoint(x: c.x + wt, y: shoulderY)
-        let baseL = CGPoint(x: c.x - w * 0.5, y: bottom), baseR = CGPoint(x: c.x + w * 0.5, y: bottom)
-        let ridgeTop = CGPoint(x: ridge - w * 0.03, y: shoulderY), ridgeBase = CGPoint(x: ridge, y: bottom)
-        var shade = Path(); shade.addLines([apex, shoulderL, baseL, ridgeBase, ridgeTop]); shade.closeSubpath()
-        var lit = Path(); lit.addLines([apex, ridgeTop, ridgeBase, baseR, shoulderR]); lit.closeSubpath()
+        // The ground ring it hovers over: a halo of light on the ground, pulsing outward.
+        let groundY = p.y + h * 0.5 + h * 0.16
+        let pulse = (t * 0.45 + phase).truncatingRemainder(dividingBy: 1)
+        let ringW = w * 2.6
+        light.fill(Path(ellipseIn: CGRect(x: c.x - ringW, y: groundY - ringW * 0.2, width: ringW * 2, height: ringW * 0.4)),
+                   with: .radialGradient(Gradient(stops: [
+                    .init(color: ink(dawn, 0.28 * a * breathe), location: 0), .init(color: ink(violet, 0.08 * a), location: 0.6),
+                    .init(color: .clear, location: 1)]), center: CGPoint(x: c.x, y: groundY), startRadius: 0, endRadius: ringW))
+        light.stroke(Path(ellipseIn: CGRect(x: c.x - ringW * 0.62, y: groundY - ringW * 0.124, width: ringW * 1.24, height: ringW * 0.248)),
+                     with: .color(ink(dawn, 0.5 * a)), lineWidth: edge * 0.9)
+        let pr = ringW * (0.62 + 0.55 * CGFloat(pulse))
+        light.stroke(Path(ellipseIn: CGRect(x: c.x - pr, y: groundY - pr * 0.2, width: pr * 2, height: pr * 0.4)),
+                     with: .color(ink(dawn, 0.4 * (1 - pulse) * a)), lineWidth: edge * 0.7)
+        // The light it pours down on the ground, through the gap beneath it.
+        light.fill(Path(CGRect(x: c.x - w * 0.05, y: bottom, width: w * 0.1, height: groundY - bottom)),
+                   with: .linearGradient(Gradient(colors: [ink(core, 0.45 * a * breathe), ink(dawn, 0.05 * a)]),
+                                         startPoint: CGPoint(x: c.x, y: bottom), endPoint: CGPoint(x: c.x, y: groundY)))
+
+        // The core, burning through the seam (drawn first: the armour closes round it).
+        let coreRect = CGRect(x: c.x - w * 0.42, y: top + h * 0.02, width: w * 0.84, height: h * 0.96)
+        light.fill(Path(ellipseIn: coreRect), with: .radialGradient(Gradient(stops: [
+            .init(color: ink(core, 0.42 * a * breathe), location: 0), .init(color: ink(dawn, 0.12 * a), location: 0.5),
+            .init(color: .clear, location: 1)]), center: c, startRadius: 0, endRadius: h * 0.5))
+        light.fill(Path(CGRect(x: c.x - gap, y: top + h * 0.03, width: gap * 2, height: h * 0.94)),
+                   with: .linearGradient(Gradient(stops: [
+                    .init(color: ink(core, 0.3 * a), location: 0), .init(color: ink(whiter(core, 0.5), 0.8 * a * breathe), location: 0.45),
+                    .init(color: ink(core, 0.65 * a * breathe), location: 0.7), .init(color: ink(dawn, 0.3 * a), location: 1)]),
+                    startPoint: CGPoint(x: c.x, y: top), endPoint: CGPoint(x: c.x, y: bottom)))
+
+        // The armour: two faceted halves, tapering to a point at each end, the seam between them.
+        func half(_ s: CGFloat) -> Path {
+            var path = Path()
+            path.addLines([CGPoint(x: c.x + s * gap, y: top + h * 0.02), CGPoint(x: c.x + s * w * 0.5, y: upper),
+                           CGPoint(x: c.x + s * w * 0.46, y: lower), CGPoint(x: c.x + s * gap, y: bottom - h * 0.01)])
+            path.closeSubpath()
+            return path
+        }
         var body = ctx
-        body.opacity = a
-        body.fill(shade, with: .linearGradient(Gradient(stops: [
-            .init(color: Color(red: 0.16, green: 0.18, blue: 0.40, opacity: 0.55), location: 0),
-            .init(color: Color(red: 0.08, green: 0.09, blue: 0.24, opacity: 0.62), location: 1)]),
+        body.opacity = min(1, alpha)
+        let dark = Gradient(stops: [.init(color: Color(red: 0.10, green: 0.12, blue: 0.20), location: 0),
+                                    .init(color: Color(red: 0.05, green: 0.06, blue: 0.12), location: 0.6),
+                                    .init(color: Color(red: 0.03, green: 0.035, blue: 0.08), location: 1)])
+        body.fill(half(-1), with: .linearGradient(dark, startPoint: CGPoint(x: c.x, y: top), endPoint: CGPoint(x: c.x, y: bottom)))
+        body.fill(half(1), with: .linearGradient(Gradient(stops: [
+            .init(color: Color(red: 0.17, green: 0.20, blue: 0.32), location: 0),
+            .init(color: Color(red: 0.09, green: 0.11, blue: 0.20), location: 0.55),
+            .init(color: Color(red: 0.05, green: 0.06, blue: 0.13), location: 1)]),
             startPoint: CGPoint(x: c.x, y: top), endPoint: CGPoint(x: c.x, y: bottom)))
-        // Light from inside: both faces glow, the lit one more, brightest near the apex.
-        light.fill(shade, with: .linearGradient(Gradient(stops: [
-            .init(color: ink(violet, 0.30 * a), location: 0),
-            .init(color: ink(dawn, 0.12 * a), location: 0.5),
-            .init(color: ink(violet, 0.16 * a), location: 1)]),
-            startPoint: CGPoint(x: c.x, y: top), endPoint: CGPoint(x: c.x, y: bottom)))
-        light.fill(lit, with: .linearGradient(Gradient(stops: [
-            .init(color: ink(whiter(dawn, 0.5), 0.62 * a), location: 0),
-            .init(color: ink(dawn, 0.34 * a), location: 0.4),
-            .init(color: ink(dawn, 0.22 * a), location: 0.75),
-            .init(color: ink(violet, 0.26 * a), location: 1)]),
-            startPoint: CGPoint(x: c.x, y: top), endPoint: CGPoint(x: c.x, y: bottom)))
+        // Each half has two facets: the outer one turned away (darker on the left, catching light on the right).
+        for s in [CGFloat(-1), 1] {
+            var facet = Path()
+            facet.addLines([CGPoint(x: c.x + s * w * 0.24, y: top + h * 0.10), CGPoint(x: c.x + s * w * 0.5, y: upper),
+                            CGPoint(x: c.x + s * w * 0.46, y: lower), CGPoint(x: c.x + s * w * 0.22, y: bottom - h * 0.09)])
+            facet.closeSubpath()
+            body.fill(facet, with: .color(s > 0 ? Color(red: 0.20, green: 0.24, blue: 0.38, opacity: 0.55) : Color(red: 0.0, green: 0.0, blue: 0.03, opacity: 0.45)))
+            var ridge = Path()
+            ridge.move(to: CGPoint(x: c.x + s * w * 0.24, y: top + h * 0.10)); ridge.addLine(to: CGPoint(x: c.x + s * w * 0.22, y: bottom - h * 0.09))
+            light.stroke(ridge, with: .color(ink(whiter(dawn, 0.3), (s > 0 ? 0.28 : 0.12) * a)), lineWidth: edge * 0.6)
+        }
+        // Its glow on the armour's inner edges, and a cold rim light.
+        for s in [CGFloat(-1), 1] {
+            var inner = Path()
+            inner.move(to: CGPoint(x: c.x + s * gap, y: top + h * 0.02)); inner.addLine(to: CGPoint(x: c.x + s * gap, y: bottom - h * 0.01))
+            light.stroke(inner, with: .color(ink(dawn, 0.55 * a * breathe)), lineWidth: edge * 1.2)
+            var outer = Path()
+            outer.addLines([CGPoint(x: c.x + s * gap, y: top + h * 0.02), CGPoint(x: c.x + s * w * 0.5, y: upper),
+                            CGPoint(x: c.x + s * w * 0.46, y: lower), CGPoint(x: c.x + s * gap, y: bottom - h * 0.01)])
+            light.stroke(outer, with: .color(ink(whiter(dawn, 0.4), (s > 0 ? 0.42 : 0.2) * a)), lineWidth: edge * 0.8)
+        }
 
-        // Rim light, brightest on the lit edges, and the ridge.
-        var rim = Path(); rim.addLines([baseL, shoulderL, apex, shoulderR, baseR]); rim.closeSubpath()
-        let edge = max(0.6, min(1.4, h / 90))
-        light.stroke(rim, with: .color(ink(dawn, 0.20 * a)), lineWidth: edge * 4)          // soft glow
-        light.stroke(rim, with: .color(ink(whiter(dawn, 0.5), 0.75 * a)), lineWidth: edge)
-        var ridgeLine = Path(); ridgeLine.addLines([apex, ridgeTop, ridgeBase])
-        light.stroke(ridgeLine, with: .color(.white.opacity(0.55 * a)), lineWidth: edge * 0.8)
-        var cap = Path(); cap.addLines([shoulderL, ridgeTop, shoulderR])
-        light.stroke(cap, with: .color(ink(dawn, 0.45 * a)), lineWidth: edge * 0.7)
-
-        // A seam of light climbing the lit face: short dashes, each brightening in turn.
-        if h > 26 {
-            let seamX = (ridge + c.x + w * 0.5) / 2 - w * 0.04
-            let count = 9
-            for k in 0..<count {
-                let f = (Double(k) + 0.5) / Double(count)
-                let y = bottom - (bottom - shoulderY) * CGFloat(0.08 + 0.84 * f)
-                let wave = 0.5 + 0.5 * sin(t * 2.2 - Double(k) * 0.8 + phase)
-                let dash = h * 0.035
-                var seg = Path(); seg.move(to: CGPoint(x: seamX, y: y - dash)); seg.addLine(to: CGPoint(x: seamX, y: y + dash))
-                light.stroke(seg, with: .color(ink(whiter(dawn, 0.6), (0.15 + 0.7 * wave * wave) * a)), lineWidth: edge * 1.1)
+        // Joints: plates seamed across, each with a fin standing out from the spire, lit at its edge.
+        let joints: [CGFloat] = [0.30, 0.47, 0.64]
+        for (k, f) in joints.enumerated() {
+            let y = top + h * f
+            let half = w * (0.5 - 0.04 * (f - 0.3) / 0.34)      // the spire narrows a little toward its base
+            let finOut = w * (k == 1 ? 0.30 : 0.18), finH = h * 0.05
+            for s in [CGFloat(-1), 1] {
+                var seam = Path(); seam.move(to: CGPoint(x: c.x + s * gap, y: y)); seam.addLine(to: CGPoint(x: c.x + s * half, y: y))
+                light.stroke(seam, with: .color(ink(dawn, 0.30 * a)), lineWidth: edge * 0.7)
+                var fin = Path()
+                fin.addLines([CGPoint(x: c.x + s * half, y: y - finH), CGPoint(x: c.x + s * (half + finOut), y: y - finH * 0.35),
+                              CGPoint(x: c.x + s * (half + finOut), y: y + finH * 0.35), CGPoint(x: c.x + s * half, y: y + finH)])
+                fin.closeSubpath()
+                body.fill(fin, with: .color(s > 0 ? Color(red: 0.13, green: 0.15, blue: 0.26) : Color(red: 0.07, green: 0.08, blue: 0.15)))
+                var tip = Path(); tip.move(to: CGPoint(x: c.x + s * (half + finOut), y: y - finH * 0.35))
+                tip.addLine(to: CGPoint(x: c.x + s * (half + finOut), y: y + finH * 0.35))
+                let lit = 0.5 + 0.5 * sin(t * 1.6 - Double(k) * 0.9 + phase)
+                light.stroke(tip, with: .color(ink(core, (0.35 + 0.5 * lit) * a)), lineWidth: edge * 1.1)
             }
         }
 
-        // The apex burns: a hot point with a short cross of light.
-        let hot = (0.75 + 0.25 * sin(t * 1.7 + phase)) * a
-        let hotR = max(3, h * 0.09)
-        light.fill(circle(apex, hotR * 2.2), with: .radialGradient(Gradient(stops: [
-            .init(color: .white.opacity(0.95 * hot), location: 0),
-            .init(color: ink(dawn, 0.5 * hot), location: 0.18),
-            .init(color: ink(dawn, 0.08 * hot), location: 0.55),
-            .init(color: .clear, location: 1)]), center: apex, startRadius: 0, endRadius: hotR * 2.2))
-        for (dx, dy, len) in [(1.0, 0.0, 3.2), (0.0, 1.0, 2.2)] {
-            let l = hotR * CGFloat(len)
-            var ray = Path()
-            ray.move(to: CGPoint(x: apex.x - CGFloat(dx) * l, y: apex.y - CGFloat(dy) * l))
-            ray.addLine(to: CGPoint(x: apex.x + CGFloat(dx) * l, y: apex.y + CGFloat(dy) * l))
-            light.stroke(ray, with: .linearGradient(Gradient(stops: [
-                .init(color: .clear, location: 0), .init(color: .white.opacity(0.6 * hot), location: 0.5),
-                .init(color: .clear, location: 1)]),
-                startPoint: CGPoint(x: apex.x - CGFloat(dx) * l, y: apex.y - CGFloat(dy) * l),
-                endPoint: CGPoint(x: apex.x + CGFloat(dx) * l, y: apex.y + CGFloat(dy) * l)), lineWidth: edge * 0.8)
-        }
+        // The tip burns where the beam leaves it.
+        let hotR = max(3, h * 0.07)
+        light.fill(circle(CGPoint(x: c.x, y: top), hotR * 2.4), with: .radialGradient(Gradient(stops: [
+            .init(color: .white.opacity(0.95 * a * breathe), location: 0), .init(color: ink(dawn, 0.45 * a), location: 0.2),
+            .init(color: .clear, location: 1)]), center: CGPoint(x: c.x, y: top), startRadius: 0, endRadius: hotR * 2.4))
 
-        // Motes drifting round it, rising as they go.
+        // Motes rising round it.
         if h > 30 {
             for k in 0..<6 {
-                let speed = 0.25 + 0.06 * Double(k)
-                let ang = t * speed + Double(k) * 1.047 + phase
-                let rise = (t * 0.08 + Double(k) * 0.17).truncatingRemainder(dividingBy: 1)
-                let mp = CGPoint(x: c.x + CGFloat(cos(ang)) * w * 1.25,
-                                 y: bottom - h * CGFloat(rise) + CGFloat(sin(ang)) * w * 0.3)
-                let ma = sin(rise * .pi) * 0.8 * a * (sin(ang) > 0 ? 1 : 0.45)     // dimmer behind it
-                light.fill(circle(mp, max(1.2, h * 0.012) * 2.5), with: .radialGradient(Gradient(stops: [
-                    .init(color: .white.opacity(ma), location: 0),
-                    .init(color: ink(dawn, 0.4 * ma), location: 0.4),
-                    .init(color: .clear, location: 1)]), center: mp, startRadius: 0, endRadius: max(1.2, h * 0.012) * 2.5))
+                let ang = t * (0.22 + 0.05 * Double(k)) + Double(k) * 1.047 + phase
+                let rise = (t * 0.07 + Double(k) * 0.17).truncatingRemainder(dividingBy: 1)
+                let mp = CGPoint(x: c.x + CGFloat(cos(ang)) * w * 1.4, y: groundY - (groundY - top) * CGFloat(rise) + CGFloat(sin(ang)) * w * 0.3)
+                let ma = sin(rise * .pi) * 0.75 * a * (sin(ang) > 0 ? 1 : 0.4)
+                let mr = max(1.2, h * 0.011) * 2.4
+                light.fill(circle(mp, mr), with: .radialGradient(Gradient(stops: [
+                    .init(color: .white.opacity(ma), location: 0), .init(color: ink(dawn, 0.4 * ma), location: 0.4),
+                    .init(color: .clear, location: 1)]), center: mp, startRadius: 0, endRadius: mr))
             }
         }
     }
