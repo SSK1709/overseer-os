@@ -63,7 +63,7 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `Graph/NightSkyModel.swift` | The brain: the graph + orbits + camera, advanced once per frame from the Canvas closure (no per-frame published writes), hit-testing (only the open system's bodies inside one), hover / focus / highlight blends, photon pulses, pan and zoom-at-cursor, entering and leaving a solar system (a 1 s camera flight, then following it), the attention set, the sound hooks, and `load()` (a rebuild keeps the clocks and the open system so re-entering never replays the entrance). |
 | `Graph/SkyRenderer.swift` | All Canvas drawing, painter's order: orbit rings (open or hovered system) → solar-system names → the center breath → threads (resting ones batched; the hovered body's ignite) → photon pulses → bodies (stars with spikes; planets glow and, up close, become lit globes with turning meridians) → the attention pulse → the command layer → titles (zoom-gated, collision-aware). No per-frame blur filters; every glow is a layered gradient. |
 | `Graph/StarchartNebula.swift` | Bakes the nebula once (StarchartSpace.metal's `starchartNebula`, at 8 points per pixel over −1024…5120 × −1024…3072 pt, stored ×4 for 8-bit precision) and hands it to the shader as a texture. |
-| `Graph/StarchartSound.swift` | The sound design (below): players decoded off the main thread by `preload()` when the view mounts, hover throttled with three voices, the music faded in and out and paused while Sentient is in the background, the remembered mute switch. Sounds live in `Graph/Sounds/` (the music is AAC; the cues are WAV). |
+| `Graph/StarchartSound.swift` | The sound design (below): cues decoded into buffers off the main thread by `preload()` and played through an AVAudioEngine on a serial queue (woken on entry, paused after exit), hover throttled with three voices, the music faded in and out and paused while Sentient is in the background, the remembered mute switch. Sounds live in `Graph/Sounds/` (the music is AAC; the cues are WAV). |
 | `Graph/NightSkyView.swift` | `TimelineView` + the shader + `Canvas`, the AppKit event catcher (two-finger scroll and drag pan, pinch / wheel / ⌘-scroll zoom, hover, click a system to zoom in, click a body inside to open it, empty click or Esc zooms out), the hover card (with a "Modelled on …" line naming the real star or planet), HUD whispers (the open system's name, the mute switch, the way back out), the empty state, `SkyDoor`. |
 
 ## The reader and editor
@@ -179,7 +179,11 @@ voice. `WindowChrome` forces the transparent title bar at launch.
   pixel's own cell; nothing inside the shadow computes the sky. Measured on an M5 at 2880×1800:
   9.7 ms per frame before these rules, 2.25 ms after. Time a change with a compute kernel that
   calls `starchartSpace` (define `stitchable` empty first), not with ImageRenderer.
-- Decode sounds before they are needed (`StarchartSound.preload()`); never on the entrance frame.
+- No audio call on the main thread. Cues are decoded into PCM buffers and played through an
+  `AVAudioEngine` whose player nodes are already connected; every audio call (and the music's
+  AVAudioPlayer) runs on one serial queue. The engine is woken when the Starchart opens
+  (`wake()`, before the graph loads) and paused 4 s after it closes (`sleepSoon()`). An
+  AVAudioPlayer's first `play()` blocked the main thread for ~220 ms on the entrance frame.
 - Take first-use costs before they can land mid-animation: `StarchartWarmup` compiles the three
   Starchart shaders (`Shader.compile(as:)`) and loads the title fonts when the view mounts.
 - Scope SwiftUI animations to the overlays (HUD, hover card); a transaction on the whole stack also
@@ -188,7 +192,8 @@ voice. `WindowChrome` forces the transparent title bar at launch.
   the one it had while it is free, and fades on any change (`NightSkyModel.labelMemory`). Inside
   an open solar system no name is dropped; a crowded one dims. Title sizes are measured once.
 - DEBUG builds log every frame gap over 45 ms while the sky animates ("Starchart hitch: … ms ·
-  zooming in") to `/tmp/sentient-dev.log`.
+  zooming in · app in front") to `/tmp/sentient-dev.log`, and any frame whose tick + draw takes
+  over 12 ms. Gaps tagged "app in background" are macOS throttling a hidden window, not the sky.
 - The disk's tilt lives in `StarchartGeometry` only; the shader receives it, never hard-codes it.
 - Resolve live-vault wikilinks through `KnowledgeVault.titleIndex`; synthetic preview graphs use
   only their explicitly supplied in-memory note identities.

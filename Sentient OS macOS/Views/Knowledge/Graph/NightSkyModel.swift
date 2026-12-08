@@ -18,6 +18,7 @@
 //
 
 import SwiftUI
+import AppKit
 import Combine
 
 /// The viewport: `pan` is the screen-space offset of the black hole from the viewport center.
@@ -337,7 +338,8 @@ final class NightSkyModel: ObservableObject {
         // Frame-hitch diagnostics: a gap well over a 60 Hz frame while the sky is animating.
         if let last = lastTick, now - last > 0.045, now - last < 2 {
             let phase = cameraMove == nil ? "steady" : (arrivalStart != nil ? "arrival" : (focusedSystem != nil ? "zooming in" : "zooming out"))
-            Log(String(format: "Starchart hitch: %.0f ms · %@", (now - last) * 1000, phase))
+            let front = NSApp.isActive && (NSApp.keyWindow?.occlusionState.contains(.visible) ?? false)
+            Log(String(format: "Starchart hitch: %.0f ms · %@ · %@", (now - last) * 1000, phase, front ? "app in front" : "app in background"))
         }
         #endif
         let dt = lastTick.map { min(max(now - $0, 0), 1.0 / 20) } ?? 1.0 / 60
@@ -990,6 +992,7 @@ final class NightSkyModel: ObservableObject {
         entered = true
         attentionChimePending = true
         guard soundsEnabled else { return }
+        StarchartSound.shared.wake()          // audio hardware up while the graph loads
         if animates {
             arrivalPending = true
             arrivalStart = nil
@@ -1053,6 +1056,7 @@ final class NightSkyModel: ObservableObject {
         guard soundsEnabled else { return }
         if !quiet { StarchartSound.shared.play(.exit) }
         StarchartSound.shared.stopLoop()
+        StarchartSound.shared.sleepSoon()
     }
 
     /// A body was opened: the teleport sound, and the exit that follows stays quiet.

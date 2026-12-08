@@ -81,8 +81,15 @@ struct NightSkyView: View {
                                     StarchartNebula.argument, StarchartNebula.rectArgument))
                             Canvas { ctx, size in
                                 let t = animationsEnabled ? tl.date.timeIntervalSinceReferenceDate : 0
+                                #if DEBUG
+                                let c0 = CFAbsoluteTimeGetCurrent()
+                                #endif
                                 if isActive && entranceReady { model.tick(now: t, size: size) }
                                 SkyRenderer.draw(ctx, size: size, model: model, t: t)
+                                #if DEBUG
+                                let cms = (CFAbsoluteTimeGetCurrent() - c0) * 1000
+                                if cms > 12 { Log(String(format: "Starchart frame: tick + draw took %.0f ms", cms)) }
+                                #endif
                                 // The arrival comes out of a black screen; while the window's own entrance
                                 // plays, the sky waits in black (not on the last frame it showed).
                                 let black = interactive && isActive && !entranceReady ? 1 : model.blackout

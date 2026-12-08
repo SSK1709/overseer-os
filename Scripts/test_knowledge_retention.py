@@ -32,7 +32,7 @@ extension OverseerPresence { static func current() -> OverseerPresence { testPre
 @MainActor final class StarchartSound {
     static let shared = StarchartSound()
     enum Cue { case zoomEnter, enter, exit, zoomIn, zoomOut, nextNode, select, deselect, hover }
-    func play(_ c: Cue) {}; func startLoop() {}; func stopLoop() {}
+    func play(_ c: Cue) {}; func startLoop() {}; func stopLoop() {}; func wake() {}; func sleepSoon() {}
 }
 struct SplitMix64: RandomNumberGenerator {
     private var state: UInt64

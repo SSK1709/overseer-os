@@ -7,7 +7,15 @@
 //  out of a solar system, a note that needs the user (it pulses), selecting, deselecting and
 //  hovering bodies each have their own sound. The music pauses while Sentient is in the
 //  background. One switch mutes it all (remembered).
-//  Files: Views/Knowledge/Graph/Sounds/ (bundled). Called from NightSkyModel.
+//
+//  Nothing here blocks the main thread (it runs every frame of the sky). The cues are decoded once
+//  into PCM buffers and played through an AVAudioEngine whose player nodes are already attached and
+//  connected, so a play is a buffer schedule. Starting audio hardware is slow (an AVAudioPlayer's
+//  first play() blocked for ~210 ms on the entrance frame), so every audio call runs on one serial
+//  queue, and the engine is woken when the Starchart opens (before its graph has loaded) and paused
+//  a few seconds after it closes. The music streams from its file through an AVAudioPlayer, also
+//  driven only from that queue.
+//  Files: Views/Knowledge/Graph/Sounds/ (bundled). Called from NightSkyModel and NightSkyView.
 //  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md
 //
 
@@ -42,35 +50,28 @@ final class StarchartSound {
         /// The shortest gap between two plays (hover fires on every new body under the pointer).
         var minimumGap: TimeInterval { self == .hover ? 0.09 : 0.05 }
 
-        /// Players kept per cue, so quick repeats overlap instead of cutting each other off.
+        /// Voices per cue, so quick repeats overlap instead of cutting each other off.
         var voices: Int { self == .hover ? 3 : 1 }
     }
 
     nonisolated static let loopName = "UIStarchartLoopRedux"
-    static let loopVolume: Float = 0.32
+    nonisolated static let loopVolume: Float = 0.32
 
-    private var players: [Cue: [AVAudioPlayer]] = [:]
-    private var nextVoice: [Cue: Int] = [:]
+    /// Everything that touches audio objects lives here and runs on `queue` only.
+    private let audio = Audio()
     private var lastPlayed: [Cue: Date] = [:]
-    private var loop: AVAudioPlayer?
     private var wantsLoop = false
     private var loopGeneration = 0
+    private var preloaded = false
+    private var sleepGeneration = 0
     private var observers: [NSObjectProtocol] = []
-    private var preloading = false
-
-    /// Players built off the main thread (decoding the files there hitched the entrance).
-    nonisolated private struct Loaded: @unchecked Sendable {
-        var players: [Cue: [AVAudioPlayer]] = [:]
-        var loop: AVAudioPlayer?
-    }
 
     var muted: Bool {
         get { UserDefaults.standard.bool(forKey: Self.mutedKey) }
         set {
             UserDefaults.standard.set(newValue, forKey: Self.mutedKey)
             if newValue {
-                players.values.flatMap { $0 }.forEach { $0.stop() }
-                loop?.pause()
+                audio.run { $0.stopAllCues(); $0.loop?.pause() }
             } else if wantsLoop {
                 resumeLoop()
             }
@@ -87,34 +88,30 @@ final class StarchartSound {
         })
     }
 
-    /// Decode every cue and the music ahead of time, off the main thread, so the first play is
-    /// instant. Called when the Knowledge window appears; safe to call again.
+    /// Decode every cue and open the music, off the main thread. Called when the Knowledge window
+    /// mounts; safe to call again.
     func preload() {
-        guard !preloading, players.isEmpty || loop == nil else { return }
-        preloading = true
-        Task {
-            let loaded = await Task.detached(priority: .userInitiated) { () -> Loaded in
-                var out = Loaded()
-                for cue in Cue.allCases {
-                    guard let url = Bundle.main.url(forResource: cue.rawValue, withExtension: "wav") else { continue }
-                    out.players[cue] = (0..<cue.voices).compactMap { _ in
-                        let p = try? AVAudioPlayer(contentsOf: url)
-                        p?.prepareToPlay()
-                        return p
-                    }
-                }
-                if let url = Bundle.main.url(forResource: StarchartSound.loopName, withExtension: "m4a"),
-                   let p = try? AVAudioPlayer(contentsOf: url) {
-                    p.numberOfLoops = -1
-                    p.volume = 0
-                    p.prepareToPlay()
-                    out.loop = p
-                }
-                return out
-            }.value
-            for (cue, pool) in loaded.players where players[cue] == nil { players[cue] = pool }
-            if loop == nil { loop = loaded.loop }
-            preloading = false
+        guard !preloaded else { return }
+        preloaded = true
+        audio.run { $0.load() }
+    }
+
+    /// The Starchart is opening: start the audio hardware now, so the entrance plays on time.
+    func wake() {
+        sleepGeneration += 1
+        preload()
+        audio.run { $0.startEngine() }
+    }
+
+    /// The Starchart closed: let the exit sound and the music's fade finish, then pause the engine.
+    func sleepSoon() {
+        sleepGeneration += 1
+        let generation = sleepGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.sleepGeneration == generation, !self.wantsLoop else { return }
+                self.audio.run { $0.pauseEngine() }
+            }
         }
     }
 
@@ -123,10 +120,7 @@ final class StarchartSound {
         let now = Date()
         if let last = lastPlayed[cue], now.timeIntervalSince(last) < cue.minimumGap { return }
         lastPlayed[cue] = now
-        guard let player = voice(for: cue) else { return }
-        player.currentTime = 0
-        player.volume = cue.volume
-        player.play()
+        audio.run { $0.play(cue) }
     }
 
     /// Start (or keep) the background music, fading in.
@@ -143,45 +137,98 @@ final class StarchartSound {
 
     private func resumeLoop() {
         guard !muted, NSApp.isActive else { return }
-        if loop == nil, let url = Bundle.main.url(forResource: Self.loopName, withExtension: "m4a") {
-            loop = try? AVAudioPlayer(contentsOf: url)
-            loop?.numberOfLoops = -1
-            loop?.volume = 0
-            loop?.prepareToPlay()
-        }
-        guard let loop else { return }
         loopGeneration += 1
-        if !loop.isPlaying { loop.volume = 0; loop.play() }
-        loop.setVolume(Self.loopVolume, fadeDuration: 1.6)
+        audio.run { a in
+            guard let loop = a.loop else { return }
+            if !loop.isPlaying { loop.volume = 0; loop.play() }
+            loop.setVolume(Self.loopVolume, fadeDuration: 1.6)
+        }
     }
 
     private func fadeLoop(to volume: Float, pauseAfter: Bool) {
-        guard let loop, loop.isPlaying else { return }
         loopGeneration += 1
         let generation = loopGeneration
         let fade: TimeInterval = 1.2
-        loop.setVolume(volume, fadeDuration: fade)
+        audio.run { a in
+            guard let loop = a.loop, loop.isPlaying else { return }
+            loop.setVolume(volume, fadeDuration: fade)
+        }
         guard pauseAfter else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + fade + 0.05) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.loopGeneration == generation else { return }
-                self.loop?.pause()
+                self.audio.run { $0.loop?.pause() }
             }
         }
     }
 
-    private func voice(for cue: Cue) -> AVAudioPlayer? {
-        if players[cue] == nil {
-            guard let url = Bundle.main.url(forResource: cue.rawValue, withExtension: "wav") else { return nil }
-            players[cue] = (0..<cue.voices).compactMap { _ in
-                let p = try? AVAudioPlayer(contentsOf: url)
-                p?.prepareToPlay()
-                return p
+    // MARK: The audio side (serial queue only)
+
+    nonisolated private final class Audio: @unchecked Sendable {
+        private let queue = DispatchQueue(label: "starchart.sound", qos: .userInitiated)
+        private let engine = AVAudioEngine()
+        private var buffers: [Cue: AVAudioPCMBuffer] = [:]
+        private var nodes: [Cue: [AVAudioPlayerNode]] = [:]
+        private var nextVoice: [Cue: Int] = [:]
+        private(set) var loop: AVAudioPlayer?
+        private var loaded = false
+
+        /// Run `work` on the audio queue (never blocks the caller).
+        nonisolated func run(_ work: @escaping @Sendable (Audio) -> Void) {
+            queue.async { work(self) }
+        }
+
+        nonisolated func load() {
+            guard !loaded else { return }
+            loaded = true
+            for cue in Cue.allCases {
+                guard let url = Bundle.main.url(forResource: cue.rawValue, withExtension: "wav"),
+                      let file = try? AVAudioFile(forReading: url),
+                      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+                      (try? file.read(into: buffer)) != nil else { continue }
+                buffers[cue] = buffer
+                nodes[cue] = (0..<cue.voices).map { _ in
+                    let node = AVAudioPlayerNode()
+                    engine.attach(node)
+                    engine.connect(node, to: engine.mainMixerNode, format: buffer.format)
+                    return node
+                }
+            }
+            if let url = Bundle.main.url(forResource: StarchartSound.loopName, withExtension: "m4a"),
+               let player = try? AVAudioPlayer(contentsOf: url) {
+                player.numberOfLoops = -1
+                player.volume = 0
+                player.prepareToPlay()
+                loop = player
             }
         }
-        guard let pool = players[cue], !pool.isEmpty else { return nil }
-        let index = (nextVoice[cue] ?? 0) % pool.count
-        nextVoice[cue] = index + 1
-        return pool[index]
+
+        nonisolated func startEngine() {
+            load()
+            guard !engine.isRunning else { return }
+            engine.prepare()
+            try? engine.start()
+        }
+
+        nonisolated func pauseEngine() {
+            stopAllCues()
+            if engine.isRunning { engine.pause() }
+        }
+
+        nonisolated func play(_ cue: Cue) {
+            startEngine()
+            guard let buffer = buffers[cue], let pool = nodes[cue], !pool.isEmpty else { return }
+            let index = (nextVoice[cue] ?? 0) % pool.count
+            nextVoice[cue] = index + 1
+            let node = pool[index]
+            node.stop()
+            node.volume = cue.volume
+            node.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+            node.play()
+        }
+
+        nonisolated func stopAllCues() {
+            nodes.values.flatMap { $0 }.forEach { $0.stop() }
+        }
     }
 }
