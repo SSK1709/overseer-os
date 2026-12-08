@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (Session memory and Welcome back).
+Last updated: 8 December 2026 (Starchart zoom frame drops: the toolbar door's rim drawn by the GPU).
 
 ---
 
@@ -105,7 +105,10 @@ the black hole itself. Every `[[wikilink]]` between notes is a thread of light.
   their band, every surviving planet keeps its orbit, the star stays the star, and each system keeps
   its colour by name.
 - **Performance.** Drawing happens in one Canvas pass per frame with no per-frame state changes;
-  sounds are decoded off the main thread; zooms are smooth.
+  sounds are decoded off the main thread. The animated rim round the Knowledge toolbar door is
+  drawn by the GPU (`.drawingGroup()`); painted on the CPU it took about a ninth of the main thread
+  and dropped frames while zooming in and out. A DEBUG zoom bench and
+  `Scripts/profile_starchart_zooms.sh` profile zooms on demand (see section 17).
 - **Sound design.** Entering, leaving, zooming in and out, hovering, opening and selecting each
   have their own sound, and music loops while you're there (paused when Sentient is in the
   background).
@@ -603,3 +606,7 @@ Every change follows the same routine:
 4. **Commit** the code and the docs separately. Each area also has a detailed technical document
    next to its code (`Documentation - *.md`).
 5. **Update this document.**
+
+For frame drops in the Starchart, `Scripts/profile_starchart_zooms.sh` records a Time Profiler run
+while a DEBUG build zooms into and out of every solar system, and prints where the main thread
+went. DEBUG builds also log slow frames and hitches to `/tmp/sentient-dev.log`.

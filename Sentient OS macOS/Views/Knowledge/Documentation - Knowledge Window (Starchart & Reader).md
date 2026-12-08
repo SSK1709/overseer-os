@@ -295,6 +295,19 @@ voice. `WindowChrome` forces the transparent title bar at launch.
   thread: for drops they miss, record Instruments' Animation Hitches template against the app
   (`xcrun xctrace record --template 'Animation Hitches' --attach <pid>`) and compare the hitches,
   app-update and render tables.
+- Animated chrome outside the Canvas is drawn by the GPU. The toolbar door's moving rim
+  (`SkyDoorRim`: a turning conic gradient, blurred, stroked round a capsule, 30 times a second) is
+  wrapped in `.drawingGroup()`, with 4 pt of padding inside the group for the blur. Without it,
+  SwiftUI painted it on the CPU on the main thread: a Time Profiler run of the zoom bench put it at
+  about a ninth of the main thread (824 samples in the conic shader alone, 3,259 in layer painting),
+  enough to drop zoom frames. After: 0 in the conic shader, 1,949 in layer painting.
+  `test_knowledge_retention.py` checks the rim stays in a drawing group.
+- To profile zooms, run `Scripts/profile_starchart_zooms.sh` against a DEBUG build with the
+  Starchart open. It records Time Profiler for 35 s while posting
+  `com.overseeros.debug.starchartZoomBench`, which makes `NightSkyModel.runZoomBench()` enter each
+  solar system for 2.5 s, leave, and wait 2 s ("Starchart bench: start/end" in the log), then prints
+  the main thread's share in the sky's draw and tick and in CPU layer painting. Keep the window in
+  front: a background window is throttled.
 - The disk's tilt lives in `StarchartGeometry` only; the shader receives it, never hard-codes it.
 - Resolve live-vault wikilinks through `KnowledgeVault.titleIndex`; synthetic preview graphs use
   only their explicitly supplied in-memory note identities.
