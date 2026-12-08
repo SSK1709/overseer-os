@@ -35,7 +35,7 @@ final class StarchartSound {
         case zoomOut = "UIStarchartGalaxyZoomOutRedux"
         case nextNode = "UIStarchartNextNodeRedux"
         case select = "UIStarchartPlanetTeleportRedux"
-        case mark = "UIStarchartMark"             // ⌘/⇧-click selects a body
+        case mark = "UIStarchartClickNodeRedux"   // ⌘/⇧-click selects a body
         case deselect = "UIStarchartPlanetDeselect"
         case hover = "UIStarchartPlanetHoverRedux"
 

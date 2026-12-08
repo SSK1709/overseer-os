@@ -112,7 +112,7 @@ expanding amber ring and a warm glow; their hover card says so. KnowledgeView pa
 | A note needs you (it pulses) | `UIStarchartNextNodeRedux`, once after the entrance when any note is waiting, and when a new one appears |
 | Sidekick needs you (the hole beats) | `UIStarchartNextNodeRedux`, once when it starts waiting |
 | Opening a body | `UIStarchartPlanetTeleportRedux` |
-| Selecting a body (⌘/⇧-click) | `UIStarchartMark`: a soft rising two-note chime, synthesised by `Scripts/make_starchart_mark_sound.py` |
+| Selecting a body (⌘/⇧-click) | `UIStarchartClickNodeRedux` |
 | Deselecting (or clearing the selection) | `UIStarchartPlanetDeselect` |
 | Hovering a planet, star or rogue planet | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
 
