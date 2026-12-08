@@ -3,12 +3,12 @@
 //  Sentient OS macOS
 //
 //  The Starchart's backdrop, rendered per pixel: deep space with faint nebulae and a procedural
-//  starfield, and at its centre a black hole with a physically modelled thin accretion disk seen
-//  at about 39°: blackbody colour from the Novikov–Thorne temperature profile, Doppler beaming and
-//  gravitational redshift (the approaching side brighter and bluer), the far side lensed into an
-//  arc over the top of the shadow, the near side crossing in front of it, and a photon ring.
-//  Every note in the Starchart lives inside this disk (NightSkyModel projects its world plane
-//  with the same tilt, so the nodes and the clouds share one geometry).
+//  starfield, and at its centre a light: a blinding white point inside a warm orange glow, fine
+//  rays of light fanning out from it in every direction, and a long horizontal streak across it,
+//  the way a lens catches a light that bright. It breathes a little, its rays shimmer, and it
+//  burns brighter while Sidekick works. (Sentient OS has a black hole here; the fork replaced it.)
+//  The notes still live in a tilted plane round it (NightSkyModel projects that plane), and the
+//  presence waves travel out through it.
 //
 //  Used from NightSkyView as a SwiftUI .colorEffect (ShaderLibrary.starchartSpace).
 //
@@ -135,78 +135,56 @@ float3 sky(float2 p, float2 pan, texture2d<half> nebulaTex, float4 nebulaRect) {
     return c;
 }
 
-// MARK: The accretion disk (a thin disk round a Schwarzschild black hole)
+// MARK: The light at the centre
 //
-// Units are shadow radii. The shadow of a non-spinning hole has radius 3√3 M ≈ 5.2 M; the disk's
-// inner edge is the innermost stable orbit, 6 M ≈ 1.15 shadow radii. Its temperature follows the
-// Novikov–Thorne profile T ∝ r^-3/4 (1 − √(r_in/r))^1/4 (zero at the inner edge, peaking at
-// 1.36 r_in), each point is Doppler-shifted and beamed by its orbital motion (the side turning
-// toward us is brighter and bluer) and redshifted by gravity, and the light's colour is a
-// blackbody at the observed temperature. Light from the far side of the disk is bent over the top
-// of the shadow (and, thinly, under it), the arc seen in simulations of real black holes.
+// Units are points unless named. `scale` is the light's size (StarchartGeometry.shadowRadius × zoom).
 
-constant float R_IN = 1.15;           // innermost stable circular orbit (shadow radii)
-constant float M_PER_SHADOW = 5.196;  // gravitational radii per shadow radius
-constant float T_PEAK = 6300.0;       // the disk's hottest emitted temperature (K)
+float sq(float x) { return x * x; }
 
-float3 blackbody(float kelvin) {
-    float t = clamp(kelvin, 1000.0, 40000.0) / 100.0;
-    float r = t <= 66.0 ? 1.0 : clamp(1.29293618606 * pow(t - 60.0, -0.1332047592), 0.0, 1.0);
-    float g = t <= 66.0 ? clamp(0.39008157876 * log(t) - 0.63184144378, 0.0, 1.0)
-                        : clamp(1.12989086089 * pow(t - 60.0, -0.0755148492), 0.0, 1.0);
-    float b = t >= 66.0 ? 1.0
-            : (t <= 19.0 ? 0.0 : clamp(0.54320678911 * log(t - 10.0) - 1.19625408914, 0.0, 1.0));
-    return float3(r, g, b);
+/// A fan of fine rays out of the centre: `count` sectors round the circle, each holding one ray at
+/// its own angle, length, strength and shimmer. Thin near the centre, widening a little outward.
+float rayFan(float2 o, float rpx, float scale, float time, float count, float salt, float width, float reach) {
+    float ang = atan2(o.y, o.x);
+    float cell = floor((ang / 6.2831853 + 0.5) * count);
+    float sum = 0.0;
+    for (int k = -1; k <= 1; k++) {
+        float c = cell + float(k);
+        float cw = c - count * floor(c / count);
+        float h1 = hash12(float2(cw, salt)), h2 = hash12(float2(cw, salt + 7.3)), h3 = hash12(float2(cw, salt + 3.1));
+        float rayA = (c + 0.15 + 0.7 * h1) / count * 6.2831853 - 3.1415927;
+        float d = ang - rayA;
+        d -= 6.2831853 * round(d / 6.2831853);
+        if (cos(d) <= 0.0) continue;
+        float perp = rpx * abs(sin(d));
+        float w = width * (1.0 + rpx / (scale * 5.0));
+        float len = reach * scale * (0.3 + 0.7 * h2 * h2);
+        float shimmer = 0.55 + 0.45 * sin(time * (0.35 + 0.9 * h3) + h1 * 31.0);
+        sum += exp(-sq(perp / w)) * exp(-rpx / len) * (0.25 + 0.75 * h3) * shimmer;
+    }
+    return sum;
 }
 
-/// Emitted temperature at radius `rn`, as a fraction of the peak.
-float diskTemperature(float rn) {
-    float x = max(rn / R_IN, 1.0);
-    return pow(x, -0.75) * pow(max(1.0 - rsqrt(x), 0.0), 0.25) / 0.48787;
-}
-
-/// Turbulent structure: two trailing log-spiral layers turning at different rates (the inner
-/// disk turns faster), smoothed, so the disk reads as streaming gas rather than a flat ring.
-float clouds(float rn, float ang, float time) {
-    float lr = log(rn);
-    float turn = ang / (2.0 * M_PI_F);
-    float a1 = turn + 0.42 * lr - time * 0.035;
-    float a2 = turn + 0.70 * lr - time * 0.052 + 0.37;
-    float inflow = time * 0.05;
-    float n1 = pfbm(float2(a1, lr * 3.2 + inflow), 6.0, 4);
-    float n2 = pfbm(float2(a2, lr * 7.5 + inflow * 1.6 + 7.0), 11.0, 3);
-    return 0.6 * n1 + 0.4 * n2;
-}
-
-/// Premultiplied light and coverage of the disk at disk-plane point `d` (shadow radii).
-/// `sinI`: sine of the viewing inclination (from the ellipse's squash).
-float4 diskLight(float2 d, float time, float outer, float energy, float sinI) {
-    float rn = length(d);
-    if (rn < R_IN * 0.97 || rn > outer * 1.08) return float4(0.0);
-    float ang = atan2(d.y, d.x);
-    float density = clouds(rn, ang, time);
-
-    // Relativistic shifts. Circular Keplerian orbit: speed β = (M/r)^½; the line-of-sight part is
-    // largest on the left and right of the hole (+x turns toward us). g = observed/emitted.
-    float rM = rn * M_PER_SHADOW;
-    float beta = rsqrt(rM);
-    float losBeta = beta * sinI * (d.x / rn);
-    float g = sqrt(max(1.0 - 3.0 / rM, 0.02)) / (1.0 - losBeta);
-
-    float tn = diskTemperature(rn);
-    float3 color = blackbody(T_PEAK * tn * g);
-    float cl = dot(color, float3(0.2126, 0.7152, 0.0722));
-    color = max(cl + (color - cl) * 1.45, 0.0);           // chroma lifted, as photographs show it
-    // Intensity ∝ g⁴T⁴ physically; g³·T^3.4 keeps that contrast but leaves the outer disk visible.
-    float streak = smoothstep(0.2, 0.8, density);
-    float intensity = 1.25 * pow(g, 3.0) * pow(tn, 3.4) * (0.18 + 1.6 * streak * streak);
-
-    float fadeIn = smoothstep(R_IN * 0.97, R_IN * 1.06, rn);
-    float x = clamp((rn - 1.0) / (outer - 1.0), 0.0, 1.0);
-    float fadeOut = 1.0 - smoothstep(0.62, 1.0, x) * (1.0 - 0.45 * smoothstep(0.35, 0.75, density));
-    float edge = 1.0 - smoothstep(0.86, 1.06, rn / outer);
-    float alpha = clamp(fadeIn * fadeOut * edge * (0.35 + 0.6 * streak), 0.0, 0.97);
-    return float4(color * intensity * energy * alpha, alpha);
+/// The light, before exposure: core, glow, rays and the horizontal streak.
+float3 centreLight(float2 o, float scale, float time) {
+    float rpx = max(length(o), 1e-3);
+    float rs = rpx / scale;
+    float breathe = 0.93 + 0.05 * sin(time * 0.9) + 0.02 * sin(time * 3.7 + 1.3);
+    float3 white = float3(1.0, 0.97, 0.9);
+    float3 hot = float3(1.0, 0.8, 0.52);
+    float3 warm = float3(1.0, 0.5, 0.17);
+    float3 c = white * exp(-sq(rs / 0.1)) * 7.0              // the point itself, blinding
+             + hot * exp(-rs / 0.28) * 2.2                   // its hot inner glow
+             + warm * (0.7 / (1.0 + sq(rs / 0.75)))          // the broad orange glow
+             + warm * exp(-rs / 3.2) * 0.07;                 // light scattered far out
+    // Fine rays in every direction, and a few broader, softer ones.
+    float fine = rayFan(o, rpx, scale, time, 64.0, 1.7, 0.55, 5.5);
+    float broad = rayFan(o, rpx, scale, time * 0.6, 18.0, 9.1, 2.2, 3.0);
+    c += float3(1.0, 0.88, 0.7) * (fine * 0.38 + broad * 0.16) * smoothstep(0.04, 0.3, rs);
+    // The horizontal streak: a hairline and a soft band, long and warm.
+    float streak = exp(-sq(o.y / (scale * 0.028))) * exp(-abs(o.x) / (scale * 4.5)) * 0.9
+                 + exp(-sq(o.y / (scale * 0.11))) * exp(-abs(o.x) / (scale * 2.2)) * 0.22;
+    c += float3(1.0, 0.8, 0.58) * streak;
+    return c * breathe;
 }
 
 } // namespace starchart
@@ -236,60 +214,19 @@ using namespace starchart;
     float2 o = position - hole;
     float rpx = max(length(o), 1e-3);
     float rs = rpx / shadowR;
+    float3 col = sky(position, pan, nebulaTex, nebulaRect);
 
-    // Weak lensing of the background near the hole: the image sits a little outside its source.
-    float srcR = max(rpx - shadowR * shadowR * 0.9 / rpx, 0.0);
-    float3 col = rs < 0.965 ? float3(0.0)                       // inside the shadow: never seen
-                            : sky(hole + o / rpx * srcR, pan, nebulaTex, nebulaRect);
-
-    // Into the disk plane: undo the on-screen roll, then the inclination's foreshortening.
-    // u.y > 0 is the near side (lower on screen), u.y < 0 the far side.
+    // The plane the notes live in (for the waves): undo the roll, then the tilt's foreshortening.
     float cr = cos(roll), sr = sin(roll);
     float2 u = float2(cr * o.x + sr * o.y, -sr * o.x + cr * o.y);
     float2 d = float2(u.x, u.y / squash) / shadowR;
-    float outer = max(outerR / shadowR, 2.0);
-    float sinI = sqrt(max(1.0 - squash * squash, 0.0));
+
     float dim = 1.0 - 0.55 * veil;
-    float4 disk = diskLight(d, time, outer, energy, sinI) * dim;
-
-    float shadow = 1.0 - smoothstep(0.97, 1.0, rs);
-    bool near = u.y > 0.0;
-
-    // The direct image: over the sky outside the shadow; inside it only the near side, which
-    // passes in front of the hole.
-    float3 sky0 = col * (1.0 - shadow);
-    float nearCover = near ? disk.a : 0.0;
-    col = sky0 * (1.0 - disk.a) + disk.rgb * (near ? 1.0 : (1.0 - shadow));
-
-    // The lensed far side: an arc of disk light bent over the top of the shadow, and a thin one
-    // under it. Pixel radius just outside the shadow maps to disk radius from the inner edge out.
-    if (rs > 0.98 && rs < 2.2) {
-        float topness = smoothstep(0.15, -0.95, u.y / rpx);
-        float width = mix(0.11, 0.62, topness);
-        float t = (rs - 1.0) / width;
-        if (t < 1.5) {
-            float rl = R_IN + max(t, 0.0) * 2.4;
-            float2 dirL = float2(u.x, -abs(u.y)) / rpx;          // always the far side
-            float4 arc = diskLight(dirL * rl, time, outer, energy, sinI) * dim;
-            float w = smoothstep(1.5, 0.55, t) * smoothstep(-0.02, 0.06, t) * mix(0.6, 0.95, topness);
-            col += arc.rgb * w * (1.0 - nearCover);
-        }
-    }
-
-    // The photon ring: a hairline of light circling the shadow, brightest on the approaching side.
-    float sideScreen = u.x / rpx;
-    float rq = (rs - 1.012) / 0.022;
-    float rim = exp(-rq * rq) * (0.55 + 0.45 * max(sideScreen, 0.0));
-    float3 rimColor = mix(float3(1.0, 0.84, 0.66), float3(0.88, 0.9, 1.0), max(sideScreen, 0.0));
-    rimColor = mix(rimColor, halo, clamp(haloStrength * 1.4, 0.0, 0.8));
-    col += rimColor * rim * (1.3 + 2.2 * beat) * energy * (1.0 - nearCover * 0.7) * (1.0 - 0.4 * veil);
-
-    // Soft glow of the hot inner disk just outside the shadow.
-    float bloom = exp(-max(rs - 1.0, 0.0) * 2.6) * (1.0 - shadow);
-    col += float3(1.0, 0.78, 0.55) * 0.08 * bloom * energy * (1.0 - 0.5 * veil);
+    col += centreLight(o, shadowR, time) * energy * dim;
+    float shadow = 0.0;
 
     // The presence halo: a ring of coloured light just outside the shadow, never inside it.
-    float outside = smoothstep(0.92, 1.08, rs);
+    float outside = smoothstep(0.3, 0.9, rs);
     float hq = (rs - 1.25) / 0.5;
     float haloRing = exp(-hq * hq);
     float haloWide = exp(-max(rs - 1.0, 0.0) / 1.6);
@@ -304,8 +241,8 @@ using namespace starchart;
     col = mix(col, float3(mapped), smoothstep(0.75, 1.0, mapped) * 0.5);
     col = min(col, float3(1.0));
 
-    // The halo also recolours the hot inner disk after exposure: the region next to the shadow is
-    // near white, so added light alone would not show the state's colour there.
+    // The halo also recolours the glow after exposure: near the light it's close to white, so
+    // added light alone would not show the state's colour there.
     if (haloStrength > 0.001) {
         float l = dot(col, float3(0.2126, 0.7152, 0.0722));
         float hl = max(dot(halo, float3(0.2126, 0.7152, 0.0722)), 0.05);
@@ -314,7 +251,7 @@ using namespace starchart;
         col = mix(col, tinted, amount);
     }
 
-    // Rings of light emanating from the centre across the disk (in its plane, so they follow its tilt).
+    // Rings of light emanating from the centre (in the notes' plane, so they follow its tilt).
     float rn = length(d);
     for (int k = 0; k < 2; k++) {
         float wr = k == 0 ? waves.x : waves.z;
@@ -323,10 +260,10 @@ using namespace starchart;
         float width = 0.16 + 0.07 * wr;
         float wq = (rn - wr) / width;
         float ring = exp(-wq * wq);
-        float trail = smoothstep(wr, wr * 0.55, rn) * step(1.0, rn) * 0.18;
+        float trail = smoothstep(wr, wr * 0.55, rn) * step(0.6, rn) * 0.18;
         float k2 = clamp(ws * (ring + trail), 0.0, 0.92) * (1.0 - shadow);
         float l = dot(col, float3(0.2126, 0.7152, 0.0722));
-        col = mix(col, min(waveColor * (0.55 + 0.7 * l), float3(1.0)), k2);    // recolour, so it shows on the hot disk too
+        col = mix(col, min(waveColor * (0.55 + 0.7 * l), float3(1.0)), k2);    // recolour, so it shows on the glow too
         col += waveColor * 0.25 * k2;
     }
     col = min(col, float3(1.0));
