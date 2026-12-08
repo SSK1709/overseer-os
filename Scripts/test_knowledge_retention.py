@@ -173,6 +173,34 @@ import Foundation
         let star = example.orbits!.systems[system].star
         check(example.members(of: system).allSatisfy { exampleGraph.nodes[$0].richness <= exampleGraph.nodes[star].richness },
               "a solar system's star is its richest note")
+        // Real bodies: every planet is modelled on a real planet of its tier, a system repeats none
+        // while its tier has others left, the star is a real star, and assignment is stable.
+        let orbits = example.orbits!
+        let planets = orbits.systems.flatMap(\.planets)
+        check(!planets.isEmpty && planets.allSatisfy { orbits.worlds[$0] != nil } && orbits.systems.allSatisfy { orbits.worlds[$0.star] == nil },
+              "every planet is modelled on a real planet; stars are not")
+        check(planets.allSatisfy { p in
+                  let o = orbits.orbit(of: p)!
+                  let tier = RealPlanet.choices(RealPlanet.tier(richness: exampleGraph.nodes[p].richness, dwarf: o.dwarf))
+                  return tier.contains(orbits.worlds[p]!) },
+              "a planet's real world matches its tier (giants rich, dwarfs sparse)")
+        check(orbits.systems.allSatisfy { sys in
+                  var seen: [RealPlanet.Tier: [RealPlanet]] = [:]
+                  for p in sys.planets {
+                      let tier = RealPlanet.tier(richness: exampleGraph.nodes[p].richness, dwarf: orbits.orbit(of: p)!.dwarf)
+                      seen[tier, default: []].append(orbits.worlds[p]!)
+                  }
+                  return seen.allSatisfy { tier, list in
+                      let distinct = Set(list.map(\.shader)).count
+                      return distinct == min(list.count, RealPlanet.choices(tier).count) }
+              }, "a solar system repeats no planet while its tier has others left")
+        let again = StarchartOrbits(graph: exampleGraph, entrance: false)
+        check(again.worlds.map { $0?.name } == orbits.worlds.map { $0?.name }
+              && orbits.systems.indices.allSatisfy { orbits.realStar(ofSystem: $0).name == again.realStar(ofSystem: $0).name },
+              "real-body assignment is stable across rebuilds")
+        check(Set(orbits.systems.indices.map { orbits.realStar(ofSystem: $0).name }).count == min(orbits.systems.count, RealStar.catalog.count),
+              "neighbouring solar systems get different real stars")
+
         example.enterSystem(system)
         example.tick(now: 2, size: systemSize)
         check(example.focusedSystem == system && example.camera.zoom > galaxy.zoom * 1.5 && example.systemBlend == 1,
@@ -261,7 +289,7 @@ def main() -> None:
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-enable-upcoming-feature", "NonisolatedNonsendingByDefault", "-parse-as-library",
             str(APP / "Views/Knowledge/VaultTree.swift"), str(APP / "Views/Knowledge/Graph/SkyGraph.swift"),
-            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"),
+            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/StarchartBodies.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
             str(support), str(fixture), "-o", str(binary),

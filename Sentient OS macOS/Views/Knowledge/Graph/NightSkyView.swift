@@ -368,6 +368,12 @@ private struct SkyHoverCard: View {
                     .foregroundStyle(Theme.Ink.body)
                     .lineLimit(2)
             }
+            if let real = info.modelledOn {
+                Text(real)
+                    .font(.system(size: 10, design: .serif).italic())
+                    .foregroundStyle(Theme.Ink.label)
+                    .lineLimit(1)
+            }
             if info.recentlyChanged {
                 MonoCaps("Changed last night", size: 7.5, tracking: 1.5, color: Theme.dawnCyan)
             }

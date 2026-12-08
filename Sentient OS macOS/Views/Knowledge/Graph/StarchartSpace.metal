@@ -2,12 +2,11 @@
 //  StarchartSpace.metal
 //  Sentient OS macOS
 //
-//  The Starchart's backdrop, rendered per pixel: deep indigo space with faint violet nebulae and
-//  a procedural starfield, and at its centre the black hole as a swirling vortex. The accretion
-//  disk is seen nearly face-on, so it reads as a slightly tilted ellipse: bright cream and orange
-//  near the shadow (blue-white on the side turning toward us), purple further out, fading to
-//  indigo at the rim, built from layered, terraced cloud bands lit from the centre. The shadow is
-//  a black disc with a thin bright rim; on the near side the disk's clouds pass in front of it.
+//  The Starchart's backdrop, rendered per pixel: deep space with faint nebulae and a procedural
+//  starfield, and at its centre a black hole with a physically modelled thin accretion disk seen
+//  at about 39°: blackbody colour from the Novikov–Thorne temperature profile, Doppler beaming and
+//  gravitational redshift (the approaching side brighter and bluer), the far side lensed into an
+//  arc over the top of the shadow, the near side crossing in front of it, and a photon ring.
 //  Every note in the Starchart lives inside this disk (NightSkyModel projects its world plane
 //  with the same tilt, so the nodes and the clouds share one geometry).
 //
@@ -136,72 +135,78 @@ float3 sky(float2 p, float2 pan, texture2d<half> nebulaTex, float4 nebulaRect) {
     return c;
 }
 
-// MARK: The vortex
+// MARK: The accretion disk (a thin disk round a Schwarzschild black hole)
+//
+// Units are shadow radii. The shadow of a non-spinning hole has radius 3√3 M ≈ 5.2 M; the disk's
+// inner edge is the innermost stable orbit, 6 M ≈ 1.15 shadow radii. Its temperature follows the
+// Novikov–Thorne profile T ∝ r^-3/4 (1 − √(r_in/r))^1/4 (zero at the inner edge, peaking at
+// 1.36 r_in), each point is Doppler-shifted and beamed by its orbital motion (the side turning
+// toward us is brighter and bluer) and redshifted by gravity, and the light's colour is a
+// blackbody at the observed temperature. Light from the far side of the disk is bent over the top
+// of the shadow (and, thinly, under it), the arc seen in simulations of real black holes.
 
-/// Cloud density at disk-plane radius `rn` (in shadow radii, log-spaced) and angle `ang`.
-/// Two spiral layers turning at different rates give the swirl its depth; terracing the
-/// result into soft steps gives the layered, stacked-cloud look.
+constant float R_IN = 1.15;           // innermost stable circular orbit (shadow radii)
+constant float M_PER_SHADOW = 5.196;  // gravitational radii per shadow radius
+constant float T_PEAK = 6300.0;       // the disk's hottest emitted temperature (K)
+
+float3 blackbody(float kelvin) {
+    float t = clamp(kelvin, 1000.0, 40000.0) / 100.0;
+    float r = t <= 66.0 ? 1.0 : clamp(1.29293618606 * pow(t - 60.0, -0.1332047592), 0.0, 1.0);
+    float g = t <= 66.0 ? clamp(0.39008157876 * log(t) - 0.63184144378, 0.0, 1.0)
+                        : clamp(1.12989086089 * pow(t - 60.0, -0.0755148492), 0.0, 1.0);
+    float b = t >= 66.0 ? 1.0
+            : (t <= 19.0 ? 0.0 : clamp(0.54320678911 * log(t - 10.0) - 1.19625408914, 0.0, 1.0));
+    return float3(r, g, b);
+}
+
+/// Emitted temperature at radius `rn`, as a fraction of the peak.
+float diskTemperature(float rn) {
+    float x = max(rn / R_IN, 1.0);
+    return pow(x, -0.75) * pow(max(1.0 - rsqrt(x), 0.0), 0.25) / 0.48787;
+}
+
+/// Turbulent structure: two trailing log-spiral layers turning at different rates (the inner
+/// disk turns faster), smoothed, so the disk reads as streaming gas rather than a flat ring.
 float clouds(float rn, float ang, float time) {
     float lr = log(rn);
     float turn = ang / (2.0 * M_PI_F);
-    // Trailing log-spiral arms: constant phase along θ + k·ln r. The pattern turns rigidly (no
-    // winding up over time) and drifts slowly inward along ln r.
     float a1 = turn + 0.42 * lr - time * 0.035;
     float a2 = turn + 0.70 * lr - time * 0.052 + 0.37;
     float inflow = time * 0.05;
     float n1 = pfbm(float2(a1, lr * 3.2 + inflow), 6.0, 4);
-    float n2 = pfbm(float2(a2, lr * 5.5 + inflow * 1.6 + 7.0), 9.0, 3);
-    float d = 0.62 * n1 + 0.38 * n2;
-    // Terraces: soft steps, so the clouds read as stacked bands with lit edges.
-    float steps = 5.0;
-    float s = d * steps;
-    float terr = (floor(s) + smoothstep(0.25, 0.75, fract(s))) / steps;
-    return mix(d, terr, 0.55);
+    float n2 = pfbm(float2(a2, lr * 7.5 + inflow * 1.6 + 7.0), 11.0, 3);
+    return 0.6 * n1 + 0.4 * n2;
 }
 
-/// Colour of the disk's light at radius `rn` (shadow radii); `side` is +1 on the side turning
-/// toward the viewer (right), -1 on the other.
-float3 vortexColor(float rn, float side, float outer) {
-    float x = clamp((rn - 1.0) / (outer - 1.0), 0.0, 1.0);    // 0 at the shadow, 1 at the rim
-    float3 cream = float3(1.00, 0.93, 0.80);
-    float3 orange = float3(1.00, 0.60, 0.30);
-    float3 magenta = float3(0.78, 0.30, 0.62);
-    float3 purple = float3(0.44, 0.22, 0.74);
-    float3 indigo = float3(0.13, 0.08, 0.32);
-    float3 c;
-    if (x < 0.08) c = mix(cream, orange, x / 0.08);
-    else if (x < 0.22) c = mix(orange, magenta, (x - 0.08) / 0.14);
-    else if (x < 0.5) c = mix(magenta, purple, (x - 0.22) / 0.28);
-    else c = mix(purple, indigo, (x - 0.5) / 0.5);
-    // The approaching side's inner rim runs blue-white / lavender.
-    float blue = max(side, 0.0) * (1.0 - smoothstep(0.0, 0.22, x));
-    return mix(c, float3(0.80, 0.82, 1.00), 0.7 * blue);
-}
-
-/// Premultiplied disk light and coverage at a disk-plane point (offset from the hole in shadow
-/// radii, already un-tilted).
-float4 vortex(float2 d, float time, float outer, float energy) {
+/// Premultiplied light and coverage of the disk at disk-plane point `d` (shadow radii).
+/// `sinI`: sine of the viewing inclination (from the ellipse's squash).
+float4 diskLight(float2 d, float time, float outer, float energy, float sinI) {
     float rn = length(d);
-    if (rn < 0.9 || rn > outer * 1.08) return float4(0.0);
+    if (rn < R_IN * 0.97 || rn > outer * 1.08) return float4(0.0);
     float ang = atan2(d.y, d.x);
-    float side = d.x / max(rn, 1e-3);
-    float c = clouds(rn, ang, time);
-    // Light from the centre: inner edges of each cloud band catch it (a sample a little nearer
-    // the hole that is less dense means this point is a lit edge).
-    float inner = clouds(rn * 0.965, ang, time);
-    float lit = clamp((c - inner) * 6.0 + 0.5, 0.0, 1.0);
+    float density = clouds(rn, ang, time);
 
+    // Relativistic shifts. Circular Keplerian orbit: speed β = (M/r)^½; the line-of-sight part is
+    // largest on the left and right of the hole (+x turns toward us). g = observed/emitted.
+    float rM = rn * M_PER_SHADOW;
+    float beta = rsqrt(rM);
+    float losBeta = beta * sinI * (d.x / rn);
+    float g = sqrt(max(1.0 - 3.0 / rM, 0.02)) / (1.0 - losBeta);
+
+    float tn = diskTemperature(rn);
+    float3 color = blackbody(T_PEAK * tn * g);
+    float cl = dot(color, float3(0.2126, 0.7152, 0.0722));
+    color = max(cl + (color - cl) * 1.45, 0.0);           // chroma lifted, as photographs show it
+    // Intensity ∝ g⁴T⁴ physically; g³·T^3.4 keeps that contrast but leaves the outer disk visible.
+    float streak = smoothstep(0.2, 0.8, density);
+    float intensity = 1.25 * pow(g, 3.0) * pow(tn, 3.4) * (0.18 + 1.6 * streak * streak);
+
+    float fadeIn = smoothstep(R_IN * 0.97, R_IN * 1.06, rn);
     float x = clamp((rn - 1.0) / (outer - 1.0), 0.0, 1.0);
-    // Brightness: very hot just outside the shadow, falling off through the purple body.
-    float glow = 0.16 + 2.4 * exp(-x * 7.0) + 0.75 * exp(-x * 2.2);
-    float density = smoothstep(0.22, 0.72, c);
-    float body = (0.35 + 0.65 * density) * (0.75 + 0.5 * lit);
-    float fadeIn = smoothstep(0.98, 1.12, rn);
-    float fadeOut = 1.0 - smoothstep(0.66, 1.0, x) * (1.0 - 0.5 * density);
-    float edge = 1.0 - smoothstep(0.9, 1.08, rn / outer);
-    float alpha = clamp(fadeIn * fadeOut * edge * (0.25 + 0.75 * density), 0.0, 0.96);
-    float3 light = vortexColor(rn, side, outer) * glow * body * energy;
-    return float4(light * alpha, alpha);
+    float fadeOut = 1.0 - smoothstep(0.62, 1.0, x) * (1.0 - 0.45 * smoothstep(0.35, 0.75, density));
+    float edge = 1.0 - smoothstep(0.86, 1.06, rn / outer);
+    float alpha = clamp(fadeIn * fadeOut * edge * (0.35 + 0.6 * streak), 0.0, 0.97);
+    return float4(color * intensity * energy * alpha, alpha);
 }
 
 } // namespace starchart
@@ -230,48 +235,58 @@ using namespace starchart;
     energy *= 1.0 + 0.35 * beat;
     float2 o = position - hole;
     float rpx = max(length(o), 1e-3);
+    float rs = rpx / shadowR;
 
     // Weak lensing of the background near the hole: the image sits a little outside its source.
     float srcR = max(rpx - shadowR * shadowR * 0.9 / rpx, 0.0);
-    float3 col = rpx < shadowR * 0.965 ? float3(0.0)          // inside the shadow: never seen
-                                       : sky(hole + o / rpx * srcR, pan, nebulaTex, nebulaRect);
+    float3 col = rs < 0.965 ? float3(0.0)                       // inside the shadow: never seen
+                            : sky(hole + o / rpx * srcR, pan, nebulaTex, nebulaRect);
 
-    // Into the disk plane: undo the on-screen roll, then the tilt's foreshortening.
+    // Into the disk plane: undo the on-screen roll, then the inclination's foreshortening.
+    // u.y > 0 is the near side (lower on screen), u.y < 0 the far side.
     float cr = cos(roll), sr = sin(roll);
     float2 u = float2(cr * o.x + sr * o.y, -sr * o.x + cr * o.y);
     float2 d = float2(u.x, u.y / squash) / shadowR;
     float outer = max(outerR / shadowR, 2.0);
-    float4 disk = vortex(d, time, outer, energy);
-    disk *= (1.0 - 0.55 * veil);
+    float sinI = sqrt(max(1.0 - squash * squash, 0.0));
+    float dim = 1.0 - 0.55 * veil;
+    float4 disk = diskLight(d, time, outer, energy, sinI) * dim;
 
-    // The shadow: a black disc with a thin photon rim, brighter on the approaching side.
-    float rs = rpx / shadowR;
     float shadow = 1.0 - smoothstep(0.97, 1.0, rs);
-    float sideScreen = u.x / rpx;
-    float rq = (rs - 1.015) / 0.028;
-    float rim = exp(-rq * rq) * (0.55 + 0.45 * max(sideScreen, 0.0));
-    float3 rimColor = mix(float3(1.0, 0.82, 0.62), float3(0.85, 0.88, 1.0), max(sideScreen, 0.0));
+    bool near = u.y > 0.0;
 
-    // Behind the shadow the disk is hidden; on the near (lower) side its clouds pass in front,
-    // mostly on the left, so a little cloud overlaps the shadow's lower-left edge.
-    col = col * (1.0 - disk.a) + disk.rgb;                     // the disk over the sky
-    col *= 1.0 - shadow;
-    float front = 0.0;
-    if (shadow > 0.0 && u.y > 0.0) {
-        // The near side has thickness: sample the clouds a little further out so wisps reach
-        // across the shadow's edge.
-        float near = smoothstep(0.05, 0.6, u.y / rpx);
-        float leftBias = smoothstep(0.35, -0.55, sideScreen);
-        float4 wisp = vortex(d * 1.22, time, outer, energy) * (1.0 - 0.55 * veil);
-        front = clamp(near * leftBias * smoothstep(0.3, 0.8, wisp.a) * smoothstep(0.55, 0.9, rs), 0.0, 0.9);
-        col += shadow * front * wisp.rgb / max(wisp.a, 1e-3) * 0.8;
+    // The direct image: over the sky outside the shadow; inside it only the near side, which
+    // passes in front of the hole.
+    float3 sky0 = col * (1.0 - shadow);
+    float nearCover = near ? disk.a : 0.0;
+    col = sky0 * (1.0 - disk.a) + disk.rgb * (near ? 1.0 : (1.0 - shadow));
+
+    // The lensed far side: an arc of disk light bent over the top of the shadow, and a thin one
+    // under it. Pixel radius just outside the shadow maps to disk radius from the inner edge out.
+    if (rs > 0.98 && rs < 2.2) {
+        float topness = smoothstep(0.15, -0.95, u.y / rpx);
+        float width = mix(0.11, 0.62, topness);
+        float t = (rs - 1.0) / width;
+        if (t < 1.5) {
+            float rl = R_IN + max(t, 0.0) * 2.4;
+            float2 dirL = float2(u.x, -abs(u.y)) / rpx;          // always the far side
+            float4 arc = diskLight(dirL * rl, time, outer, energy, sinI) * dim;
+            float w = smoothstep(1.5, 0.55, t) * smoothstep(-0.02, 0.06, t) * mix(0.6, 0.95, topness);
+            col += arc.rgb * w * (1.0 - nearCover);
+        }
     }
-    rimColor = mix(rimColor, halo, clamp(haloStrength * 1.4, 0.0, 0.8));
-    col += rimColor * rim * (1.6 + 2.2 * beat) * energy * (1.0 - front * 0.6) * (1.0 - 0.4 * veil);
 
-    // Soft inner bloom just outside the shadow.
-    float bloom = exp(-max(rs - 1.0, 0.0) * 2.2) * (1.0 - shadow);
-    col += float3(1.0, 0.72, 0.48) * 0.10 * bloom * energy * (1.0 - 0.5 * veil);
+    // The photon ring: a hairline of light circling the shadow, brightest on the approaching side.
+    float sideScreen = u.x / rpx;
+    float rq = (rs - 1.012) / 0.022;
+    float rim = exp(-rq * rq) * (0.55 + 0.45 * max(sideScreen, 0.0));
+    float3 rimColor = mix(float3(1.0, 0.84, 0.66), float3(0.88, 0.9, 1.0), max(sideScreen, 0.0));
+    rimColor = mix(rimColor, halo, clamp(haloStrength * 1.4, 0.0, 0.8));
+    col += rimColor * rim * (1.3 + 2.2 * beat) * energy * (1.0 - nearCover * 0.7) * (1.0 - 0.4 * veil);
+
+    // Soft glow of the hot inner disk just outside the shadow.
+    float bloom = exp(-max(rs - 1.0, 0.0) * 2.6) * (1.0 - shadow);
+    col += float3(1.0, 0.78, 0.55) * 0.08 * bloom * energy * (1.0 - 0.5 * veil);
 
     // The presence halo: a ring of coloured light just outside the shadow, never inside it.
     float outside = smoothstep(0.92, 1.08, rs);
