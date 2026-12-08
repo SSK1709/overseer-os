@@ -150,7 +150,12 @@ for approval again. The sky reloads whenever the vault's note count changes (`Lo
 **A steady galaxy.** A reload (a note added, deleted or moved) never reshuffles the systems:
 each keeps the band it had (`StarchartOrbits(previous:)`, `bandByName`), and systems sit on a band
 in name order, not size order, so one folder growing or shrinking moves nothing else. An open
-system stays open; if its folder is gone, the camera eases back out to the galaxy.
+system stays open; if its folder is gone, the camera eases back out to the galaxy. Inside a system
+nothing rearranges either (`StarchartOrbits.placeSystem`): the star stays the star while it exists,
+every surviving planet keeps its own orbit, and only a new planet gets a fresh one (planets used to
+be placed by rank, so one deletion moved every planet after it). Each system keeps its colour by
+name (`SkyGraph.hues`, carried over in `NightSkyModel.load`), not by its size rank. The sky reloads
+whenever the set of notes changes (`NightSkyView.LoadKey.notes`), not only their count.
 
 **Dissolving.** When a note or agent vanishes from the sky and its file is gone (a moved or renamed
 note isn't lost), it dissolves where it was (`NightSkyModel.spawnDissolves`, drawn by
