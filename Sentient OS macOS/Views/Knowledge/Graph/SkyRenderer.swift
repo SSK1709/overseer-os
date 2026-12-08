@@ -699,8 +699,7 @@ struct SkyRenderer {
 
     /// The obelisk: a colossal monolith, floating. A dark armoured spire, faceted and tapering to a
     /// point at both ends, split down its face by a seam through which its core burns; ribbed fins
-    /// at its joints, a beam of light thrown straight up from its tip into the sky, and a ring of
-    /// light on the ground below that it hovers over. Drawn additively where it glows.
+    /// at its joints, and a beam of light thrown straight up from its tip into the sky. Drawn additively where it glows.
     private static func drawObelisk(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, t: TimeInterval,
                                     phase: Double, glow g: Double, close: Double, alpha: Double) {
         guard alpha > 0.01 else { return }
@@ -742,24 +741,6 @@ struct SkyRenderer {
                    with: .radialGradient(Gradient(stops: [
                     .init(color: ink(dawn, 0.16 * a), location: 0), .init(color: ink(violet, 0.06 * a), location: 0.45),
                     .init(color: .clear, location: 1)]), center: c, startRadius: 0, endRadius: auraR))
-
-        // The ground ring it hovers over: a halo of light on the ground, pulsing outward.
-        let groundY = p.y + h * 0.5 + h * 0.16
-        let pulse = (t * 0.45 + phase).truncatingRemainder(dividingBy: 1)
-        let ringW = w * 2.6
-        light.fill(Path(ellipseIn: CGRect(x: c.x - ringW, y: groundY - ringW * 0.2, width: ringW * 2, height: ringW * 0.4)),
-                   with: .radialGradient(Gradient(stops: [
-                    .init(color: ink(dawn, 0.28 * a * breathe), location: 0), .init(color: ink(violet, 0.08 * a), location: 0.6),
-                    .init(color: .clear, location: 1)]), center: CGPoint(x: c.x, y: groundY), startRadius: 0, endRadius: ringW))
-        light.stroke(Path(ellipseIn: CGRect(x: c.x - ringW * 0.62, y: groundY - ringW * 0.124, width: ringW * 1.24, height: ringW * 0.248)),
-                     with: .color(ink(dawn, 0.5 * a)), lineWidth: edge * 0.9)
-        let pr = ringW * (0.62 + 0.55 * CGFloat(pulse))
-        light.stroke(Path(ellipseIn: CGRect(x: c.x - pr, y: groundY - pr * 0.2, width: pr * 2, height: pr * 0.4)),
-                     with: .color(ink(dawn, 0.4 * (1 - pulse) * a)), lineWidth: edge * 0.7)
-        // The light it pours down on the ground, through the gap beneath it.
-        light.fill(Path(CGRect(x: c.x - w * 0.05, y: bottom, width: w * 0.1, height: groundY - bottom)),
-                   with: .linearGradient(Gradient(colors: [ink(core, 0.45 * a * breathe), ink(dawn, 0.05 * a)]),
-                                         startPoint: CGPoint(x: c.x, y: bottom), endPoint: CGPoint(x: c.x, y: groundY)))
 
         // The core, burning through the seam (drawn first: the armour closes round it).
         let coreRect = CGRect(x: c.x - w * 0.42, y: top + h * 0.02, width: w * 0.84, height: h * 0.96)
@@ -845,7 +826,7 @@ struct SkyRenderer {
             for k in 0..<6 {
                 let ang = t * (0.22 + 0.05 * Double(k)) + Double(k) * 1.047 + phase
                 let rise = (t * 0.07 + Double(k) * 0.17).truncatingRemainder(dividingBy: 1)
-                let mp = CGPoint(x: c.x + CGFloat(cos(ang)) * w * 1.4, y: groundY - (groundY - top) * CGFloat(rise) + CGFloat(sin(ang)) * w * 0.3)
+                let mp = CGPoint(x: c.x + CGFloat(cos(ang)) * w * 1.4, y: bottom - (bottom - top) * CGFloat(rise) + CGFloat(sin(ang)) * w * 0.3)
                 let ma = sin(rise * .pi) * 0.75 * a * (sin(ang) > 0 ? 1 : 0.4)
                 let mr = max(1.2, h * 0.011) * 2.4
                 light.fill(circle(mp, mr), with: .radialGradient(Gradient(stops: [
