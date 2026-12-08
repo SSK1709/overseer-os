@@ -61,6 +61,7 @@ import Foundation
     }
     static func main() async throws {
         let directory = URL(fileURLWithPath: CommandLine.arguments[1])
+        OutsideAgentSource.homeOverride = directory.appendingPathComponent("home")   // never the Mac's real agents
         let vault = try seed()
         let model = NightSkyModel()
         await model.load(vault: vault)
@@ -322,7 +323,8 @@ def main() -> None:
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
             str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
-            str(APP / "Overseer/Agents/AgentContract.swift"),
+            str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/OutsideAgentSource.swift"),
+            str(APP / "Overseer/Projects/ProjectSkySource.swift"),
             str(support), str(fixture), "-o", str(binary),
         ], check=True, timeout=60)
         subprocess.run([str(binary), str(directory)], check=True, timeout=30)

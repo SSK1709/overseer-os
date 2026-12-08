@@ -74,7 +74,7 @@ more than 6 hours (the Mac was off or asleep) is skipped rather than run late.
 
 `VaultGenerator.swapStagingIntoVault` calls `AgentRegistry.preserve` next to
 `WritingStyle.preserve`: the staged `Agents/` folder is replaced by the live one before the swap,
-so a build or nightly update can neither change, add nor delete an agent or a report.
+so a build or nightly update can neither change, add nor delete an agent or a report. `Overseer Projects/` is kept the same way.
 
 ## In the Starchart
 
@@ -85,6 +85,41 @@ last report's first line. Opening an agent opens its contract. Right-click: Appr
 Pause, Resume, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
 the template and opens it.
 
+## Agents already running outside Sentient
+
+`OutsideAgentSource` shows, in the Agents system, the agents you already run on this Mac (the same
+set the Cowork Dashboard tracks). They're look-only: Sentient doesn't approve, run or change them.
+
+| Kind | Found in | Shown when | Hover card |
+|---|---|---|---|
+| Your scheduled scripts | `~/Library/LaunchAgents/*.plist` whose program is a script (`.py`, `.sh`, `.js`…) in your home folder, outside `~/Library` | not `Disabled` | schedule from `StartCalendarInterval` / `StartInterval`, then the last line of its `StandardOutPath` log; "Running now" while a "Watching…" line is under 2 h old |
+| Claude routines | `~/Library/Application Support/Cowork Dashboard/routines.json` | the trigger is enabled | "Claude routine" and its cron |
+| Claude scheduled tasks | `~/Library/Application Support/Claude/*/*/*/scheduled-tasks.json` | not disabled | "Claude scheduled task" and its schedule |
+
+App helpers (Google updaters, JetBrains Toolbox and so on) run binaries, not your scripts, so they
+don't appear. Nothing on the Desktop is read, so no folder-access prompt. The title comes from the
+script's name (`auto_answer.py` is "Auto Answer"); ids are `overseer-agent:outside-<slug>`.
+
+## Projects
+
+`ProjectSkySource` gives each `Overseer Projects/<Name>.md` a project body (`overseer-project:<slug>`,
+four corner brackets). A folder of its own rather than `Projects/`, so it never claims notes the
+nightly update files under a folder of that name.
+
+```markdown
+---
+system: Career and Projects
+status: planned
+---
+# Qahwa
+An iOS app for discovering cafes. Mentioned in [[Shayaan Khan CV and Professional Profile]].
+```
+
+`system` is the solar system it joins (default `Projects`); `status` leads the hover card, then the
+body's first line. Every `[[wikilink]]` to a known note threads the project to it. The file is shown
+as the project, and opening the project opens it. `Overseer Projects/` is kept through updates
+like `Agents/` (`AgentRegistry.preservedFolders`).
+
 ## Files
 
 | File | Role |
@@ -94,6 +129,8 @@ the template and opens it.
 | `AgentRunner.swift` | One run: prompt, schema, parse, granted edits, report note, state. The model is passed in. |
 | `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
+| `OutsideAgentSource.swift` | Agents already running outside Sentient, look-only. |
+| `../Projects/ProjectSkySource.swift` | Projects as Starchart bodies. |
 
 ## Verification
 
@@ -105,5 +142,6 @@ Compiles the agent code with the action registry and the Chronicle in Swift 6 an
 schedules and their next times, contract parsing and its problems, approval by hash, pause, due
 and skip, state persistence and wipe, `preserve`, the prompt, output parsing, the report note's
 20-run limit, and whole runs with a fake model: no call without approval, granted edits only,
-nothing in `Agents/`, the 10-edit limit, failures, re-approval after an edit, and the sky bodies.
+nothing in `Agents/`, the 10-edit limit, failures, re-approval after an edit, the sky bodies, outside
+agents from a fixture home (scripts, app helpers left out, disabled jobs, routines, tasks) and projects.
 `Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent.

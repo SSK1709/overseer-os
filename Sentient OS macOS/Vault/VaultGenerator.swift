@@ -157,7 +157,7 @@ actor VaultGenerator {
         let fm = FileManager.default
         let root = vaultRoot
         try WritingStyle.preserve(in: staging, from: root)
-        try AgentRegistry.preserve(in: staging, from: root)   // agents and their reports outlive the rewrite
+        try AgentRegistry.preserve(in: staging, from: root)   // Agents/ and Projects/ outlive the rewrite
         if ModelBackend.current == .sentient {
             _ = try VaultValidation.validate(staging: staging, replacing: root)
         }

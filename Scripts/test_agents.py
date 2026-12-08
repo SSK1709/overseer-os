@@ -18,7 +18,7 @@ FIXTURE = r'''
 import Foundation
 
 extension URL { nonisolated static var sentientSupport: URL { FileManager.default.temporaryDirectory } }
-struct KnowledgeVault { let root: URL }
+struct KnowledgeVault { let root: URL; var titleIndex: [String: URL] = [:] }
 
 @MainActor final class FakeUI: OverseerInterface {
     var editorBusy = false
@@ -257,8 +257,69 @@ nonisolated final class Calls: @unchecked Sendable {
         check(byName["Linker"]?.preview.hasPrefix("Runs when you ask · More") == true
               && byName["Reader"]?.preview.hasPrefix("Waiting for your approval") == true
               && byName["Linker"]?.recentlyChanged == true, "hover card: standing and last run")
+        OutsideAgentSource.homeOverride = base.appendingPathComponent("EmptyHome")
         let sky = SkyEntitySources.entities(in: KnowledgeVault(root: vault))
         check(sky.count == 2 && sky.allSatisfy { $0.kind == .agent }, "agents are registered as a sky source")
+
+        // MARK: Agents already running outside Sentient
+        let home = base.appendingPathComponent("Home", isDirectory: true)
+        func plist(_ dict: [String: Any], _ name: String) throws {
+            let data = try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
+            let url = home.appendingPathComponent("Library/LaunchAgents/\(name).plist")
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
+        let log = home.appendingPathComponent("Library/Logs/auto-answer.log").path
+        try plist(["Label": "com.attendance.auto-answer",
+                   "ProgramArguments": ["/usr/bin/caffeinate", "-i", home.path + "/Desktop/Attendance/.venv/bin/python",
+                                        home.path + "/Desktop/Attendance/auto_answer.py", "--window"],
+                   "StandardOutPath": log,
+                   "StartCalendarInterval": [5, 1, 3].map { ["Hour": 10, "Minute": 5, "Weekday": $0] }], "com.attendance.auto-answer")
+        try plist(["Label": "com.vendor.updater", "ProgramArguments": [home.path + "/Library/Application Support/Vendor/Updater.app/Contents/MacOS/up"],
+                   "StartInterval": 3600], "com.vendor.updater")
+        try plist(["Label": "com.me.off", "Disabled": true, "ProgramArguments": [home.path + "/bin/off.sh"]], "com.me.off")
+        try plist(["Label": "com.me.sync", "ProgramArguments": ["/bin/sh", home.path + "/bin/sync-notes.sh"], "StartInterval": 1800], "com.me.sync")
+        try write("2026-12-07 10:22:16  Picked option A and clicked Submit\n2026-12-07 11:00:00  Window over: answered 2 questions\n\n",
+                  "Library/Logs/auto-answer.log", in: home)
+        try write(#"{"trig_on":{"trigger":{"name":"Canvas brief","enabled":true,"cron":"CRON_TZ=America/New_York 0 7 * * *"}},"trig_off":{"trigger":{"name":"Class question alert","enabled":false}}}"#,
+                  "Library/Application Support/Cowork Dashboard/routines.json", in: home)
+        try write(#"{"scheduledTasks":[{"id":"a","title":"Inbox sweep","cronExpression":"0 9 * * 1"},{"id":"b","title":"Old task","enabled":false}]}"#,
+                  "Library/Application Support/Claude/claude-code-sessions/x/y/scheduled-tasks.json", in: home)
+        let outside = OutsideAgentSource.entities(home: home, now: date(2026, 12, 7, 12).addingTimeInterval(5 * 3600))
+        let named = Dictionary(uniqueKeysWithValues: outside.map { ($0.title, $0) })
+        check(Set(named.keys) == ["Auto Answer", "Sync Notes", "Canvas brief", "Inbox sweep"], "your scripts, enabled routines and tasks; no app helpers or disabled jobs: \(named.keys)")
+        check(named["Auto Answer"]?.id.absoluteString == "overseer-agent:outside-auto-answer" && named["Auto Answer"]?.kind == .agent
+              && named["Auto Answer"]?.system == "Agents" && named["Auto Answer"]?.document == nil, "an outside agent is look-only, in Agents")
+        check(named["Auto Answer"]?.preview.hasPrefix("Runs outside Sentient · Mon, Wed, Fri at 10:05 · Window over: answered 2 questions") == true
+              && named["Auto Answer"]?.recentlyChanged == true, "schedule from the plist, status from the log: \(named["Auto Answer"]!.preview)")
+        check(named["Sync Notes"]?.preview == "Runs outside Sentient · Every 30 min", "interval jobs")
+        check(named["Canvas brief"]?.preview == "Claude routine · 0 7 * * *" && named["Inbox sweep"]?.preview == "Claude scheduled task · 0 9 * * 1", "Claude routines and tasks")
+        check(OutsideAgentSource.schedule(["StartCalendarInterval": ["Hour": 8, "Minute": 0]]) == "Daily at 08:00"
+              && OutsideAgentSource.schedule(["RunAtLoad": true]) == "At login", "schedule wording")
+        check(OutsideAgentSource.entities(home: base.appendingPathComponent("Nowhere")).isEmpty, "nothing installed: nothing shown")
+
+        // MARK: Projects
+        try write("# CV\n\nMentions Qahwa.", "Career/CV.md", in: vault)
+        try write("---\nsystem: Career and Projects\nstatus: planned\n---\n# Qahwa\n\nA cafe **discovery** app. See [[CV]], [[Career/CV]] and [[Missing]].\n",
+                  "Overseer Projects/Qahwa.md", in: vault)
+        try write("No frontmatter here, just [[CV]].", "Overseer Projects/Side Thing.md", in: vault)
+        let cv = vault.appendingPathComponent("Career/CV.md")
+        let projects = ProjectSkySource.entities(root: vault, titleIndex: ["cv": cv], now: date(2026, 12, 7, 12))
+        let qahwa = projects.first { $0.title == "Qahwa" }
+        check(projects.count == 2 && qahwa?.id.absoluteString == "overseer-project:qahwa" && qahwa?.kind == .project, "one project per Projects/*.md")
+        check(qahwa?.system == "Career and Projects" && qahwa?.document == vault.appendingPathComponent("Overseer Projects/Qahwa.md")
+              && qahwa?.links == [cv.standardizedFileURL], "joins its system, opens its file, threads to the notes it links (once, known only)")
+        check(qahwa?.preview == "Planned · A cafe discovery app. See CV, Career/CV and Missing.", "hover: status and first line: \(qahwa!.preview)")
+        check(projects.first { $0.title == "Side Thing" }?.system == "Projects", "default system")
+        check(ProjectSkySource.entities(root: vault, titleIndex: [:]).allSatisfy { $0.title != "Atlas" }, "notes in a Projects/ folder stay notes")
+
+        let live2 = base.appendingPathComponent("Live2"), staging2 = base.appendingPathComponent("Staging2")
+        try write("mine", "Overseer Projects/Qahwa.md", in: live2)
+        try write("rewritten", "Overseer Projects/Qahwa.md", in: staging2)
+        try write("new", "Overseer Projects/Other.md", in: staging2)
+        try AgentRegistry.preserve(in: staging2, from: live2)
+        check(read("Overseer Projects/Qahwa.md", in: staging2) == "mine" && !fm.fileExists(atPath: staging2.appendingPathComponent("Overseer Projects/Other.md").path),
+              "projects are kept through knowledge base updates too")
 
         print("Agents: \(checks) checks passed")
     }
@@ -273,6 +334,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
+                    str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
