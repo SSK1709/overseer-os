@@ -91,7 +91,12 @@ struct NightSkyView: View {
                                     .float4(model.waveUniform.x, model.waveUniform.y, model.waveUniform.z, model.waveUniform.w),
                                     .float3(model.waveColor.x, model.waveColor.y, model.waveColor.z),
                                     StarchartNebula.argument, StarchartNebula.rectArgument))
-                            Canvas { ctx, size in
+                            // Rasterized off the main thread: encoding the sky for the GPU on the main
+                            // thread was a quarter of its time while zooming.
+                            Canvas(rendersAsynchronously: true) { ctx, size in
+                                #if DEBUG
+                                if !Thread.isMainThread { Log("Starchart: the Canvas closure ran off the main thread") }
+                                #endif
                                 let t = animationsEnabled ? tl.date.timeIntervalSinceReferenceDate : 0
                                 #if DEBUG
                                 let c0 = CFAbsoluteTimeGetCurrent()
@@ -100,7 +105,7 @@ struct NightSkyView: View {
                                 SkyRenderer.draw(ctx, size: size, model: model, t: t)
                                 #if DEBUG
                                 let cms = (CFAbsoluteTimeGetCurrent() - c0) * 1000
-                                if cms > 12 { Log(String(format: "Starchart frame: tick + draw took %.0f ms", cms)) }
+                                if cms > (model.isMovingCamera ? 6 : 12) { Log(String(format: "Starchart frame: tick + draw took %.1f ms%@", cms, model.isMovingCamera ? " (camera moving)" : "")) }
                                 #endif
                                 // The arrival comes out of a black screen; while the window's own entrance
                                 // plays, the sky waits in black (not on the last frame it showed).

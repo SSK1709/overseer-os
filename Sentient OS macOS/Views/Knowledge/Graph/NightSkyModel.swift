@@ -402,7 +402,7 @@ final class NightSkyModel: ObservableObject {
         }
         #if DEBUG
         // Frame-hitch diagnostics: a gap well over a 60 Hz frame while the sky is animating.
-        if let last = lastTick, now - last > 0.045, now - last < 2 {
+        if let last = lastTick, now - last > (cameraMove == nil ? 0.045 : 0.024), now - last < 2 {
             let phase = cameraMove == nil ? "steady" : (arrivalStart != nil ? "arrival" : (focusedSystem != nil ? "zooming in" : "zooming out"))
             let front = NSApp.isActive && (NSApp.keyWindow?.occlusionState.contains(.visible) ?? false)
             Log(String(format: "Starchart hitch: %.0f ms · %@ · %@", (now - last) * 1000, phase, front ? "app in front" : "app in background"))
@@ -680,6 +680,9 @@ final class NightSkyModel: ObservableObject {
         sound(.zoomOut)
         redrawIfStatic()
     }
+
+    /// A zoom or pan animation is under way (frame diagnostics).
+    var isMovingCamera: Bool { cameraMove != nil }
 
     private func followPan(_ s: Int, zoom: CGFloat) -> CGPoint {
         guard let orbits else { return camera.pan }

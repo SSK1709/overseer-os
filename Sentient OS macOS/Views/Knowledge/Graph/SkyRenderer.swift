@@ -1308,12 +1308,31 @@ struct SkyRenderer {
             let hovered = s == model.hoveredSystemShown ? model.hoveredSystemBlend : 0
             let c = model.toScreen(sim.pos[sys.star], size: size)
             let below = sys.extent * StarchartGeometry.squash * zoom + 14
-            var txt = ctx.resolve(Text(graph.domains[sys.domain].uppercased())
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .tracking(3.2))
-            txt.shading = .color(.white.opacity((0.26 + 0.5 * hovered) * labelA))
-            ctx.draw(txt, at: CGPoint(x: c.x, y: c.y + below), anchor: .center)
+            guard let label = systemLabel(graph.domains[sys.domain]) else { continue }
+            var l = ctx
+            l.opacity = (0.26 + 0.5 * hovered) * labelA
+            let at = CGPoint(x: c.x, y: c.y + below)
+            l.draw(label.image, in: CGRect(x: at.x - label.size.width / 2, y: at.y - label.size.height / 2,
+                                           width: label.size.width, height: label.size.height))
         }
+    }
+
+    /// A system's name, set once into an image and reused every frame: laying out tracked text per
+    /// label per frame cost more than drawing every star (the zoom's frame drops).
+    private static var systemLabels: [String: (image: Image, size: CGSize)] = [:]
+    private static func systemLabel(_ name: String) -> (image: Image, size: CGSize)? {
+        if let hit = systemLabels[name] { return hit }
+        let renderer = ImageRenderer(content: Text(name.uppercased())
+            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+            .tracking(3.2)
+            .foregroundStyle(.white)
+            .fixedSize())
+        renderer.scale = 3
+        guard let cg = renderer.cgImage else { return nil }
+        let made = (image: Image(decorative: cg, scale: 3), size: CGSize(width: CGFloat(cg.width) / 3, height: CGFloat(cg.height) / 3))
+        if systemLabels.count > 200 { systemLabels.removeAll() }
+        systemLabels[name] = made
+        return made
     }
 
     /// Note titles by their bodies — zoom-gated at rest (the resting sky stays clean), but on hover
