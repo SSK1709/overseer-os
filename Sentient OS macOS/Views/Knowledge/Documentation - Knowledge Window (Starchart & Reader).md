@@ -267,9 +267,19 @@ voice. `WindowChrome` forces the transparent title bar at launch.
 - Note titles never pop: each tries four spots round its body (below, above, right, left), keeps
   the one it had while it is free, and fades on any change (`NightSkyModel.labelMemory`). Inside
   an open solar system no name is dropped; a crowded one dims. Title sizes are measured once.
-- DEBUG builds log every frame gap over 45 ms while the sky animates ("Starchart hitch: … ms ·
-  zooming in · app in front") to `/tmp/sentient-dev.log`, and any frame whose tick + draw takes
-  over 12 ms. Gaps tagged "app in background" are macOS throttling a hidden window, not the sky.
+- No text layout per frame: solar-system names are set once into images (`SkyRenderer.systemLabel`)
+  and drawn as images. Resolving tracked text for every label every frame cost more than drawing
+  every star and dropped frames while zooming.
+- The Canvas rasterizes asynchronously (`Canvas(rendersAsynchronously: true)`): encoding it for
+  the GPU on the main thread was about a quarter of the main thread while zooming. Its closure
+  still runs on the main thread (DEBUG logs if it ever doesn't).
+- DEBUG builds log every frame gap over 45 ms while the sky animates, and over 24 ms while the
+  camera moves ("Starchart hitch: … ms · zooming in · app in front") to `/tmp/sentient-dev.log`,
+  and any frame whose tick + draw takes over 12 ms (6 ms while the camera moves). Gaps tagged
+  "app in background" are macOS throttling a hidden window, not the sky. These only see the main
+  thread: for drops they miss, record Instruments' Animation Hitches template against the app
+  (`xcrun xctrace record --template 'Animation Hitches' --attach <pid>`) and compare the hitches,
+  app-update and render tables.
 - The disk's tilt lives in `StarchartGeometry` only; the shader receives it, never hard-codes it.
 - Resolve live-vault wikilinks through `KnowledgeVault.titleIndex`; synthetic preview graphs use
   only their explicitly supplied in-memory note identities.
