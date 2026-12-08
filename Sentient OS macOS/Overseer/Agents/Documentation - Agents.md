@@ -136,7 +136,10 @@ orbiting systems; `reachRadius` includes the fixed one, and the camera fits and 
 colossal floating monolith (after the obelisks of ARK, as a loose reference): a dark armoured spire,
 faceted and tapering to a point at both ends, split by a seam through which its core burns; ribbed
 fins at its joints whose edges light in turn, a beam thrown straight up from its tip, and motes
-rising round it. It has no name label;
+rising round it. Up close it is weathered plate: grit and wear, bevelled seams, shadow folding
+in toward the seam with the core's light thrown back on it, a specular streak down the lit face,
+glyphs cut into each half that light in turn top to bottom, filaments wavering in the beam, and
+shards of stone drifting round it (behind and in front). It has no name label;
 its hover card is wider and taller.
 
 Its hover card is the inscription: a few sentences on what all the agents there do for you.

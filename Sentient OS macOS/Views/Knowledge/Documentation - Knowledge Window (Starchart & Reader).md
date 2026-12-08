@@ -134,7 +134,10 @@ a lancet hull of tarnished ivory with gilded trim and a needle spire, a great go
 arching over it, snapped, its broken piece drifting free, swept blades beneath, a torn breach in
 its flank. A fleshy blight overruns it: clustered growths with pustules pulsing a sick amber out
 of step, tendrils creeping over the plate and trailing into space, spores drifting off it, and
-gilded debris turning round it. It is
+gilded debris turning round it. Up close: gold lit in a bright band, panel lines and raised
+greebles, a row of dead ports with one still faintly lit, grime trailing aft, a highlight along
+its back and shadow under its keel, a scorched breach glowing within, veins branching from each
+growth and a wet sheen on the flesh. It is
 always there, even when nothing has been lost. Round it drift lost notes (`overseer-lost:<path
 slug>`, `drawLost`): every note the Chronicle saw deleted that isn't back in the vault, newest first,
 at most 60, agents' reports excepted, as guttering ashen embers that become cracked hexagons up

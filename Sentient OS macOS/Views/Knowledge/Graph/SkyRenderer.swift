@@ -652,7 +652,12 @@ struct SkyRenderer {
             path.closeSubpath()
             return path
         }
-        let goldShade = GraphicsContext.Shading.linearGradient(Gradient(colors: [gold, goldDark]), startPoint: pt(0, -0.38), endPoint: pt(0, 0.05))
+        // Tarnished gold, lit from above: a bright band where it catches the light, dark below.
+        let goldShade = GraphicsContext.Shading.linearGradient(Gradient(stops: [
+            .init(color: goldDark, location: 0), .init(color: Color(red: 0.93, green: 0.78, blue: 0.45), location: 0.18),
+            .init(color: gold, location: 0.32), .init(color: Color(red: 0.45, green: 0.33, blue: 0.16), location: 0.62),
+            .init(color: Color(red: 0.16, green: 0.11, blue: 0.06), location: 1)]), startPoint: pt(0, -0.40), endPoint: pt(0, 0.05))
+        func noise(_ k: Int, _ salt: Double) -> Double { let v = sin(Double(k) * 12.9898 + salt * 78.233 + phase) * 43758.5453; return v - floor(v) }
         w.fill(crescent(from: .pi * 1.05, to: .pi * 1.42), with: goldShade)
         w.fill(crescent(from: .pi * 1.52, to: .pi * 1.93), with: goldShade)
         var shard = w                                                        // its broken piece, drifting
@@ -699,6 +704,54 @@ struct SkyRenderer {
             w.stroke(Path(ellipseIn: CGRect(x: (x - rr) * L, y: -rr * L * 0.8, width: rr * 2 * L, height: rr * 1.6 * L)),
                      with: .color(goldDark), lineWidth: edge * 0.8)
         }
+        // Up close, the plate tells its age: panel lines and raised greebles, a row of dead ports (one
+        // still faintly lit), grime run back from every seam, and a hard highlight along its back.
+        if L > 40 {
+            var plate = w
+            plate.clip(to: hull)
+            for k in 0..<18 {                                              // panel lines
+                let x = CGFloat(-0.30 + 0.70 * noise(k, 1))
+                let y = CGFloat(-0.07 + 0.14 * noise(k, 2))
+                let len = CGFloat(0.03 + 0.06 * noise(k, 3))
+                var line = Path()
+                if noise(k, 4) > 0.5 { line.move(to: pt(x, y)); line.addLine(to: pt(x + len, y)) }
+                else { line.move(to: pt(x, y)); line.addLine(to: pt(x, y + len * 0.5)) }
+                plate.stroke(line, with: .color(Color(red: 0.18, green: 0.15, blue: 0.13, opacity: 0.7)), lineWidth: edge * 0.5)
+            }
+            for k in 0..<12 {                                              // greebles: small raised blocks, lit on top
+                let x = CGFloat(-0.28 + 0.64 * noise(k, 5)), y = CGFloat(-0.06 + 0.12 * noise(k, 6))
+                let gw = CGFloat(0.012 + 0.02 * noise(k, 7)), gh = CGFloat(0.008 + 0.01 * noise(k, 8))
+                let r0 = CGRect(x: x * L, y: y * L, width: gw * L, height: gh * L)
+                plate.fill(Path(r0), with: .color(Color(red: 0.36, green: 0.33, blue: 0.29)))
+                plate.fill(Path(CGRect(x: r0.minX, y: r0.minY, width: r0.width, height: max(0.5, r0.height * 0.3))),
+                           with: .color(Color(red: 0.86, green: 0.82, blue: 0.72, opacity: 0.7)))
+                plate.fill(Path(CGRect(x: r0.minX, y: r0.maxY, width: r0.width, height: max(0.5, r0.height * 0.5))),
+                           with: .color(Color(red: 0.05, green: 0.04, blue: 0.04, opacity: 0.6)))
+            }
+            for k in 0..<7 {                                               // the ports
+                let q = pt(0.30 - 0.075 * CGFloat(k), 0.035 + 0.006 * CGFloat(k))
+                let pr = max(0.7, 0.006 * L)
+                plate.fill(circle(q, pr), with: .color(Color(red: 0.03, green: 0.03, blue: 0.035)))
+                if k == 4 {
+                    let blink = 0.5 + 0.5 * sin(t * 0.4 + phase)
+                    light.fill(circle(q, pr * 2.5), with: .radialGradient(Gradient(colors: [
+                        Color(red: 1, green: 0.7, blue: 0.35, opacity: 0.5 * blink), .clear]), center: q, startRadius: 0, endRadius: pr * 2.5))
+                }
+            }
+            for k in 0..<14 {                                              // grime trailing aft
+                let x = CGFloat(-0.25 + 0.65 * noise(k, 9)), y = CGFloat(-0.07 + 0.14 * noise(k, 10))
+                let len = CGFloat(0.04 + 0.10 * noise(k, 11))
+                plate.fill(Path(CGRect(x: (x - len) * L, y: y * L, width: len * L, height: max(0.6, 0.006 * L))),
+                           with: .linearGradient(Gradient(colors: [.clear, Color(red: 0.12, green: 0.09, blue: 0.07, opacity: 0.45)]),
+                                                 startPoint: pt(x - len, y), endPoint: pt(x, y)))
+            }
+            var sheen = Path(); sheen.move(to: pt(0.38, -0.018)); sheen.addQuadCurve(to: pt(-0.26, -0.068), control: pt(0.08, -0.098))
+            light.stroke(sheen, with: .color(Color(red: 1, green: 0.96, blue: 0.86, opacity: 0.30)), lineWidth: edge * 0.9)
+            // The underside falls into shadow.
+            plate.fill(hull, with: .linearGradient(Gradient(colors: [.clear, Color(red: 0.02, green: 0.02, blue: 0.03, opacity: 0.55)]),
+                                                   startPoint: pt(0, 0.01), endPoint: pt(0, 0.12)))
+        }
+
         // The needle spire at its bow.
         var spire = Path(); spire.move(to: pt(0.44, 0)); spire.addLine(to: pt(0.62, -0.012))
         w.stroke(spire, with: .color(gold), lineWidth: edge * 1.1)
@@ -708,7 +761,14 @@ struct SkyRenderer {
         var breach = Path()
         breach.addLines([pt(-0.04, -0.06), pt(0.04, -0.075), pt(0.07, -0.02), pt(0.03, 0.03), pt(-0.05, 0.02), pt(-0.07, -0.02)])
         breach.closeSubpath()
+        // Scorched round the tear, dark inside, the blight's glow deep within.
+        w.fill(Path(ellipseIn: CGRect(x: -0.11 * L, y: -0.11 * L, width: 0.21 * L, height: 0.17 * L)),
+               with: .radialGradient(Gradient(colors: [Color(red: 0.05, green: 0.03, blue: 0.02, opacity: 0.75), .clear]),
+                                     center: pt(0, -0.025), startRadius: 0, endRadius: 0.11 * L))
         w.fill(breach, with: .color(Color(red: 0.05, green: 0.03, blue: 0.03)))
+        light.fill(breach, with: .radialGradient(Gradient(colors: [
+            Color(red: pus.r, green: pus.g * 0.7, blue: pus.b * 0.6, opacity: 0.35 * (0.7 + 0.3 * sin(t * 0.8 + phase))), .clear]),
+            center: pt(0, -0.025), startRadius: 0, endRadius: 0.06 * L))
         for x in [CGFloat(-0.03), 0.01, 0.045] {
             var rib = Path(); rib.move(to: pt(x, -0.065)); rib.addQuadCurve(to: pt(x + 0.01, 0.02), control: pt(x - 0.015, -0.02))
             w.stroke(rib, with: .color(goldDark), lineWidth: edge * 0.8)
@@ -728,6 +788,22 @@ struct SkyRenderer {
                 w.stroke(tendril, with: .color(col), style: StrokeStyle(lineWidth: wd, lineCap: .round))
             }
         }
+        // Veins: the blight's threads branching out over the plate from each growth.
+        if L > 40 {
+            for (k, (c, size)) in clusters.enumerated() {
+                for j in 0..<6 {
+                    let ang = Double(j) * 1.05 + Double(k) * 0.6 + noise(j + k * 7, 12)
+                    let len = size * L * CGFloat(1.6 + 1.6 * noise(j + k * 7, 13))
+                    let end = CGPoint(x: c.x + CGFloat(cos(ang)) * len, y: c.y + CGFloat(sin(ang)) * len * 0.6)
+                    let mid = CGPoint(x: (c.x + end.x) / 2 + CGFloat(sin(ang * 3)) * len * 0.2, y: (c.y + end.y) / 2 + CGFloat(cos(ang * 2)) * len * 0.15)
+                    var vein = Path(); vein.move(to: c); vein.addQuadCurve(to: end, control: mid)
+                    w.stroke(vein, with: .color(Color(red: 0.30, green: 0.08, blue: 0.06, opacity: 0.85)), style: StrokeStyle(lineWidth: edge * 0.7, lineCap: .round))
+                    var twig = Path(); twig.move(to: mid)
+                    twig.addLine(to: CGPoint(x: mid.x + CGFloat(cos(ang + 0.9)) * len * 0.3, y: mid.y + CGFloat(sin(ang + 0.9)) * len * 0.2))
+                    w.stroke(twig, with: .color(Color(red: 0.30, green: 0.08, blue: 0.06, opacity: 0.6)), style: StrokeStyle(lineWidth: edge * 0.45, lineCap: .round))
+                }
+            }
+        }
         for (k, (c, size)) in clusters.enumerated() {
             for j in 0..<5 {
                 let ang = Double(j) * 1.37 + Double(k)
@@ -735,6 +811,10 @@ struct SkyRenderer {
                 let br = size * L * (0.35 + 0.12 * CGFloat(j % 3))
                 w.fill(circle(off, br), with: .radialGradient(Gradient(colors: [flesh, fleshDark]),
                                                              center: CGPoint(x: off.x - br * 0.3, y: off.y - br * 0.3), startRadius: 0, endRadius: br))
+                // A wet sheen where the light catches it.
+                let wet = CGRect(x: off.x - br * 0.55, y: off.y - br * 0.62, width: br * 0.55, height: br * 0.32)
+                light.fill(Path(ellipseIn: wet), with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.85, blue: 0.8, opacity: 0.35), .clear]),
+                                                                      center: CGPoint(x: wet.midX, y: wet.midY), startRadius: 0, endRadius: br * 0.3))
             }
             // Its pustules breathe a sick amber, out of step.
             for j in 0..<3 {
@@ -858,6 +938,12 @@ struct SkyRenderer {
                        with: beamShade(o * a * breathe))
         }
         light.fill(Path(CGRect(x: c.x - w * 0.06, y: beamTop, width: w * 0.12, height: top - beamTop)), with: beamShade(0.55 * a * breathe))
+        for k in 0..<4 {                                                  // filaments wavering in it
+            let dx = w * CGFloat(0.16 * sin(t * (0.6 + 0.23 * Double(k)) + Double(k) * 1.9 + phase))
+            let flick = 0.5 + 0.5 * sin(t * (2.3 + 0.7 * Double(k)) + Double(k))
+            light.fill(Path(CGRect(x: c.x + dx - edge * 0.4, y: beamTop + (top - beamTop) * 0.25, width: edge * 0.8, height: (top - beamTop) * 0.75)),
+                       with: beamShade(0.18 * a * flick))
+        }
 
         // Aura round the spire.
         let auraR = h * 0.95
@@ -876,6 +962,41 @@ struct SkyRenderer {
                     .init(color: ink(core, 0.3 * a), location: 0), .init(color: ink(whiter(core, 0.5), 0.8 * a * breathe), location: 0.45),
                     .init(color: ink(core, 0.65 * a * breathe), location: 0.7), .init(color: ink(dawn, 0.3 * a), location: 1)]),
                     startPoint: CGPoint(x: c.x, y: top), endPoint: CGPoint(x: c.x, y: bottom)))
+
+        // The spire's half-width at a height (the armour's outline), and a stable per-index noise.
+        func halfWidth(_ y: CGFloat) -> CGFloat {
+            let y0 = top + h * 0.02, y3 = bottom - h * 0.01
+            if y <= upper { return gap + (w * 0.5 - gap) * max(0, (y - y0) / (upper - y0)) }
+            if y <= lower { return w * 0.5 + (w * 0.46 - w * 0.5) * (y - upper) / (lower - upper) }
+            return w * 0.46 + (gap - w * 0.46) * min(1, (y - lower) / (y3 - lower))
+        }
+        func noise(_ k: Int, _ salt: Double) -> Double { let v = sin(Double(k) * 12.9898 + salt * 78.233 + phase) * 43758.5453; return v - floor(v) }
+        // Shards of stone drifting round it: the ones behind it first, lit at the edge by its core.
+        func stones(front: Bool) {
+            guard h > 26 else { return }
+            for k in 0..<7 {
+                let ang = t * (0.09 + 0.025 * Double(k % 3)) + Double(k) * 0.898 + phase
+                guard (sin(ang) > 0) == front else { continue }
+                let ring = w * CGFloat(1.05 + 0.7 * noise(k, 1))
+                let sp = CGPoint(x: c.x + CGFloat(cos(ang)) * ring,
+                                 y: c.y + h * CGFloat(0.05 + 0.32 * noise(k, 2)) + CGFloat(sin(ang)) * ring * 0.22)
+                let sz = w * CGFloat(0.10 + 0.14 * noise(k, 3)) * (front ? 1 : 0.85)
+                var rock = ctx
+                rock.opacity = min(1, alpha) * (front ? 1 : 0.7)
+                rock.translateBy(x: sp.x, y: sp.y)
+                rock.rotate(by: .radians(t * (0.15 + 0.1 * noise(k, 4)) + Double(k)))
+                var shard = Path()
+                shard.addLines([CGPoint(x: -sz, y: -sz * 0.4), CGPoint(x: -sz * 0.2, y: -sz * 1.1), CGPoint(x: sz * 0.9, y: -sz * 0.5),
+                                CGPoint(x: sz * 0.7, y: sz * 0.6), CGPoint(x: -sz * 0.5, y: sz * 0.8)])
+                shard.closeSubpath()
+                rock.fill(shard, with: .linearGradient(Gradient(colors: [Color(red: 0.16, green: 0.17, blue: 0.24), Color(red: 0.04, green: 0.045, blue: 0.08)]),
+                                                       startPoint: CGPoint(x: sz, y: -sz), endPoint: CGPoint(x: -sz, y: sz)))
+                var rim = Path(); rim.addLines([CGPoint(x: -sz * 0.2, y: -sz * 1.1), CGPoint(x: sz * 0.9, y: -sz * 0.5), CGPoint(x: sz * 0.7, y: sz * 0.6)])
+                var lit = rock; lit.blendMode = .plusLighter
+                lit.stroke(rim, with: .color(ink(dawn, 0.45 * a * (front ? 1 : 0.5))), lineWidth: max(0.5, edge * 0.6))
+            }
+        }
+        stones(front: false)
 
         // The armour: two faceted halves, tapering to a point at each end, the seam between them.
         func half(_ s: CGFloat) -> Path {
@@ -918,6 +1039,69 @@ struct SkyRenderer {
             light.stroke(outer, with: .color(ink(whiter(dawn, 0.4), (s > 0 ? 0.42 : 0.2) * a)), lineWidth: edge * 0.8)
         }
 
+        // Its surface, up close: weathered plate (specks of grit and wear), bevelled seams lit on their
+        // upper lip, shadow gathering beside the burning seam, a cold specular streak down the lit
+        // face, and glyphs cut into each half that light in turn, as if read from top to bottom.
+        if h > 40 {
+            var grit = body
+            for k in 0..<Int(min(160, h * 1.2)) {
+                let y = top + h * CGFloat(0.06 + 0.88 * noise(k, 5))
+                let hw = halfWidth(y)
+                guard hw > gap * 2 else { continue }
+                let side: CGFloat = noise(k, 6) > 0.5 ? 1 : -1
+                let x = c.x + side * (gap + (hw - gap) * CGFloat(0.1 + 0.85 * noise(k, 7)))
+                let len = edge * CGFloat(0.8 + 2.4 * noise(k, 8))
+                let bright = noise(k, 9) > 0.6
+                grit.fill(Path(CGRect(x: x, y: y, width: len, height: edge * 0.55)),
+                          with: .color(bright ? Color(red: 0.42, green: 0.46, blue: 0.62, opacity: side > 0 ? 0.22 : 0.10)
+                                              : Color(red: 0, green: 0, blue: 0.02, opacity: 0.35)))
+            }
+        }
+        for s in [CGFloat(-1), 1] {
+            for f in [CGFloat(0.24), 0.40, 0.56, 0.78] {
+                let y = top + h * f, hw = halfWidth(y)
+                var lip = Path(); lip.move(to: CGPoint(x: c.x + s * gap * 1.5, y: y)); lip.addLine(to: CGPoint(x: c.x + s * hw * 0.97, y: y))
+                body.stroke(lip, with: .color(Color(red: 0, green: 0, blue: 0.02, opacity: 0.55)), lineWidth: edge * 0.9)
+                var upperLip = Path(); upperLip.move(to: CGPoint(x: c.x + s * gap * 1.5, y: y - edge * 0.7))
+                upperLip.addLine(to: CGPoint(x: c.x + s * hw * 0.97, y: y - edge * 0.7))
+                light.stroke(upperLip, with: .color(ink(whiter(dawn, 0.5), (s > 0 ? 0.07 : 0.03) * a)), lineWidth: edge * 0.5)
+            }
+            // Shadow beside the seam, where the plates fold in toward the core.
+            body.fill(half(s), with: .linearGradient(Gradient(stops: [
+                .init(color: Color(red: 0, green: 0, blue: 0.03, opacity: 0.55), location: 0), .init(color: .clear, location: 1)]),
+                startPoint: CGPoint(x: c.x + s * gap, y: c.y), endPoint: CGPoint(x: c.x + s * w * 0.2, y: c.y)))
+            // …and the core's light thrown back onto those inner faces.
+            light.fill(half(s), with: .linearGradient(Gradient(stops: [
+                .init(color: ink(dawn, 0.20 * a * breathe), location: 0), .init(color: .clear, location: 1)]),
+                startPoint: CGPoint(x: c.x + s * gap, y: c.y), endPoint: CGPoint(x: c.x + s * w * 0.12, y: c.y)))
+        }
+        light.fill(half(1), with: .linearGradient(Gradient(stops: [
+            .init(color: .clear, location: 0), .init(color: ink(whiter(dawn, 0.6), 0.14 * a), location: 0.5), .init(color: .clear, location: 1)]),
+            startPoint: CGPoint(x: c.x + w * 0.27, y: c.y), endPoint: CGPoint(x: c.x + w * 0.45, y: c.y)))
+        if h > 50 {
+            let run = (t * 0.35 + phase).truncatingRemainder(dividingBy: 1)         // the reading, top to bottom
+            for s in [CGFloat(-1), 1] {
+                for k in 0..<14 {
+                    let f = 0.16 + 0.68 * CGFloat(k) / 13
+                    let y = top + h * f
+                    let x = c.x + s * halfWidth(y) * 0.62
+                    let gw = w * CGFloat(0.05 + 0.06 * noise(k + (s > 0 ? 40 : 0), 10)), gh = h * 0.012
+                    var glyph = Path()
+                    switch Int(noise(k + (s > 0 ? 40 : 0), 11) * 4) {
+                    case 0: glyph.addRect(CGRect(x: x - gw / 2, y: y - gh, width: gw, height: gh * 2))
+                    case 1: glyph.move(to: CGPoint(x: x - gw / 2, y: y)); glyph.addLine(to: CGPoint(x: x + gw / 2, y: y))
+                            glyph.move(to: CGPoint(x: x, y: y - gh)); glyph.addLine(to: CGPoint(x: x, y: y + gh))
+                    case 2: glyph.move(to: CGPoint(x: x - gw / 2, y: y + gh)); glyph.addLine(to: CGPoint(x: x, y: y - gh))
+                            glyph.addLine(to: CGPoint(x: x + gw / 2, y: y + gh))
+                    default: glyph.addEllipse(in: CGRect(x: x - gw * 0.35, y: y - gh, width: gw * 0.7, height: gh * 2))
+                    }
+                    body.stroke(glyph, with: .color(Color(red: 0, green: 0, blue: 0.02, opacity: 0.6)), lineWidth: edge * 0.9)
+                    let lit = max(0, 1 - abs(Double(f) - run * 1.2 + 0.1) * 6)
+                    light.stroke(glyph, with: .color(ink(core, (0.10 + 0.6 * lit) * a * (s > 0 ? 1 : 0.7))), lineWidth: edge * 0.6)
+                }
+            }
+        }
+
         // Joints: plates seamed across, each with a fin standing out from the spire, lit at its edge.
         let joints: [CGFloat] = [0.30, 0.47, 0.64]
         for (k, f) in joints.enumerated() {
@@ -926,7 +1110,7 @@ struct SkyRenderer {
             let finOut = w * (k == 1 ? 0.30 : 0.18), finH = h * 0.05
             for s in [CGFloat(-1), 1] {
                 var seam = Path(); seam.move(to: CGPoint(x: c.x + s * gap, y: y)); seam.addLine(to: CGPoint(x: c.x + s * half, y: y))
-                light.stroke(seam, with: .color(ink(dawn, 0.30 * a)), lineWidth: edge * 0.7)
+                light.stroke(seam, with: .color(ink(dawn, 0.14 * a)), lineWidth: edge * 0.7)
                 var fin = Path()
                 fin.addLines([CGPoint(x: c.x + s * half, y: y - finH), CGPoint(x: c.x + s * (half + finOut), y: y - finH * 0.35),
                               CGPoint(x: c.x + s * (half + finOut), y: y + finH * 0.35), CGPoint(x: c.x + s * half, y: y + finH)])
@@ -938,6 +1122,8 @@ struct SkyRenderer {
                 light.stroke(tip, with: .color(ink(core, (0.35 + 0.5 * lit) * a)), lineWidth: edge * 1.1)
             }
         }
+
+        stones(front: true)
 
         // The tip burns where the beam leaves it.
         let hotR = max(3, h * 0.07)
