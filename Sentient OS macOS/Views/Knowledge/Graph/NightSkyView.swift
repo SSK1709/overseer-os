@@ -982,7 +982,8 @@ private final class SkyEventNSView: NSView {
             what = (contract.edits.isEmpty ? "It can read your notes but not change them."
                 : "It can read your notes and add Related links between them (recorded, undoable from History).") + " " + web
         }
-        let desktop = contract.display == .desktop ? " It also shows a small card on your desktop, updated each run." : ""
+        let desktop = (contract.display == .desktop ? " It also shows a small card on your desktop, updated each run." : "")
+            + (contract.browser.allowsOpening ? " " + contract.browser.label : "")
         let unreachable = AgentReach.outOfReach(contract)
         let warning = unreachable.isEmpty ? "" : "\n\nHeads up: its instructions ask it to "
             + unreachable.joined(separator: "; ") + ". It can't do that, and will say so in its report.\n"

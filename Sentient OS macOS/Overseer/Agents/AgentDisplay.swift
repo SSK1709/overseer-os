@@ -179,9 +179,15 @@ nonisolated enum AgentReach {
         if mentions([#"\b(set|add|create) (a |an )?(reminder|alarm|calendar event|event)\b"#, #"\bremind me\b"#]) {
             found.append("set reminders, alarms or calendar events (you do get a notification when each run ends)")
         }
+        if contract.engine == .sentient, !contract.browser.allowsOpening,
+           mentions([#"\bopen\b[^.\n]{0,40}\b(web ?sites?|web ?pages?|sites?|links?|urls?|tabs?)\b"#,
+                     #"\b(in|on) (my |a |the )?(web )?(browser|safari|chrome|firefox|arc)\b"#,
+                     #"\bopen https?://"#]) {
+            found.append("open websites in your browser (add browser: yes to the contract)")
+        }
         if contract.engine == .sentient,
            mentions([#"\b(save|write|export|create) (it |this |that |them )?(to|as|in) (a )?(file|folder|pdf|csv|~/|/)"#,
-                     #"\bopen (the )?(app|application|safari|chrome|finder)\b"#]) {
+                     #"\bopen (the )?(app|application|finder)\b"#]) {
             found.append("create files or open apps (only a Claude Code agent with edit access can write files)")
         }
         return found

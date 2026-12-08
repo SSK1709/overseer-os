@@ -320,6 +320,40 @@ nonisolated final class Calls: @unchecked Sendable {
         try fm.removeItem(at: vault.appendingPathComponent("Agents/Prayer.md"))
         try? fm.removeItem(at: vault.appendingPathComponent("Agents/Reports/Prayer.md"))
 
+        // browser: the run may ask for pages; Sentient checks them, opens the good ones, lists both.
+        nonisolated final class Opened: @unchecked Sendable { var urls: [URL] = [] }
+        let opened = Opened()
+        AgentRunner.openInBrowser = { opened.urls.append($0) }
+        try write("---\nweb: yes\nbrowser: aladhan.com\ndisplay: desktop\n---\nOpen today's prayer times page in my browser.\n", "Agents/Pages.md", in: vault)
+        let pagesAgent = OverseerAgentRegistry.contracts(root: vault).first { $0.name == "Pages" }!
+        check(pagesAgent.isValid && pagesAgent.browser == .sites(["aladhan.com"]) && AgentReach.outOfReach(pagesAgent).isEmpty,
+              "browser: a site list is a setting, and opening pages is then in reach")
+        runs2.approve(pagesAgent, now: mon8)
+        let asked: [[String: Any]] = [["url": "https://www.aladhan.com/prayer-times", "why": "today's times"],
+                                      ["url": "https://evil.example.com/login", "why": "x"],
+                                      ["url": "file:///etc/passwd", "why": "x"],
+                                      ["url": "https://user:pw@aladhan.com/", "why": "x"]]
+        let pageAnswer = String(decoding: try! JSONSerialization.data(withJSONObject: ["report": "Opened it.", "edits": [], "open": asked,
+            "display": ["title": "", "subtitle": "s", "items": []]]), as: UTF8.self)
+        let pageRun = await AgentRunner.run(pagesAgent, context: context, registry: runs2, now: mon8, model: fake(pageAnswer))
+        let pageReport = read(pagesAgent.reportPath, in: vault)
+        check(pageRun.ok && opened.urls.map(\.absoluteString) == ["https://www.aladhan.com/prayer-times"], "only the allowed page opens: \(opened.urls)")
+        check(pageReport.contains("**Opened in your browser:**") && pageReport.contains("(today's times)")
+              && pageReport.contains("evil.example.com isn't one of the sites") && pageReport.contains("only http and https")
+              && pageReport.contains("user name or password"), "the report lists what opened and what didn't")
+        check(calls.last?.schema.contains("\"open\"") == true && calls.last?.prompt.contains("OPENING WEB PAGES") == true
+              && calls.last?.prompt.contains("aladhan.com") == true, "its run is offered opening pages, with its sites")
+        check((try? JSONSerialization.jsonObject(with: Data(AgentRunner.schema(for: pagesAgent).utf8))) != nil
+              && AgentRunner.schema(for: pagesAgent).contains(#""required":["report","edits","display","open"]"#), "the schema with both is valid JSON")
+        opened.urls = []
+        _ = await AgentRunner.run(reader, context: context, registry: runs2, now: mon8,
+                                  model: fake(String(decoding: try! JSONSerialization.data(withJSONObject: ["report": "x", "edits": [], "open": asked]), as: UTF8.self)))
+        check(opened.urls.isEmpty && !AgentRunner.request(reader, root: vault, now: mon8).prompt.contains("OPENING WEB PAGES"),
+              "an agent without browser opens nothing, and isn't offered it")
+        AgentRunner.openInBrowser = { _ in }
+        try fm.removeItem(at: vault.appendingPathComponent("Agents/Pages.md"))
+        try? fm.removeItem(at: vault.appendingPathComponent("Agents/Reports/Pages.md"))
+
         runs2.approve(reader, now: mon8)
         let refusedAll = await AgentRunner.run(reader, context: context, registry: runs2, now: mon8,
                                                model: fake(answer("Nothing new.", [edit("overseer_link_notes", ["from": "Mira", "to": "Zed"])])))
@@ -599,6 +633,31 @@ nonisolated final class Calls: @unchecked Sendable {
             check(AgentReach.outOfReach(agent("", "Read my notes and tell me what's due this week.")).isEmpty, "a plain agent is fine")
             check(AgentContract.template(name: "X").contains("display: desktop"), "the template mentions it")
 
+            // browser
+            check(agent("browser: yes\n", "x").browser == .any && agent("browser: no\n", "x").browser == .none && agent("", "x").browser == .none
+                  && agent("browser: https://www.Aladhan.com/times, islamicfinder.org\n", "x").browser == .sites(["aladhan.com", "islamicfinder.org"]),
+                  "browser: yes, no, or sites")
+            check(agent("browser: maybe\n", "x").problems.contains("browser should be yes, no, or a list of sites like aladhan.com.")
+                  && agent("engine: claude-code\nbrowser: yes\n", "x").problems.contains("browser works only with Sentient's own engine.")
+                  && agent("engine: claude-code\nbrowser: no\n", "x").isValid, "browser is checked")
+            let only = AgentBrowserAccess.sites(["aladhan.com"])
+            check(AgentBrowser.refusal("https://api.aladhan.com/x", access: only) == nil && AgentBrowser.refusal("https://aladhan.com.evil.io/", access: only) != nil
+                  && AgentBrowser.refusal("https://notaladhan.com/", access: only) != nil, "subdomains count, look-alikes don't")
+            check(AgentBrowser.refusal("javascript:alert(1)", access: .any) != nil && AgentBrowser.refusal("mailto:a@b.c", access: .any) != nil
+                  && AgentBrowser.refusal("https://localhost/", access: .any) != nil && AgentBrowser.refusal("http://example.com/a?b=c", access: .any) == nil
+                  && AgentBrowser.refusal("https://example.com", access: .none) != nil, "only real http(s) sites")
+            let five = (1...5).map { AgentBrowser.Page(url: "https://example.com/\($0)", why: "") } + [AgentBrowser.Page(url: "https://example.com/1", why: "")]
+            let checked = AgentBrowser.check(five, access: .any)
+            check(checked.open.count == AgentBrowser.maxPages && checked.refused.count == 2, "at most \(AgentBrowser.maxPages) a run, each once")
+            check(AgentBrowser.pages(from: ["https://a.com", ["url": "https://b.com", "why": "B"], 7]) == [.init(url: "https://a.com", why: ""), .init(url: "https://b.com", why: "B")],
+                  "pages from the answer")
+            check(AgentReach.outOfReach(agent("", "Open the prayer times website in my browser.")).first?.contains("browser: yes") == true
+                  && AgentReach.outOfReach(agent("browser: yes\n", "Open the prayer times website in my browser.")).isEmpty, "asking to open a site is caught without browser")
+            check(AgentContract.template(name: "X").contains("browser: yes"), "the template mentions browser")
+            let opener = ObeliskCommand.parse(#"{"name":"Times Page","schedule":"daily 04:00","web":true,"link_notes":false,"engine":"sentient","folder":"","access":"read","instructions":"Open it.","desktop":false,"browser":true}"#)
+            check(opener?.browser == true && ObeliskCommand.contract(opener!).contains("browser: yes\n---") && ObeliskCommand.schema.contains("\"browser\""),
+                  "the obelisk can make an agent that opens pages")
+
             let draft = ObeliskCommand.parse(#"{"name":"Prayer Times","schedule":"daily 04:00","web":true,"link_notes":false,"engine":"sentient","folder":"","access":"read","instructions":"List today's prayer times.","desktop":true}"#)
             check(draft?.desktop == true && ObeliskCommand.contract(draft!).contains("display: desktop\n---"), "the obelisk can make a desktop agent")
             let cc = ObeliskCommand.parse(#"{"name":"Fixer","schedule":"manual","web":false,"link_notes":false,"engine":"claude-code","folder":"~/x","access":"edit","instructions":"Fix it.","desktop":true}"#)
@@ -616,7 +675,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     source.write_text(FIXTURE)
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
-                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentDisplay.swift"), str(APP / "Overseer/Agents/AgentRunStatus.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
+                    str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentDisplay.swift"), str(APP / "Overseer/Agents/AgentBrowser.swift"), str(APP / "Overseer/Agents/AgentRunStatus.swift"), str(APP / "Overseer/Agents/OverseerAgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
                     str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Agents/ObeliskCommand.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
@@ -659,6 +718,8 @@ for ok, label in [
     ("status(contract).isApproved" in _panels, "only approved, unpaused agents show a card"),
     ("AgentDesktopPanels.shared.refresh()" in _sched, "cards follow every change to an agent"),
     ("AgentReach.outOfReach(contract)" in _sky, "approving warns about what it can't do"),
+    ("contract.browser.label" in _sky, "approving says which pages it may open"),
+    ("AgentRunner.openInBrowser = " in _sched and "config.activates = false" in _sched, "pages open in the browser without taking focus"),
 ]:
     if not ok:
         raise SystemExit("FAIL: " + label)

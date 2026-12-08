@@ -25,6 +25,8 @@ nonisolated enum AgentRunner {
     static let runMarker = "<!-- agent run -->"
     /// Where desktop cards are kept (tests point it elsewhere).
     nonisolated(unsafe) static var displayFolder = AgentDisplay.folder
+    /// Opens a page in the default browser; AgentScheduler sets it (tests record instead).
+    nonisolated(unsafe) static var openInBrowser: @Sendable (URL) -> Void = { _ in }
 
     struct Request: Sendable {
         let prompt: String
@@ -49,6 +51,8 @@ nonisolated enum AgentRunner {
         let edits: [ProposedEdit]
         /// display: desktop agents: the card's content (its name and time are filled in after).
         var display: AgentDisplay? = nil
+        /// browser agents: the pages it asks to open, not yet checked.
+        var open: [AgentBrowser.Page] = []
     }
     struct Outcome: Sendable, Equatable {
         let ok: Bool
@@ -57,12 +61,17 @@ nonisolated enum AgentRunner {
         let refused: [String]
     }
 
-    /// The answer's schema for this contract: with `display` when it shows a desktop card.
+    /// The answer's schema for this contract: with `display` when it shows a desktop card, and
+    /// `open` when it may open web pages.
     static func schema(for contract: AgentContract) -> String {
-        guard contract.display == .desktop else { return schema }
+        var extra: [(key: String, property: String)] = []
+        if contract.display == .desktop { extra.append(("display", AgentDisplay.schemaProperty)) }
+        if contract.browser.allowsOpening { extra.append(("open", AgentBrowser.schemaProperty)) }
+        guard !extra.isEmpty else { return schema }
         return schema.replacingOccurrences(of: #""required":["report","edits"]}"#,
-                                           with: #""required":["report","edits","display"]}"#)
-            .replacingOccurrences(of: #""report":{"type":"string"},"#, with: #""report":{"type":"string"},"# + AgentDisplay.schemaProperty + ",")
+                                           with: #""required":["report","edits""# + extra.map { ",\"\($0.key)\"" }.joined() + "]}")
+            .replacingOccurrences(of: #""report":{"type":"string"},"#,
+                                  with: #""report":{"type":"string"},"# + extra.map { $0.property + "," }.joined())
     }
 
     static let schema = """
@@ -111,12 +120,13 @@ nonisolated enum AgentRunner {
         - report: Markdown for the user. Lead with what matters, keep it short, don't start with a heading,
           and refer to notes as [[Title]]. If there is nothing worth saying, say so in one line.
         - \(edits)
-        - You can only read, write this report\(contract.edits.isEmpty ? "" : " and propose the edits above")\(contract.display == .desktop ? " and fill in the desktop display" : ""). If your
+        - You can only read, write this report\(contract.edits.isEmpty ? "" : " and propose the edits above")\(contract.display == .desktop ? " and fill in the desktop display" : "")\(contract.browser.allowsOpening ? " and ask Sentient to open web pages" : ""). If your
           instructions ask for anything else (showing things on screen, sending messages, setting reminders,
-          creating files), do the rest and say at the top of the report, in one line, what you couldn't do.
-        \(contract.display == .desktop ? "\n" + AgentDisplay.promptSection + "\n" : "")
+          creating files, opening pages), do the rest and say at the top of the report, in one line, what you couldn't do.
+        \(contract.display == .desktop ? "\n" + AgentDisplay.promptSection + "\n" : "")\(contract.browser.allowsOpening ? "\n" + AgentBrowser.promptSection(contract.browser) + "\n" : "")
         Answer with JSON only: {"report": "...", "edits": [{"action": "...", "arguments": "{...}"}]\(contract.display == .desktop
-            ? #", "display": {"title": "...", "subtitle": "...", "items": [{"label": "...", "value": "...", "at": "HH:mm or empty"}]}"# : "")}.
+            ? #", "display": {"title": "...", "subtitle": "...", "items": [{"label": "...", "value": "...", "at": "HH:mm or empty"}]}"# : "")\(contract.browser.allowsOpening
+            ? #", "open": [{"url": "https://...", "why": "..."}]"# : "")}.
         """
     }
 
@@ -180,7 +190,8 @@ nonisolated enum AgentRunner {
             return nil
         }
         return Output(report: report.replacingOccurrences(of: runMarker, with: ""), edits: edits,
-                      display: AgentDisplay.from(obj["display"], name: "", updated: .distantPast))
+                      display: AgentDisplay.from(obj["display"], name: "", updated: .distantPast),
+                      open: AgentBrowser.pages(from: obj["open"]))
     }
 
     /// The report's first line as plain prose (no list marker, bold or wikilink brackets), for the
@@ -285,7 +296,10 @@ nonisolated enum AgentRunner {
                     ? (report.isEmpty ? nil : Output(report: report.replacingOccurrences(of: runMarker, with: ""), edits: []))
                     : parse(raw) else { throw AgentRunError.unreadable }
             let (applied, refused) = await apply(output.edits, contract: contract, context: context)
-            try await writeReport(contract, now: now, body: output.report, applied: applied, refused: refused, context: context)
+            let pages = contract.browser.allowsOpening ? AgentBrowser.check(output.open, access: contract.browser) : (open: [], refused: [])
+            let body = output.report + AgentBrowser.reportLines(output.open, opened: pages.open, refused: pages.refused)
+            try await writeReport(contract, now: now, body: body, applied: applied, refused: refused, context: context)
+            for url in pages.open { openInBrowser(url) }
             if contract.display == .desktop, var card = output.display {
                 card.name = contract.name
                 card.updated = Date()

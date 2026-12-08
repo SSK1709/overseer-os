@@ -15,6 +15,7 @@
 //  Started from AppState.startAfterHome. Doc: Overseer/Agents/Documentation - Agents.md
 //
 
+import AppKit
 import Foundation
 import Observation
 
@@ -49,6 +50,8 @@ import Observation
 
     func start() {
         guard timer == nil else { return }
+        // browser agents: their pages open in the default browser, in the background.
+        AgentRunner.openInBrowser = { url in Task { @MainActor in AgentScheduler.openPage(url) } }
         let saved = AgentRunStatus.loadQueue(Self.queueFile)
         if !saved.isEmpty {
             queue = saved
@@ -416,6 +419,16 @@ import Observation
 
     /// Your own Claude Code, headless, in the agent's folder: your login, settings, MCP servers and
     /// skills, with only the tools its access allows. Its session is kept like any other.
+    /// Opens an agent's page without pulling the browser in front of what you're doing.
+    static func openPage(_ url: URL) {
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        NSWorkspace.shared.open(url, configuration: config) { _, error in
+            if let error { Log("Agents: couldn't open a page \(ErrorLabel(error))") }
+        }
+        Log("Agents: opened a page in the browser")
+    }
+
     static func runClaudeCode(_ request: AgentRunner.Request) async throws -> String {
         guard let binary = ClaudeCLI.locateBinary() else { throw AgentRunError.claudeCode("isn't installed on this Mac") }
         let out = try await CodexCLI.executeAsync(binary: binary, args: AgentRunner.claudeCodeArguments(request), stdinText: request.prompt,

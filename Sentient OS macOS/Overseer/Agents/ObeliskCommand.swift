@@ -27,6 +27,7 @@ nonisolated enum ObeliskCommand {
         var access: AgentAccess
         var instructions: String
         var desktop = false              // display: desktop
+        var browser = false              // browser: yes
     }
 
     static let maxRequest = 2000
@@ -35,8 +36,8 @@ nonisolated enum ObeliskCommand {
     {"type":"object","additionalProperties":false,"properties":{\
     "name":{"type":"string"},"schedule":{"type":"string"},"web":{"type":"boolean"},"link_notes":{"type":"boolean"},\
     "engine":{"type":"string","enum":["sentient","claude-code"]},"folder":{"type":"string"},\
-    "access":{"type":"string","enum":["read","edit","full"]},"instructions":{"type":"string"},"desktop":{"type":"boolean"}},\
-    "required":["name","schedule","web","link_notes","engine","folder","access","instructions","desktop"]}
+    "access":{"type":"string","enum":["read","edit","full"]},"instructions":{"type":"string"},"desktop":{"type":"boolean"},"browser":{"type":"boolean"}},\
+    "required":["name","schedule","web","link_notes","engine","folder","access","instructions","desktop","browser"]}
     """
 
     static func prompt(_ request: String, existing: [String], now: Date, timeZone: TimeZone = .current) -> String {
@@ -60,6 +61,8 @@ nonisolated enum ObeliskCommand {
           For sentient, "read".
         - desktop: true if the user wants the result shown on their desktop or screen (a small card Sentient
           keeps on the desktop). Only with engine "sentient".
+        - browser: true if the user wants it to open a website or page in their browser. Only with engine
+          "sentient".
         - instructions: the agent's brief, written to the agent in the second person, 3 to 8 sentences:
           what to look at, what to produce, what to leave out. Plain text, no Markdown headings.
 
@@ -69,7 +72,7 @@ nonisolated enum ObeliskCommand {
         >>>
 
         Answer with JSON only: {"name": "...", "schedule": "...", "web": false, "link_notes": false,
-        "engine": "sentient", "folder": "", "access": "read", "instructions": "...", "desktop": false}.
+        "engine": "sentient", "folder": "", "access": "read", "instructions": "...", "desktop": false, "browser": false}.
         """
     }
 
@@ -106,7 +109,8 @@ nonisolated enum ObeliskCommand {
         return Draft(name: name, schedule: schedule, web: obj["web"] as? Bool ?? false,
                      edits: engine == .sentient && (obj["link_notes"] as? Bool ?? false),
                      engine: engine, folder: folder, access: access, instructions: instructions,
-                     desktop: engine == .sentient && (obj["desktop"] as? Bool ?? false))
+                     desktop: engine == .sentient && (obj["desktop"] as? Bool ?? false),
+                     browser: engine == .sentient && (obj["browser"] as? Bool ?? false))
     }
 
     /// The contract file for a draft.
@@ -119,6 +123,7 @@ nonisolated enum ObeliskCommand {
             lines.append("access: \(d.access.rawValue)")
         }
         if d.desktop { lines.append("display: desktop") }
+        if d.browser { lines.append("browser: yes") }
         lines += ["---", "# \(d.name)", "", d.instructions]
         return lines.joined(separator: "\n") + "\n"
     }

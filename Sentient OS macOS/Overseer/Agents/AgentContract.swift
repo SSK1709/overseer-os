@@ -16,6 +16,7 @@
 //      folder: ~/Desktop/Attendance    claude-code only: where it works (default: the knowledge base)
 //      access: read                    claude-code only: read (default) · edit · full
 //      display: desktop                none (default) · desktop: a card on your desktop (sentient only)
+//      browser: yes                    no (default) · yes · aladhan.com, …: pages it may open (sentient only)
 //      ---
 //      # Morning Brief
 //      Read what changed overnight and write me a short brief…
@@ -165,6 +166,7 @@ nonisolated struct AgentContract: Sendable, Equatable {
     var folder: String? = nil        // claude-code: its working folder, ~ expanded; nil = the knowledge base
     var access: AgentAccess = .read  // claude-code: its tools
     var display: AgentDisplayPlace = .none
+    var browser: AgentBrowserAccess = .none
     let hash: String                 // SHA-256 of the whole file: what the user approves
     let problems: [String]           // anything that keeps it from running, in plain words
 
@@ -199,7 +201,7 @@ nonisolated struct AgentContract: Sendable, Equatable {
             problems.append("It has no contract: start the file with a --- block (schedule, edits).")
         }
 
-        let known: Set<String> = ["schedule", "edits", "web", "system", "engine", "folder", "access", "display"]
+        let known: Set<String> = ["schedule", "edits", "web", "system", "engine", "folder", "access", "display", "browser"]
         for key in fields.keys.sorted() where !known.contains(key) { problems.append("Unknown setting “\(key)”.") }
 
         var schedule = AgentSchedule.manual
@@ -250,13 +252,18 @@ nonisolated struct AgentContract: Sendable, Equatable {
             if let d = AgentDisplayPlace(rawValue: raw) { display = d } else { problems.append("display should be none or desktop.") }
             if display == .desktop && engine == .claudeCode { problems.append("display: desktop works only with Sentient's own engine.") }
         }
+        var browser = AgentBrowserAccess.none
+        if let raw = fields["browser"] {
+            if let b = AgentBrowserAccess(raw) { browser = b } else { problems.append("browser should be yes, no, or a list of sites like aladhan.com.") }
+            if browser.allowsOpening && engine == .claudeCode { problems.append("browser works only with Sentient's own engine.") }
+        }
         let system = fields["system"].map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? defaultSystem
         let instructions = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if instructions.isEmpty { problems.append("It has no instructions below the contract.") }
         if SkyEntityKind.agent.identity(name) == nil { problems.append("Its file name needs letters or digits.") }
         return AgentContract(name: name, url: url, path: path, schedule: schedule, edits: edits, web: web,
                              system: system, instructions: instructions, engine: engine, folder: folder, access: access,
-                             display: display, hash: hash(text), problems: problems)
+                             display: display, browser: browser, hash: hash(text), problems: problems)
     }
 
     /// The file a new agent starts as.
@@ -277,6 +284,7 @@ nonisolated struct AgentContract: Sendable, Equatable {
         Schedules: manual · hourly · every 6 hours · daily 09:00 · weekdays 08:30 · weekly mon 09:00
         Edits it may make: link_notes (add a Related link between two notes)
         To show its result on your desktop as a small card, add: display: desktop
+        To let it open web pages in your browser, add: browser: yes (or browser: site.com, other.org)
         To have your Claude Code do the work instead (your login, MCP servers and skills), add:
           engine: claude-code   folder: ~/path/to/work/in   access: read · edit · full
         (full lets it run commands unattended; edits don't apply to it)
