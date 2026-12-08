@@ -178,7 +178,7 @@ its first line is its title, and a note left empty is discarded. Right-click a r
 note's toolbar) to pin or delete; delete moves it to the macOS Trash as a recorded change. Each is a
 Markdown file in the vault's `Quick Notes/` folder (`QuickNotes.swift`; a pin is `pinned: true`
 frontmatter). They're vault notes (the reader, search and Sidekick see them) but stay out of the sky
-and the Derelict, and knowledge updates keep the folder as it is (`AgentRegistry.preservedFolders`).
+and the Derelict, and knowledge updates keep the folder as it is (`OverseerAgentRegistry.preservedFolders`).
 Sidekick adds to them with `overseer_add_note` (below). Opening the obelisk closes the drop-down.
 
 **Insights.** Under Quick Notes sits an "Insights" capsule with how many suggestions are waiting; it

@@ -149,7 +149,9 @@ When sharing is on, the note remains in the guide header; there is no separate f
 support-only operation with no UI.
 
 **System.** The second-last sidebar item, above Permissions & Help under Support. Updates appear first, followed by privacy
-controls and the danger-zone Reset and Uninstall controls.
+controls and the danger-zone Reset and Uninstall controls. Overseer adds **Sentient OS updates** right after
+Updates (`SentientUpdatesGroup`): where merging new Sentient OS releases into the fork stands, Check now / Install
+now / Try again / Open in Claude Code, and the automatic switch. See `Overseer/Updates/Documentation - Sentient Updates.md`.
 Crash reports and extended analytics retain their saved preferences, live callbacks, core-analytics
 disclosure, and Privacy Policy sheet.
 Invite friends is a persistent sidebar-footer action with the existing invitation controls in a sheet.

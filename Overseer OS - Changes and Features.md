@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (Workspaces).
+Last updated: 8 December 2026 (Sentient OS 3.2.4 merged; Sentient OS updates).
 
 ---
 
@@ -30,8 +30,9 @@ Last updated: 8 December 2026 (Workspaces).
 14. [Knowledge insights](#14-knowledge-insights)
 15. [Session memory and Welcome back](#15-session-memory-and-welcome-back)
 16. [Workspaces](#16-workspaces)
-17. [Still to build](#17-still-to-build)
-18. [How changes are made and checked](#18-how-changes-are-made-and-checked)
+17. [Sentient OS updates](#17-sentient-os-updates)
+18. [Still to build](#18-still-to-build)
+19. [How changes are made and checked](#19-how-changes-are-made-and-checked)
 
 The letters in brackets (A to K) refer to the ideas in the "Overseer OS Direction" plan.
 
@@ -51,7 +52,14 @@ same Mac without fighting over permissions or background helpers.
   alongside the official one instead of being rejected by it. If macOS has the helper approved but
   pinned to an older signature (it then fails every launch), setup re-registers it once.
 - **Auto-update is off:** Sparkle updates are disabled, so an official update can never replace the
-  fork.
+  fork. New Sentient OS releases are merged into the fork's source instead (section 17).
+- **Sentient OS 3.2.4 is merged in** (8 December 2026), bringing Sentient OS's Agent Watch: Home's
+  Agents drop-down watches the Claude Code and Codex sessions you're running and can answer for
+  ones you hand over. Two fork changes came with it:
+  - The fork's own agent registry is now `OverseerAgentRegistry`, since Agent Watch brings an
+    `AgentRegistry` of its own (section 11's agents and Agent Watch are different features).
+  - Agent Watch's hooks go into your Claude Code settings (`~/.claude/settings.json`) only when you
+    press Install in Home's Agents drop-down. Upstream adds them at launch without asking.
 
 ### How to use it
 Nothing to do. After every change the build is deployed to `build/Sentient OS.app` and checked:
@@ -61,7 +69,6 @@ scheduled, and the login item enabled.
 ### Possible next steps
 - A Settings line showing the fork's version and the commit it was built from.
 - A one-click "check permissions" in Settings that runs the same checks as the deploy.
-- A way to pull in upstream Sentient changes with a summary of what they touch.
 
 ---
 
@@ -109,7 +116,7 @@ the black hole itself. Every `[[wikilink]]` between notes is a thread of light.
   sounds are decoded off the main thread. The animated rim round the Knowledge toolbar door is
   drawn by the GPU (`.drawingGroup()`); painted on the CPU it took about a ninth of the main thread
   and dropped frames while zooming in and out. A DEBUG zoom bench and
-  `Scripts/profile_starchart_zooms.sh` profile zooms on demand (see section 18).
+  `Scripts/profile_starchart_zooms.sh` profile zooms on demand (see section 19).
 - **Sound design.** Entering, leaving, zooming in and out, hovering, opening and selecting each
   have their own sound, and music loops while you're there (paused when Sentient is in the
   background).
@@ -375,6 +382,9 @@ the threads. Under Reduce Motion the look applies without animation.
 *(E: autonomous agents)*
 
 ### What it is
+Not to be confused with Sentient OS's Agent Watch (Home's Agents drop-down, merged in 3.2.4), which
+watches coding agents you're already running. These are agents Sentient itself runs on a schedule.
+
 An agent is a Markdown file, `Agents/<Name>.md`, that runs on a schedule. The frontmatter is its
 contract; the body is its instructions, written as you'd brief a person.
 
@@ -628,7 +638,63 @@ project in the Starchart. Save the Mac as it is, and bring it all back later in 
 
 ---
 
-## 17. Still to build
+## 17. Sentient OS updates
+*(the "pull in upstream changes" step from section 1)*
+
+### What it is
+Overseer keeps up with Sentient OS by itself. Once a day it looks for a new Sentient OS release,
+merges it into the fork, builds it and runs the tests, all off to the side without touching your
+checkout. When everything passes, it installs the update the next time you leave the Mac alone.
+When anything goes wrong (a conflict, a failed build, a failing test, a failed permission check
+after installing), it writes a report and opens Claude Code on it, in this project's chat, to fix.
+
+### How to use it
+- **Settings → System → Sentient OS updates** shows where it stands ("Up to date with Sentient OS
+  3.2.4 (build 31)", "ready to install", "needs a fix") and when it last checked. Buttons:
+  **Check now**; **Install now** when an update is ready; **Open in Claude Code** and **Try again**
+  when there's a problem; links to the report and the log.
+- **Update automatically** is on by default. Off, nothing runs unless you press Check now.
+- A notification says when an update is ready, installed, or needs a fix.
+- When Claude Code opens on a problem it says what broke, fixes it in the update's own worktree,
+  runs the tests, commits, and finishes with `Scripts/overseer_update.sh install`. It runs in
+  Terminal with your usual Claude Code permissions, so you approve what it does.
+- From a terminal: `Scripts/overseer_update.sh check | run | install | handoff`.
+
+### How it works
+- **Check and merge (`run`):** fetches Sentient OS (the `upstream` remote). If `custom` already has
+  it, that's "up to date". Otherwise it creates a branch `sync/sentient-<version>` from `custom`, in a
+  worktree under Application Support/SentientOS/Updates, and merges Sentient OS into it.
+- **Build and test:** builds the app there, then runs the fork's suites
+  (`Scripts/overseer_test_suites.txt`) and every Sentient OS suite the update changed. Suites that
+  were already failing on the fork (`Scripts/overseer_known_test_failures.txt`, currently 4
+  Sentient OS suites that can't see Overseer's code) and suites that need arguments don't block.
+- **Install:** only when `custom` is checked out with nothing uncommitted (otherwise it waits), and
+  automatically only after 10 minutes with no keyboard or mouse and Sentient idle, because it quits
+  and relaunches the app. It fast-forwards `custom` to the merge, moves `main` to Sentient OS's
+  latest, and runs `Scripts/overseer_deploy.sh`, which installs the app and checks the signature,
+  Team ID, wake helper, 3:00 wake and login item. If `custom` moved on since the merge, it merges
+  again first.
+- **Problems:** the merge stays where it stopped, `custom` and the installed app aren't touched
+  (except a failed check after installing, which says so), and `problem.md` lists what failed with
+  the errors, the Sentient OS commits and the paths. Then Claude Code is opened in Terminal,
+  resuming the chat in `Updates/claude-session` (this project's chat) with the report. If that chat
+  is open in the Claude app right now, a forked copy is resumed instead, with all its context, so
+  the two don't write to one transcript. Later automatic runs leave a problem alone until it's
+  fixed or Sentient OS moves on again; Try again starts over.
+- **Safe to leave running:** one run at a time; the script runs detached so the relaunch during an
+  install doesn't cut it off; it never pushes anywhere and never uses Sparkle.
+
+### Possible next steps
+- A summary of what each update touches (files, the fork's areas affected) in the ready
+  notification, before it installs.
+- Fix the 4 known-failing Sentient OS suites so the gate covers them too.
+- Run Claude Code's fix unattended overnight (headless, limited to the worktree) and only ask you to
+  review, rather than waiting in Terminal.
+- Roll back: keep the previous build so a bad update can be undone in one click.
+
+---
+
+## 18. Still to build
 
 From the direction plan:
 
@@ -642,7 +708,7 @@ Smaller pieces the plan also suggested: drop to file, emergent projects, context
 
 ---
 
-## 18. How changes are made and checked
+## 19. How changes are made and checked
 
 Every change follows the same routine:
 
@@ -657,8 +723,9 @@ Every change follows the same routine:
    | `Scripts/test_knowledge_insights.py` | Knowledge insights and related notes |
    | `Scripts/test_session_memory.py` | Session memory and Welcome back |
    | `Scripts/test_workspaces.py` | Workspaces |
+   | `Scripts/test_overseer_updates.py` | Sentient OS updates (the script run against throwaway repositories) |
 
-2. **Deploy** to `build/Sentient OS.app` and **verify permissions**: code signature, designated
+2. **Deploy** to `build/Sentient OS.app` with `Scripts/overseer_deploy.sh` and **verify permissions**: code signature, designated
    requirement, Team ID, wake helper running and armed, 3:00 wake scheduled, login item enabled.
 3. **Check it in the app** where possible.
 4. **Commit** the code and the docs separately. Each area also has a detailed technical document

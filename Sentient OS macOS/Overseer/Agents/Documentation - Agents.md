@@ -87,7 +87,7 @@ agent back to "Waiting for your approval". Pause and Resume are on the same menu
 asking, and reads "Denied"; Approve… is still offered, and any change to the file asks again
 (`AgentState.deniedHash`, `AgentStanding.denied`). **Delete Agent…** (every agent) deletes the
 contract as a recorded change and forgets its state (`AgentScheduler.deleteAgent`,
-`AgentRegistry.forget`); the Chronicle keeps the file, so it drifts to the Derelict and can be
+`OverseerAgentRegistry.forget`); the Chronicle keeps the file, so it drifts to the Derelict and can be
 reborn there, asking for approval again. Its reports stay.
 
 Agent state lives outside the vault, in `~/Library/Application Support/<Sentient>/Agents/state.json`:
@@ -111,7 +111,7 @@ more than 6 hours (the Mac was off or asleep) is skipped rather than run late.
 
 ## Through knowledge base updates
 
-`VaultGenerator.swapStagingIntoVault` calls `AgentRegistry.preserve` next to
+`VaultGenerator.swapStagingIntoVault` calls `OverseerAgentRegistry.preserve` next to
 `WritingStyle.preserve`: the staged `Agents/` folder is replaced by the live one before the swap,
 so a build or nightly update can neither change, add nor delete an agent or a report. `Overseer Projects/` is kept the same way.
 
@@ -206,14 +206,14 @@ An iOS app for discovering cafes. Mentioned in [[Shayaan Khan CV and Professiona
 `system` is the solar system it joins (default `Projects`); `status` leads the hover card, then the
 body's first line. Every `[[wikilink]]` to a known note threads the project to it. The file is shown
 as the project, and opening the project opens it. `Overseer Projects/` is kept through updates
-like `Agents/` (`AgentRegistry.preservedFolders`).
+like `Agents/` (`OverseerAgentRegistry.preservedFolders`).
 
 ## Files
 
 | File | Role |
 |---|---|
 | `AgentContract.swift` | Schedules (parse, next time, label) and contract parsing; the template. No I/O. |
-| `AgentRegistry.swift` | Finds contracts, keeps state, approval by hash, status, due, `preserve`. |
+| `OverseerAgentRegistry.swift` | Finds contracts, keeps state, approval by hash, status, due, `preserve`. |
 | `AgentRunner.swift` | One run: prompt, schema, parse, granted edits, report note, state. The model is passed in. Claude Code's prompt and command line. |
 | `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call and Claude Code run. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
