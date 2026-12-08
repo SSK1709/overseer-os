@@ -101,6 +101,33 @@ launch. One agent runs at a time, and only while nothing else is using the model
 knowledge base: Sidekick idle, no knowledge update loading, processing, preparing or stopping, and
 the editor not holding an edit. "Run Now" queues the agent behind that same check.
 
+## Seeing a run (Run Now to report)
+
+`AgentScheduler.card` (an `AgentRunCard`, `AgentRunStatus.swift`) is what you see of the latest run,
+asked for or scheduled:
+
+- **Waiting:** from the moment Run Now is pressed, with the first thing in the way
+  (`AgentScheduler.blockers`, worded by `AgentRunStatus.reason`): another agent ("“Brief”"), the
+  obelisk's inscription, reading your notes for insights, Sidekick's task, the knowledge update, or
+  the note you're editing: "Starts when Sidekick's task finishes." While anything waits, the
+  scheduler rechecks every 3 s instead of every minute.
+- **Running**, with a clock, and where the report goes.
+- **Finished**, with the report's first line, or **Didn't finish** with the reason. Run Now on an
+  agent that can't run (not approved, paused, its file gone) ends here at once, saying why.
+
+The card is drawn at the top of the Starchart by `AgentRunBanner` (Cancel while waiting, Open
+report or Show agent after; closes itself 10 minutes after finishing). The agent's body pulses
+while it waits or runs (`KnowledgeView` adds it to the sky's attention). The right-click menu says
+"Waiting to run…" with Cancel Run, and the obelisk's row "Waiting to run…".
+
+When a run ends, `Notify.overseer` posts a notification ("Daily Prayer Times finished" and the
+first line); clicking it opens the report in Knowledge. Overseer's notifications carry the
+`overseerOpen` key, so they show as banners even while Sentient is in front.
+
+The Run Now queue is kept in `Application Support/SentientOS/Agents/queue.json` (each name once;
+removed when empty), so a restart doesn't drop a request: it comes back as "waiting for Sentient's
+startup" and runs at the first check.
+
 The same tick also writes the obelisk's inscription when its agents changed, and reads the
 knowledge base for insights (`readInsightsIfDue`: at most every 6 hours, only when the notes
 changed; Refresh in the Insights drop-down asks now), each as one model run behind the same lock.
@@ -122,7 +149,7 @@ note is shown as the agent rather than as a second body, and report notes (`Agen
 left out of the sky entirely (`SkyGraph.build`): one body per agent. Reports open from the Reader. The hover card shows
 where it stands (waiting for approval, next run, paused, runs when you ask, needs fixing) and the
 last report's first line. Opening an agent opens its contract. Right-click: Approve…, Run Now,
-Pause, Resume, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
+Pause, Resume, "Waiting to run…" with Cancel Run, or "Running now…" while it runs; on empty sky, "New Agent…" creates a contract from
 the template and opens it.
 
 An agent waiting for approval pulses (`SkyNode.needsAttention`, from the entity; `SkyRenderer`
@@ -215,7 +242,9 @@ like `Agents/` (`OverseerAgentRegistry.preservedFolders`).
 | `AgentContract.swift` | Schedules (parse, next time, label) and contract parsing; the template. No I/O. |
 | `OverseerAgentRegistry.swift` | Finds contracts, keeps state, approval by hash, status, due, `preserve`. |
 | `AgentRunner.swift` | One run: prompt, schema, parse, granted edits, report note, state. The model is passed in. Claude Code's prompt and command line. |
-| `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call and Claude Code run. |
+| `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call and Claude Code run, the run card and the Run Now queue. |
+| `AgentRunStatus.swift` | What you see of a run: the card's phases and wording, what it waits for, the notification, the queue on disk. No UI. |
+| `../../Views/Knowledge/Graph/AgentRunBanner.swift` | The card at the top of the Starchart. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
 | `OutsideAgentSource.swift` | Agents already running outside Sentient, look-only. |
 | `ObeliskCommand.swift` | Command the Obelisk: the prompt, schema and checks that turn your words into a contract. |
@@ -236,6 +265,8 @@ nothing in `Agents/`, the 10-edit limit, failures, re-approval after an edit, th
 agents from a fixture home (scripts, app helpers left out, disabled jobs, routines, tasks), the obelisk
 (members, fingerprint, fallback, cache, prompt, parsing, its body, its panel), the Claude Code engine
 (contract settings and problems, request, prompt, flags per access, result parsing, a run, a missing
-folder), attention on waiting agents, and projects.
+folder), attention on waiting agents, projects, and what you see of a run (the card's phases and
+wording, what it waits for, the notification, how long a finished card stays, the queue on disk),
+plus source checks on its wiring.
 `Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent, and that
 the obelisk's system holds still beyond the disk while the others turn.

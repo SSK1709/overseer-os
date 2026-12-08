@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (Sentient OS 3.2.4 merged; Sentient OS updates).
+Last updated: 8 December 2026 (seeing an agent run).
 
 ---
 
@@ -417,6 +417,12 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   what it may do. Any later change to the file asks for approval again.
 - **Run, pause, resume, deny, delete:** the same right-click menu. Deny declines that exact version;
   Delete moves it to the Derelict, where it can be reborn.
+- **Watch a run:** after **Run Now**, a card at the top of the Starchart follows it: **Waiting to
+  run** and what it's waiting for ("Starts when Sidekick's task finishes"), with Cancel; **Running**
+  with a clock; then **Finished** with the first line of what it found and **Open report**, or
+  **Didn't finish** and why. The agent pulses in the sky meanwhile. When it ends you also get a
+  notification (even with Sentient in front); clicking it opens the report. Scheduled runs show the
+  same way.
 - **Read its reports:** `Agents/Reports/<Name>.md`, newest run first (last 20 runs), from the reader
   or the obelisk panel.
 
@@ -429,6 +435,9 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   no commands, `full` allows anything unasked (the approval dialog warns in red).
 - **Scheduling:** checked every minute; one job at a time, only while Sidekick, the knowledge
   update and the editor are idle. A run missed by more than 6 hours (Mac off or asleep) is skipped.
+- **Run Now** waits behind the same rule, rechecked every 3 seconds while it waits, and is kept on
+  disk, so quitting or restarting Sentient no longer loses it. Run Now on an agent that can't run
+  (not approved, paused) now says so instead of doing nothing.
 - **Approval** is of the exact file (its SHA-256). Agent state lives outside the vault and is erased
   by Factory Reset. Knowledge updates can never change, add or delete an agent.
 - **In the sky:** agents orbit the obelisk (or their own system); waiting ones pulse and chime;
@@ -438,7 +447,8 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 - More grantable edits (add a quick note, add to a note) as reversible actions.
 - Agents triggered by events (a note changed, you came back) rather than only time.
 - A per-agent run history with timings and failures.
-- Notifications for agent results you'd want to see right away.
+- Show a waiting or running agent outside the Starchart too (Home's top bar, or the notch).
+- Let a contract choose whether its runs notify (`notify: no` for quiet daily agents).
 
 ---
 
