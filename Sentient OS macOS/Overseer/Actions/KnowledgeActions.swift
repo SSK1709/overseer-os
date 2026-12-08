@@ -3,7 +3,7 @@
 //  Sentient OS macOS
 //
 //  The first Overseer actions: showing notes in the Starchart, reading the Chronicle,
-//  and two small, recorded changes (restore a version, link two notes). Every change goes through
+//  and small, recorded changes (restore a version, link two notes, add a note). Every change goes through
 //  `Chronicle.recordChange`, so the user can see it in History and undo it there.
 //  Doc: Overseer/Documentation - Overseer (Actions).md
 //
@@ -11,7 +11,7 @@
 import Foundation
 
 nonisolated enum KnowledgeActions {
-    static let all: [OverseerAction] = [showNotes, openHistory, openReview, changes, noteHistory, restoreNote, linkNotes]
+    static let all: [OverseerAction] = [showNotes, openHistory, openReview, changes, noteHistory, restoreNote, linkNotes, addNote]
 
     private static var noteProperty: [String: Any] { ["type": "string", "minLength": 1, "maxLength": 500,
         "description": "A vault-relative path such as \"Projects/Atlas.md\", or a note's exact title."] }
@@ -181,5 +181,68 @@ nonisolated enum KnowledgeActions {
             if linked { await context.ui.vaultChanged() }
             return try OverseerJSON.encode(["from": from.path, "to": to.path, "linked": linked,
                                             "already_linked": !linked, "link": "[[\(target)]]"])
+        })
+
+    /// Folders a new solar-system note may not go in: agents' contracts and the Quick Notes list.
+    static let reservedFolders = ["agents", QuickNotes.folder.lowercased()]
+
+    static let addNote = OverseerAction(
+        name: "overseer_add_note", risk: .reversible,
+        summary: "Add a new note for the user. kind \"quick\" puts it in their Quick Notes (a Notes-app-style list on the Starchart; the first line is its title). kind \"solar_system\" writes it as \"<system>/<title>.md\", a note in a solar system of the Starchart. Recorded in the Chronicle and undoable from History. Only when the user asked for a note, and only once they have said which kind.",
+        properties: { [
+            "kind": ["type": "string", "enum": ["quick", "solar_system"], "description": "Which the user chose."],
+            "text": ["type": "string", "minLength": 1, "maxLength": 20000, "description": "The note's body, Markdown."],
+            "title": ["type": "string", "minLength": 1, "maxLength": 120, "description": "Its title: the file name of a solar_system note; for a quick note, its first line (optional)."],
+            "system": ["type": "string", "minLength": 1, "maxLength": 200, "description": "For solar_system: its folder (vault-relative, e.g. \"Projects\"); an existing one where it fits."],
+        ] },
+        required: ["kind", "text"],
+        perform: { data, context in
+            let arguments = try OverseerArguments(data, allowed: ["kind", "text", "title", "system"])
+            let kind = try arguments.string("kind", max: 20)
+            let text = try arguments.string("text", max: 20000)
+            let title = try arguments.optionalString("title", max: 120)
+            guard await !context.ui.editorBusy else { throw OverseerActionError.editorBusy }
+            switch kind {
+            case "quick":
+                var body = text
+                if let title, QuickNotes.title(text) != title { body = title + "\n\n" + text }
+                let note: QuickNotes.Note
+                do { note = try context.chronicle.recordChange(root: context.root, reason: .agent) { try QuickNotes.create(body, root: context.root) } }
+                catch { throw OverseerActionError.failed(error.localizedDescription) }
+                await context.ui.vaultChanged()
+                return try OverseerJSON.encode(["kind": "quick", "added": true, "title": note.title,
+                                                "path": QuickNotes.folder + "/" + note.url.lastPathComponent,
+                                                "where": "Quick Notes (the drop-down on the Starchart)"])
+            case "solar_system":
+                guard let title else { throw OverseerActionError.arguments("a solar_system note needs a title") }
+                guard let system = try arguments.optionalString("system", max: 200) else {
+                    throw OverseerActionError.arguments("a solar_system note needs a system (its folder)")
+                }
+                let name = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let parts = system.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+                guard !name.isEmpty, !name.hasPrefix("."), !parts.isEmpty,
+                      parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }),
+                      !reservedFolders.contains(parts[0].lowercased()) else {
+                    throw OverseerActionError.arguments("use a plain title and a solar system folder in the vault (not Agents or Quick Notes)")
+                }
+                let path = parts.joined(separator: "/") + "/" + name + ".md"
+                let url = context.root.appendingPathComponent(path)
+                guard !FileManager.default.fileExists(atPath: url.path) else {
+                    throw OverseerActionError.arguments("a note already exists at \(path); pick another title")
+                }
+                let body = text.hasPrefix("# ") ? text : "# \(name)\n\n" + text
+                do {
+                    try context.chronicle.recordChange(root: context.root, reason: .agent) {
+                        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try (body.hasSuffix("\n") ? body : body + "\n").write(to: url, atomically: true, encoding: .utf8)
+                    }
+                } catch { throw OverseerActionError.failed(error.localizedDescription) }
+                await context.ui.vaultChanged()
+                return try OverseerJSON.encode(["kind": "solar_system", "added": true, "path": path,
+                                                "system": parts.joined(separator: "/")])
+            default:
+                throw OverseerActionError.arguments("kind must be quick or solar_system")
+            }
         })
 }

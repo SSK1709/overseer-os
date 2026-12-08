@@ -65,7 +65,7 @@ import Foundation
 
         // Registry shape: every action listed with a risk-labelled schema.
         let schemas = OverseerActionRegistry.schemas
-        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 7, "schema count")
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 8, "schema count")
         check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
         check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
         for schema in schemas {
@@ -285,6 +285,27 @@ import Foundation
         }
         check(P.idle.look.haloStrength == 0 && P.idle.look.energy == 1 && P.idle.look.spin == 1, "idle is the resting sky")
 
+        // Add a note: a quick note or a solar system note, recorded, never over another.
+        let changesBefore = ui.changes
+        let quick = try await call("overseer_add_note", ["kind": "quick", "text": "Milk, eggs", "title": "Groceries"], context)
+        let quickPath = quick["path"] as? String ?? ""
+        let quickText = (try? String(contentsOf: vault.appendingPathComponent(quickPath), encoding: .utf8)) ?? ""
+        check(quick["added"] as? Bool == true && quickPath.hasPrefix(QuickNotes.folder + "/") && quickText == "Groceries\n\nMilk, eggs"
+              && quick["title"] as? String == "Groceries", "quick note \(quick)")
+        check(QuickNotes.all(root: vault).count == 1 && ui.changes == changesBefore + 1, "quick note listed and reported")
+        let star = try await call("overseer_add_note", ["kind": "solar_system", "title": "Launch Plan", "system": "Projects", "text": "Ship in March."], context)
+        let starText = (try? String(contentsOf: vault.appendingPathComponent("Projects/Launch Plan.md"), encoding: .utf8)) ?? ""
+        check(star["path"] as? String == "Projects/Launch Plan.md" && starText == "# Launch Plan\n\nShip in March.\n", "solar system note \(star)")
+        check(chronicle.versions(of: "Projects/Launch Plan.md").first?.reason == .agent, "added note recorded as the agent's")
+        check(await fails("overseer_add_note", ["kind": "solar_system", "title": "Launch Plan", "system": "Projects", "text": "x"], context) { if case .arguments = $0 { true } else { false } }, "never over a note")
+        check(await fails("overseer_add_note", ["kind": "solar_system", "title": "X", "system": "../Out", "text": "x"], context) { if case .arguments = $0 { true } else { false } }, "no escaping the vault")
+        check(await fails("overseer_add_note", ["kind": "solar_system", "title": "X", "system": "Agents", "text": "x"], context) { if case .arguments = $0 { true } else { false } }, "not in Agents")
+        check(await fails("overseer_add_note", ["kind": "solar_system", "text": "x", "system": "Projects"], context) { if case .arguments = $0 { true } else { false } }, "needs a title")
+        check(await fails("overseer_add_note", ["kind": "note", "text": "x"], context) { if case .arguments = $0 { true } else { false } }, "kind is checked")
+        ui.editorBusy = true
+        check(await fails("overseer_add_note", ["kind": "quick", "text": "x"], context) { $0 == .editorBusy }, "busy editor")
+        ui.editorBusy = false
+        check(OverseerActionRegistry.instructions.contains("A solar system note or a quick note?"), "Sidekick asks which kind")
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -297,7 +318,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
-                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
+                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),
                     str(APP / "Overseer/OverseerPresence.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),

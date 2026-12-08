@@ -17,6 +17,7 @@ editing vault files with the shell.
 | `overseer_note_history` | read | A note's recorded versions, newest first; with `version`, that version's text. |
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
 | `overseer_link_notes` | reversible | Appends `Related: [[Target]]` to a note unless it already links there. |
+| `overseer_add_note` | reversible | Adds a note the user asked for: kind `quick` goes to Quick Notes (`Quick Notes/`, the Notes-style drop-down on the Starchart), kind `solar_system` writes `<system>/<title>.md` (never over a note, never in Agents or Quick Notes). The instructions tell Sidekick to ask "A solar system note or a quick note?" first when the user hasn't said. |
 
 Risk levels: `read` changes nothing; `interface` moves Sentient's own windows only; `reversible`
 changes the knowledge base, always recorded in the Chronicle before and after
