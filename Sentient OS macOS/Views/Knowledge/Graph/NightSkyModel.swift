@@ -186,6 +186,43 @@ final class NightSkyModel: ObservableObject {
     static let arrivalDepth: CGFloat = 0.045        // the zoom starts this far out
 
     private var lastTick: TimeInterval?
+
+    // Title placement memory (SkyRenderer.drawTitles): each name's spot round its body and its
+    // eased visibility, so names fade and keep their place instead of popping as bodies orbit.
+    struct LabelMemory { var slot: Int; var alpha: Double }
+    private(set) var labelMemory: [Int: LabelMemory] = [:]
+    private var lastLabelTime: TimeInterval?
+
+    /// Seconds since the last title pass (clamped), for easing.
+    func labelStep(now: TimeInterval) -> Double {
+        defer { lastLabelTime = now }
+        guard animates, let last = lastLabelTime else { return 1 }
+        return min(max(now - last, 0), 0.1)
+    }
+
+    /// Ease a name toward `target` visibility. A change of spot happens only once the name has
+    /// faded out at the old one, so it never jumps.
+    func easeLabel(_ i: Int, slot: Int, toward target: Double, dt: Double) -> LabelMemory {
+        var m = labelMemory[i] ?? LabelMemory(slot: slot, alpha: 0)
+        let k = 1 - exp(-dt * 9)
+        if m.slot != slot {
+            m.alpha -= m.alpha * k + dt * 2
+            if m.alpha <= 0.02 { m.slot = slot; m.alpha = 0 }
+        } else {
+            m.alpha += (target - m.alpha) * k
+        }
+        if dt >= 1 { m = LabelMemory(slot: slot, alpha: target) }          // static: no easing
+        labelMemory[i] = m
+        return m
+    }
+
+    /// Names not drawn this pass fade from memory.
+    func forgetLabels(except drawn: Set<Int>, dt: Double) {
+        for (i, var m) in labelMemory where !drawn.contains(i) {
+            m.alpha -= dt * 4
+            if m.alpha <= 0 { labelMemory[i] = nil } else { labelMemory[i] = m }
+        }
+    }
     private var preservesPreviewGraph = false
     private var loadRevision: UInt64 = 0
 
@@ -216,6 +253,7 @@ final class NightSkyModel: ObservableObject {
             Log("Starchart: \(g.nodes.count) notes · \(g.edges.count) threads · \(g.domains.count) solar systems")
         }
         graph = g
+        labelMemory = [:]
         glow = [Double](repeating: 0, count: g.nodes.count)
         pulses = []
         buildRelays()
@@ -247,6 +285,7 @@ final class NightSkyModel: ObservableObject {
         lastTick = nil
         galaxyRate = 1; planetRate = 1
         relayNeighbors = []; inflowParent = []
+        labelMemory = [:]
         waves = []; waveUniform = [-1, 0, -1, 0]
         graph = nil
     }
@@ -294,6 +333,13 @@ final class NightSkyModel: ObservableObject {
             chimeForAttentionIfDue()
             return
         }
+        #if DEBUG
+        // Frame-hitch diagnostics: a gap well over a 60 Hz frame while the sky is animating.
+        if let last = lastTick, now - last > 0.045, now - last < 2 {
+            let phase = cameraMove == nil ? "steady" : (arrivalStart != nil ? "arrival" : (focusedSystem != nil ? "zooming in" : "zooming out"))
+            Log(String(format: "Starchart hitch: %.0f ms · %@", (now - last) * 1000, phase))
+        }
+        #endif
         let dt = lastTick.map { min(max(now - $0, 0), 1.0 / 20) } ?? 1.0 / 60
         lastTick = now
         advanceArrival(now: now)

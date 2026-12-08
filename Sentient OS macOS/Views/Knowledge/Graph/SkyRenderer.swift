@@ -69,7 +69,7 @@ struct SkyRenderer {
         drawAttention(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf, reveal: starReveal)
         drawCommandLayer(ctx, size: size, model: model, graph: graph, sim: sim, t: t, zf: zf)
         drawTitles(ctx, size: size, model: model, graph: graph, sim: sim, zf: zf,
-                   reveal: starReveal, focusSet: focusSet)
+                   reveal: starReveal, focusSet: focusSet, t: t)
     }
 
     /// The command surface: a slowly turning ring around each selected star, and the thread being
@@ -564,61 +564,101 @@ struct SkyRenderer {
         }
     }
 
-    /// Note titles under their stars — zoom-gated at rest (conservative: the resting sky stays
-    /// clean), but on hover the whole ignited neighborhood becomes candidates. Placement is
-    /// COLLISION-AWARE (map-app style): labels are placed greedily by priority (hovered star →
-    /// highlight → busiest neighbors) and any label whose measured rect would overlap an already
-    /// placed one — or the hover card — simply isn't drawn. As many names as fit, zero clutter.
+    /// Note titles by their bodies — zoom-gated at rest (the resting sky stays clean), but on hover
+    /// the whole ignited neighbourhood becomes candidates. Placement is COLLISION-AWARE: labels are
+    /// placed by priority (hovered → selected → highlight → richest), each trying four spots round
+    /// its body (below, above, right, left) and keeping the one it had last frame while it is free,
+    /// so names don't jump as bodies orbit past each other. Inside an open solar system no name is
+    /// ever dropped: one with no free spot dims instead. In the galaxy, crowded names step aside.
+    /// Every change of spot or visibility fades (NightSkyModel.labelMemory), never pops.
     private static func drawTitles(_ ctx: GraphicsContext, size: CGSize, model: NightSkyModel,
                                    graph: SkyGraph, sim: StarchartOrbits, zf: CGFloat,
-                                   reveal: Double, focusSet: Set<Int>) {
+                                   reveal: Double, focusSet: Set<Int>, t: TimeInterval) {
+        let dt = model.labelStep(now: t)
         let zoom = Double(model.camera.zoom)
-        guard model.arrivalLabels > 0.02,
-              zoom > 1.0 || model.focusIndex != nil || model.highlightIndex != nil else { return }
+        let gated = model.arrivalLabels > 0.02
+            && (zoom > 1.0 || model.focusIndex != nil || model.highlightIndex != nil)
         let margin: CGFloat = 40
+        let font = Font.system(size: 10.5, design: .serif)
 
         struct Candidate {
             let i: Int
-            let anchor: CGPoint
+            let p: CGPoint
+            let r: CGFloat
             let alpha: Double
             let priority: Double     // static per hover session, so placement never flickers
         }
         var candidates: [Candidate] = []
         let openMembers: Set<Int>? = model.systemBlend > 0.4 ? model.shownSystem.map { Set(model.members(of: $0)) } : nil
-        for (i, n) in graph.nodes.enumerated() {
-            if let openMembers, !openMembers.contains(i), !model.isSelected(i) { continue }
-            let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
-            let g = model.glow.indices.contains(i) ? model.glow[i] : 0
-            var a = max(0, min(1, (zoom - threshold) / 0.4))
-            if model.isSelected(i) || model.linkDrag?.target == i || model.linkDrag?.from == i {
-                a = max(a, 0.95)                           // what the user picked is always named
-            } else if i == model.focusIndex || i == model.highlightIndex || focusSet.contains(i) {
-                a = max(a, g * 0.92)                       // the ignited neighborhood gets named too
+        if gated {
+            for (i, n) in graph.nodes.enumerated() {
+                if let openMembers, !openMembers.contains(i), !model.isSelected(i) { continue }
+                let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
+                let g = model.glow.indices.contains(i) ? model.glow[i] : 0
+                var a = max(0, min(1, (zoom - threshold) / 0.4))
+                if model.isSelected(i) || model.linkDrag?.target == i || model.linkDrag?.from == i {
+                    a = max(a, 0.95)                           // what the user picked is always named
+                } else if i == model.focusIndex || i == model.highlightIndex || focusSet.contains(i) {
+                    a = max(a, g * 0.92)                       // the ignited neighbourhood gets named too
+                }
+                if !focusSet.isEmpty && !focusSet.contains(i) && !model.isSelected(i) { a *= 1 - 0.62 * model.focusBlend }
+                guard a > 0.03 else { continue }
+                let p = model.toScreen(sim.pos[i], size: size)
+                guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
+                else { continue }
+                // The root's label clears the shadow, not just its hit radius.
+                let r = n.isRoot ? sunClearance(zoom: model.camera.zoom) : bodyRadius(n, zf: zf, close: model.systemBlend)
+                let priority: Double = i == model.focusIndex ? 3 : (model.isSelected(i) ? 2.5 : (i == model.highlightIndex ? 2 : n.richness))
+                candidates.append(Candidate(i: i, p: p, r: r, alpha: a, priority: priority))
             }
-            if !focusSet.isEmpty && !focusSet.contains(i) && !model.isSelected(i) { a *= 1 - 0.62 * model.focusBlend }
-            guard a > 0.03 else { continue }
-            let p = model.toScreen(sim.pos[i], size: size)
-            guard p.x > -margin, p.x < size.width + margin, p.y > -margin, p.y < size.height + margin
-            else { continue }
-            // The root's label clears the SpinningLogo's ring, not just its (smaller) hit radius.
-            let r = n.isRoot ? sunClearance(zoom: model.camera.zoom) : bodyRadius(n, zf: zf, close: model.systemBlend)
-            let priority: Double = i == model.focusIndex ? 3 : (model.isSelected(i) ? 2.5 : (i == model.highlightIndex ? 2 : n.richness))
-            candidates.append(Candidate(i: i, anchor: CGPoint(x: p.x, y: p.y + r + 12),
-                                        alpha: a, priority: priority))
+        }
+        candidates.sort { $0.priority != $1.priority ? $0.priority > $1.priority : $0.i < $1.i }
+
+        func anchor(_ c: Candidate, slot: Int, size sz: CGSize) -> CGPoint {
+            switch slot {
+            case 1: CGPoint(x: c.p.x, y: c.p.y - c.r - 12)                          // above
+            case 2: CGPoint(x: c.p.x + c.r + 8 + sz.width / 2, y: c.p.y)            // right
+            case 3: CGPoint(x: c.p.x - c.r - 8 - sz.width / 2, y: c.p.y)            // left
+            default: CGPoint(x: c.p.x, y: c.p.y + c.r + 12)                         // below
+            }
+        }
+        func box(_ a: CGPoint, _ sz: CGSize) -> CGRect {
+            CGRect(x: a.x - sz.width / 2, y: a.y - sz.height / 2, width: sz.width, height: sz.height).insetBy(dx: -5, dy: -2)
         }
 
-        candidates.sort { $0.priority != $1.priority ? $0.priority > $1.priority : $0.i < $1.i }
         var placed: [CGRect] = []
         if let card = model.hoverCardRect(in: size) { placed.append(card) }
+        var drawn = Set<Int>()
         for c in candidates {
-            var txt = ctx.resolve(Text(graph.nodes[c.i].title).font(.system(size: 10.5, design: .serif)))
-            txt.shading = .color(.white.opacity(0.62 * c.alpha * reveal * model.arrivalLabels))
-            let sz = txt.measure(in: CGSize(width: 360, height: 60))
-            let rect = CGRect(x: c.anchor.x - sz.width / 2, y: c.anchor.y - sz.height / 2,
-                              width: sz.width, height: sz.height).insetBy(dx: -6, dy: -3)
-            guard !placed.contains(where: { $0.intersects(rect) }) else { continue }
-            placed.append(rect)
-            ctx.draw(txt, at: c.anchor, anchor: .center)
+            let title = graph.nodes[c.i].title
+            let sz = titleSize(title, ctx: ctx, font: font)
+            let memory = model.labelMemory[c.i]
+            let order = [memory?.slot ?? 0] + [0, 1, 2, 3].filter { $0 != (memory?.slot ?? 0) }
+            var slot = order[0], free = false
+            for s in order where !placed.contains(where: { $0.intersects(box(anchor(c, slot: s, size: sz), sz)) }) {
+                slot = s; free = true; break
+            }
+            // Inside an open system every name stays (dimmed when crowded); in the galaxy it steps aside.
+            let target: Double = free ? 1 : (openMembers != nil ? 0.35 : 0)
+            let shown = model.easeLabel(c.i, slot: slot, toward: target, dt: dt)
+            guard shown.alpha > 0.02 else { continue }
+            let at = anchor(c, slot: shown.slot, size: sz)
+            if free || openMembers != nil { placed.append(box(at, sz)) }
+            var txt = ctx.resolve(Text(title).font(font))
+            txt.shading = .color(.white.opacity(0.62 * c.alpha * reveal * model.arrivalLabels * shown.alpha))
+            ctx.draw(txt, at: at, anchor: .center)
+            drawn.insert(c.i)
         }
+        model.forgetLabels(except: drawn, dt: dt)
+    }
+
+    /// Measured title sizes (a title's size never changes, and measuring every frame is wasted work).
+    private static var titleSizes: [String: CGSize] = [:]
+    private static func titleSize(_ title: String, ctx: GraphicsContext, font: Font) -> CGSize {
+        if let s = titleSizes[title] { return s }
+        let s = ctx.resolve(Text(title).font(font)).measure(in: CGSize(width: 360, height: 60))
+        if titleSizes.count > 4000 { titleSizes.removeAll() }
+        titleSizes[title] = s
+        return s
     }
 }

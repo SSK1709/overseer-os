@@ -180,6 +180,15 @@ voice. `WindowChrome` forces the transparent title bar at launch.
   9.7 ms per frame before these rules, 2.25 ms after. Time a change with a compute kernel that
   calls `starchartSpace` (define `stitchable` empty first), not with ImageRenderer.
 - Decode sounds before they are needed (`StarchartSound.preload()`); never on the entrance frame.
+- Take first-use costs before they can land mid-animation: `StarchartWarmup` compiles the three
+  Starchart shaders (`Shader.compile(as:)`) and loads the title fonts when the view mounts.
+- Scope SwiftUI animations to the overlays (HUD, hover card); a transaction on the whole stack also
+  wraps the live sky on every hover and zoom.
+- Note titles never pop: each tries four spots round its body (below, above, right, left), keeps
+  the one it had while it is free, and fades on any change (`NightSkyModel.labelMemory`). Inside
+  an open solar system no name is dropped; a crowded one dims. Title sizes are measured once.
+- DEBUG builds log every frame gap over 45 ms while the sky animates ("Starchart hitch: … ms ·
+  zooming in") to `/tmp/sentient-dev.log`.
 - The disk's tilt lives in `StarchartGeometry` only; the shader receives it, never hard-codes it.
 - Resolve live-vault wikilinks through `KnowledgeVault.titleIndex`; synthetic preview graphs use
   only their explicitly supplied in-memory note identities.

@@ -104,11 +104,19 @@ struct NightSkyView: View {
                     }
                     .opacity(model.arriving ? 0 : 1)
                     .animation(.easeOut(duration: 0.6), value: model.arriving)
-                    if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
-                        SkyHoverCard(info: model.hoverInfo!, width: card.width)
-                            .position(x: card.midX, y: card.midY)
-                            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    // Animations are scoped to the overlays: a transaction on the whole stack would
+                    // also wrap the live sky (TimelineView + shader) on every hover and zoom.
+                    .animation(.easeInOut(duration: 0.35), value: model.focusedSystem)
+                    .animation(.easeOut(duration: 0.2), value: model.selection)
+                    ZStack {
+                        if model.hoverInfo != nil, let card = model.hoverCardRect(in: geo.size) {
+                            SkyHoverCard(info: model.hoverInfo!, width: card.width)
+                                .position(x: card.midX, y: card.midY)
+                                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                        }
                     }
+                    .allowsHitTesting(false)
+                    .animation(.easeOut(duration: 0.16), value: model.hoverInfo)
                 } else if entranceReady && (model.graph != nil || (vaultLoaded && vault == nil)) {
                     emptyState
                 } else if interactive && entranceReady {
@@ -117,15 +125,13 @@ struct NightSkyView: View {
                     Color.clear      // vault scan / graph build in flight — the entrance covers the gap
                 }
             }
-            .animation(.easeOut(duration: 0.16), value: model.hoverInfo)
-            .animation(.easeOut(duration: 0.2), value: model.selection)
-            .animation(.easeInOut(duration: 0.35), value: model.focusedSystem)
         }
         .background(Theme.bg)
         .onChange(of: animationsEnabled, initial: true) { _, enabled in model.animates = enabled }
         .onChange(of: interactive, initial: true) { _, on in
             model.soundsEnabled = on; model.systemsZoom = on
             _ = StarchartNebula.image                       // baked once, before the first frame needs it
+            StarchartWarmup.run()                           // shaders compiled, fonts loaded, off the animation
             if on { StarchartSound.shared.preload() }      // decoded before the first entrance
         }
         .onChange(of: attention, initial: true) { _, urls in model.setAttention(urls) }
