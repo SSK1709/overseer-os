@@ -215,6 +215,7 @@ nextNode chime sounds with each beat while one is on screen.
 | Zooming into / out of a solar system | `UIStarchartGalaxyZoomInRedux` / `UIStarchartGalaxyZoomOutRedux` |
 | A note needs you (it pulses) | `UIStarchartNextNodeRedux`, once after the entrance when any note is waiting, and when a new one appears |
 | Sidekick needs you (the light beats) | `UIStarchartNextNodeRedux`, once when it starts waiting |
+| Sidekick thinking or working (the light's heartbeat) | `UIStarchartNextNodeRedux` on every beat (two voices, so they overlap) |
 | Opening a body | `UIStarchartPlanetTeleportRedux` |
 | Selecting a body (⌘/⇧-click) | `UIStarchartClickNodeRedux` |
 | Deselecting (or clearing the selection) | `UIStarchartPlanetDeselect` |

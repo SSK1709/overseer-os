@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (the light: fewer streaks that come and go, an aura, a heartbeat while Sidekick works).
+Last updated: 8 December 2026 (the working heartbeat chimes).
 
 ---
 
@@ -377,7 +377,8 @@ Open the Starchart while Sidekick works. The HUD names the state under the title
 The state is read inside each frame and eased over about 0.4 s, never published per frame. The
 shader tints the glow round the light in the state's colour, except while Sidekick thinks or
 works: then there's no ring, and the light beats like a heart instead (lub-dub every 1.1 s, a
-little quicker while working), flaring on each beat, dimming between them, the aura swelling. Light pulses relay from body to body along
+little quicker while working), flaring on each beat, dimming between them, the aura swelling,
+with the nextNode chime on every beat (muted with the Starchart's speaker button). Light pulses relay from body to body along
 the threads. Under Reduce Motion the look applies without animation.
 
 ### Possible next steps
