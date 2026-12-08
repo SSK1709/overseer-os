@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (seeing an agent run).
+Last updated: 8 December 2026 (agents on the desktop).
 
 ---
 
@@ -408,6 +408,7 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 | `engine` | `sentient`, `claude-code` | `sentient` |
 | `folder` | Claude Code only: a full path to work in | the knowledge base |
 | `access` | Claude Code only: `read`, `edit`, `full` | `read` |
+| `display` | Sentient only: `none`, `desktop` | `none` |
 
 ### How to use it
 - **Create one:** right-click empty sky → **New Agent…** (a template opens), or click the obelisk
@@ -423,6 +424,11 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   **Didn't finish** and why. The agent pulses in the sky meanwhile. When it ends you also get a
   notification (even with Sentient in front); clicking it opens the report. Scheduled runs show the
   same way.
+- **Put it on your desktop:** add `display: desktop` to the contract (or ask the obelisk for an
+  agent that shows on your desktop), approve it, and its latest result sits on the desktop as a
+  small card, behind your windows and on every Space. Rows with a time (prayer times, classes)
+  count down: the next one is lit with "in 1 h 12 min" and past ones dim, without the agent running
+  again. Drag the card anywhere; right-click it for Open Report, Run Now or Hide Until the Next Run.
 - **Read its reports:** `Agents/Reports/<Name>.md`, newest run first (last 20 runs), from the reader
   or the obelisk panel.
 
@@ -440,6 +446,13 @@ Read what changed in my notes since yesterday and tell me what needs me today.
   (not approved, paused) now says so instead of doing nothing.
 - **Approval** is of the exact file (its SHA-256). Agent state lives outside the vault and is erased
   by Factory Reset. Knowledge updates can never change, add or delete an agent.
+- **Desktop cards:** a Sentient agent can only write its report, so for `display: desktop` its
+  answer also carries a small card (title, a line, up to 12 rows with optional times). Sentient
+  stores it and draws it in a panel at the desktop's level; it goes when the agent is paused,
+  changed until re-approved, or deleted.
+- **What it can't do:** approving an agent warns about anything its instructions ask that it can't
+  do (show something on screen without `display: desktop`, send messages, set reminders, write
+  files), and each run says so at the top of its report instead of quietly skipping it.
 - **In the sky:** agents orbit the obelisk (or their own system); waiting ones pulse and chime;
   the hover card shows where each stands and its last report.
 
@@ -449,6 +462,7 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 - A per-agent run history with timings and failures.
 - Show a waiting or running agent outside the Starchart too (Home's top bar, or the notch).
 - Let a contract choose whether its runs notify (`notify: no` for quiet daily agents).
+- More places to show a result: the menu bar, or the notch, beside the desktop card.
 
 ---
 

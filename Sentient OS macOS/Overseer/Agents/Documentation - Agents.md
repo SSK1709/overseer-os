@@ -25,6 +25,7 @@ Read what changed in my notes since yesterday and tell me what needs me today.
 | `engine` | `sentient` · `claude-code` | `sentient` |
 | `folder` | claude-code only: a full path (`~` allowed) to work in | the knowledge base |
 | `access` | claude-code only: `read` · `edit` · `full` | `read` |
+| `display` | sentient only: `none` · `desktop` (a card on the desktop, below) | `none` |
 
 A time left out means 09:00. Unknown settings, an unreadable schedule, an edit that can't be
 granted, a bad engine or access, `folder`/`access` without `engine: claude-code`, a relative
@@ -79,7 +80,12 @@ can't be driven from outside; its scheduled tasks show as outside agents below.
 
 Nothing runs until you approve the agent (right-click its body in the Starchart, then Approve).
 The approval dialog says what it may do: for a Claude Code agent, its folder and access, with a
-warning (critical style) for `full`. Approval is of the exact file: Sentient stores its
+warning (critical style) for `full`; for a `display: desktop` agent, that its result shows on
+the desktop. It also warns ("Heads up: its instructions ask it to …") about anything the
+instructions ask for that the agent can't do (`AgentReach.outOfReach`, a plain word check): show
+something on the desktop or screen without `display: desktop`, send email or messages, set
+reminders or events, or (Sentient engine) write files or open apps. Every run's prompt also tells
+the agent to say at the top of its report, in one line, what it couldn't do. Approval is of the exact file: Sentient stores its
 SHA-256 hash, and any change to the file, by you, by an edit or by the nightly update, puts the
 agent back to "Waiting for your approval". Pause and Resume are on the same menu.
 
@@ -135,6 +141,27 @@ See `Overseer/Insights/Documentation - Knowledge Insights.md`.
 
 The schedule counts from the latest of approval, the last run and the last skip. A run missed by
 more than 6 hours (the Mac was off or asleep) is skipped rather than run late.
+
+## On the desktop (`display: desktop`)
+
+A Sentient agent can't touch anything outside its report, so showing a result on the desktop is
+Sentient's job. With `display: desktop` the run's schema gains a `display` object
+(`AgentDisplay.schemaProperty`) and its prompt a DESKTOP DISPLAY section: a title, one line under
+it, and up to 12 rows of label, value and `at` (the time of day the row is about, `HH:mm`, or "").
+`AgentDisplay.from` tidies it (text trimmed to 120 characters, times checked) and the runner stores
+it in `Application Support/SentientOS/Agents/Displays/<name>.json` after writing the report.
+
+`AgentDesktopPanels` (Views/Desktop) keeps one borderless, non-activating panel per approved
+`display: desktop` agent with a stored card: just above the desktop icons, behind every window, on
+every Space, out of ⌘-Tab. It refreshes whenever the scheduler's state changes and after every
+tick, so a card goes when its agent is paused, changed (until approved again), deleted, or set back
+to `display: none`. The card (`AgentDesktopCard`) redraws every 30 s: the next timed row is lit with
+a countdown ("in 1 h 12 min"), rows whose time has passed dim, and the footer says when it was
+made ("From yesterday · updates at its next run" once the day is over, with no row marked). Drag to
+move it (saved per agent, `agents.desktop.position.<name>`; back to the top right if that point is
+off every screen); right-click for Open Report, Run Now and Hide Until the Next Run
+(`agents.desktop.hiddenUntil.<name>`). Obelisk commands that ask for the desktop write
+`display: desktop` into the contract.
 
 ## Through knowledge base updates
 
@@ -245,6 +272,8 @@ like `Agents/` (`OverseerAgentRegistry.preservedFolders`).
 | `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call and Claude Code run, the run card and the Run Now queue. |
 | `AgentRunStatus.swift` | What you see of a run: the card's phases and wording, what it waits for, the notification, the queue on disk. No UI. |
 | `../../Views/Knowledge/Graph/AgentRunBanner.swift` | The card at the top of the Starchart. |
+| `AgentDisplay.swift` | The desktop card's data: from the run's answer, the next row and countdown, storage, its prompt and schema; `AgentReach`, what instructions ask that the agent can't do. No UI. |
+| `../../Views/Desktop/AgentDesktopPanels.swift` | The desktop cards: panels, position, hide, the card view. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
 | `OutsideAgentSource.swift` | Agents already running outside Sentient, look-only. |
 | `ObeliskCommand.swift` | Command the Obelisk: the prompt, schema and checks that turn your words into a contract. |
@@ -266,7 +295,8 @@ agents from a fixture home (scripts, app helpers left out, disabled jobs, routin
 (members, fingerprint, fallback, cache, prompt, parsing, its body, its panel), the Claude Code engine
 (contract settings and problems, request, prompt, flags per access, result parsing, a run, a missing
 folder), attention on waiting agents, projects, and what you see of a run (the card's phases and
-wording, what it waits for, the notification, how long a finished card stays, the queue on disk),
-plus source checks on its wiring.
+wording, what it waits for, the notification, how long a finished card stays, the queue on disk), the desktop card (contract setting and problems, schema and prompt only when
+asked, a whole run that stores it, tidying, next row, countdown, footer, storage), what instructions
+ask that an agent can't do, obelisk drafts with `desktop`, plus source checks on its wiring.
 `Scripts/test_knowledge_retention.py` checks that a contract note is shown as its agent, and that
 the obelisk's system holds still beyond the disk while the others turn.
