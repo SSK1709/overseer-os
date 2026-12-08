@@ -127,6 +127,33 @@ nonisolated final class Calls: @unchecked Sendable {
         check(contract("---\nengine: claude-code\nedits: link_notes\n---\nGo.").problems.contains { $0.contains("use access") }, "no Sentient edits for Claude Code")
         check(AgentContract.template(name: "T").contains("claude-code"), "the template mentions Claude Code")
 
+        // MARK: Command the Obelisk
+        let commandPrompt = ObeliskCommand.prompt("Every weekday at 7 tell me which classes I have", existing: ["Morning Brief"], now: mon8)
+        check(commandPrompt.contains("<<<\nEvery weekday at 7 tell me which classes I have\n>>>") && commandPrompt.contains("Not one of: Morning Brief"),
+              "the command prompt carries the user's words and the names taken")
+        let draft = ObeliskCommand.parse("""
+            ```json
+            {"name": "Class Lineup!", "schedule": "Weekdays 07:00", "web": false, "link_notes": true, "engine": "sentient",
+             "folder": "", "access": "read", "instructions": "Read my calendar notes and list today's classes."}
+            ```
+            """, existing: ["Morning Brief"])!
+        check(draft.name == "Class Lineup" && draft.schedule == "weekdays 07:00" && draft.edits && draft.engine == .sentient && draft.folder == nil,
+              "a draft: clean name, schedule, edits")
+        let made = contract(ObeliskCommand.contract(draft), draft.name)
+        check(made.problems.isEmpty && made.schedule == .weekdays(hour: 7, minute: 0) && made.edits == ["overseer_link_notes"]
+              && made.instructions.contains("today's classes"), "its contract parses clean")
+        let cc2 = ObeliskCommand.parse("""
+            {"name": "Morning Brief", "schedule": "at dawn", "web": true, "link_notes": true, "engine": "claude-code",
+             "folder": "~/Desktop/Qahwa", "access": "edit", "instructions": "Fix small TODOs."}
+            """, existing: ["Morning Brief", "Morning Brief 2"])!
+        check(cc2.name == "Morning Brief 3" && cc2.schedule == "manual" && !cc2.edits && cc2.engine == .claudeCode
+              && cc2.folder == "~/Desktop/Qahwa" && cc2.access == .edit, "never over an existing name; a bad schedule is manual; Claude Code takes no edits: \(cc2)")
+        check(contract(ObeliskCommand.contract(cc2), cc2.name).problems.isEmpty, "a Claude Code draft's contract parses clean")
+        check(ObeliskCommand.parse("{\"name\": \"x\", \"engine\": \"claude-code\", \"folder\": \"relative/dir\", \"access\": \"root\", \"instructions\": \"Go.\"}")
+              .map { $0.folder == nil && $0.access == .read } == true, "a relative folder is dropped; unknown access reads")
+        check(ObeliskCommand.parse("{\"name\": \"!!\", \"instructions\": \"Go.\"}") == nil && ObeliskCommand.parse("{\"name\": \"A\", \"instructions\": \" \"}") == nil
+              && ObeliskCommand.parse("no") == nil, "no name or no instructions: nothing")
+
         // MARK: Registry: approval by hash, pause, due
         let base = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let registry = AgentRegistry(stateFile: base.appendingPathComponent("State/state.json"))
@@ -428,7 +455,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
-                    str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
+                    str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Agents/ObeliskCommand.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
                     str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),

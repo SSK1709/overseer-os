@@ -426,6 +426,8 @@ private struct ObeliskPanel: View {
             }
             .padding(.top, 8)
             Rectangle().fill(Theme.stroke).frame(height: 1).padding(.vertical, 14)
+            commandBox
+            Rectangle().fill(Theme.stroke).frame(height: 1).padding(.vertical, 14)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(report.rows) { row in rowView(row) }
@@ -440,6 +442,63 @@ private struct ObeliskPanel: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(Theme.Ink.cardBG.opacity(0.95), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+    }
+
+    // MARK: Command the Obelisk
+
+    @State private var command = ""
+    @State private var outcome: AgentScheduler.CommandOutcome?
+    @FocusState private var commandFocused: Bool
+
+    private var commandBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MonoCaps("Command the Obelisk", size: 8.5, tracking: 2, color: Theme.dawnCyan)
+            TextField("Describe an agent: what it should do, and when…", text: $command, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5, design: .serif))
+                .foregroundStyle(Theme.Ink.statusInk)
+                .lineLimit(2...5)
+                .focused($commandFocused)
+                .padding(10)
+                .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(commandFocused ? Theme.dawnCyan.opacity(0.6) : Theme.stroke, lineWidth: 1))
+                .disabled(scheduler.commanding)
+                .onSubmit(send)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if scheduler.commanding {
+                    ProgressView().controlSize(.small)
+                    MonoCaps("The obelisk is shaping your agent…", size: 7.5, tracking: 1.5, color: Theme.dawnCyan)
+                } else {
+                    switch outcome {
+                    case .created(let name, let file):
+                        Text("“\(name)” has risen. It waits for your approval.")
+                            .font(.system(size: 11)).foregroundStyle(Theme.Ink.body)
+                        Button("Open") { onOpen(file) }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.dawnCyan)
+                    case .failed(let why):
+                        Text(why).font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.55, blue: 0.45))
+                    case nil:
+                        Text("Return to command. Nothing runs until you approve it.")
+                            .font(.system(size: 11)).foregroundStyle(Theme.Ink.label)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button("Command", action: send)
+                    .buttonStyle(.plain).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.dawnCyan)
+                    .disabled(scheduler.commanding || command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+
+    private func send() {
+        let text = command
+        guard !scheduler.commanding, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        outcome = nil
+        Task { @MainActor in
+            let result = await scheduler.commandObelisk(text)
+            outcome = result
+            if case .created = result { command = "" }
+        }
     }
 
     private func rowView(_ row: AgentObelisk.Row) -> some View {

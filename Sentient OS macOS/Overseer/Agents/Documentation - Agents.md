@@ -126,9 +126,11 @@ floating obelisk of light at its centre (`SkyEntityKind.obelisk`, `overseer-obel
 (`StarchartSystem.fixed`): it isn't given a band round the hole, but holds a place beyond the disk
 (`detachedAngle`, upper left) and doesn't turn with the galaxy. `outerRadius` counts only the
 orbiting systems; `reachRadius` includes the fixed one, and the camera fits and clamps to it. `SkyRenderer.drawObelisk` draws a
-four-sided shard with a pyramidion: translucent faces lit from inside, a bright rim, a seam of light
-climbing its lit face, a burning apex, an aura and faint beam, a pool of light beneath it (it bobs
-above it) and motes drifting round it. It has no name label; its hover card is wider and taller.
+colossal floating monolith (after the obelisks of ARK, as a loose reference): a dark armoured spire,
+faceted and tapering to a point at both ends, split by a seam through which its core burns; ribbed
+fins at its joints whose edges light in turn, a beam thrown straight up from its tip, the light it
+pours down onto a ring on the ground beneath it, and motes rising round it. It has no name label;
+its hover card is wider and taller.
 
 Its hover card is the inscription: a few sentences on what all the agents there do for you.
 `AgentObelisk` gathers the members: Sentient's agents whose `system` is Agents, plus every agent
@@ -147,6 +149,14 @@ Clicking the obelisk enters its system and opens its panel (`NightSkyModel.obeli
 button, and a row per agent with where it runs, its schedule, where it stands and its last report
 or log line; waiting agents in amber, Sentient's with an Open button for the contract. Esc, its close
 button or leaving the system closes it.
+
+**Command the Obelisk.** The panel has a prompt box: describe an agent in your own words ("every
+weekday at 7, tell me which classes I have") and press Return. One hermetic model run
+(`AgentScheduler.commandObelisk`, feature `agent-command`; prompt, schema and checks in
+`ObeliskCommand.swift`) turns it into a contract: name (never an existing one: "Inbox Sweep 2"),
+schedule (unreadable: manual), web, `link_notes`, or `engine: claude-code` with a folder (full
+paths only) and access. The app writes `Agents/<Name>.md` as a recorded change and the agent rises
+in the sky waiting for approval, like one made from "New Agent…". Nothing runs until you approve it.
 
 ## Agents already running outside Sentient
 
@@ -193,6 +203,7 @@ like `Agents/` (`AgentRegistry.preservedFolders`).
 | `AgentScheduler.swift` | The minute timer, the one-at-a-time lock, Starchart commands, the live model call and Claude Code run. |
 | `AgentSkySource.swift` | The agents as Starchart bodies. |
 | `OutsideAgentSource.swift` | Agents already running outside Sentient, look-only. |
+| `ObeliskCommand.swift` | Command the Obelisk: the prompt, schema and checks that turn your words into a contract. |
 | `AgentObelisk.swift` | The obelisk: its members, the inscription (prompt, parse, cache), its panel's report and its sky source. |
 | `../Projects/ProjectSkySource.swift` | Projects as Starchart bodies. |
 

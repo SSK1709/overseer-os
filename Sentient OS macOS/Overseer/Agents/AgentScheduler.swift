@@ -169,28 +169,67 @@ import Observation
         guard !name.isEmpty, !name.hasPrefix("."), SkyEntityKind.agent.identity(name) != nil else { return nil }
         let url = root.appendingPathComponent(AgentContract.folder, isDirectory: true).appendingPathComponent(name + ".md")
         guard !FileManager.default.fileExists(atPath: url.path) else { return url }
+        return writeContract(AgentContract.template(name: name), to: url) ? url : nil
+    }
+
+    /// A new contract file, as a recorded change; the sky picks it up waiting for approval.
+    private func writeContract(_ text: String, to url: URL) -> Bool {
         do {
             try Chronicle.shared.recordChange(root: root, reason: .editor) {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try AgentContract.template(name: name).write(to: url, atomically: true, encoding: .utf8)
+                try text.write(to: url, atomically: true, encoding: .utf8)
             }
         } catch {
             Log("Agents: couldn't create a new agent (\(error.localizedDescription))")
-            return nil
+            return false
         }
         changed()
         OverseerStage.shared.vaultChanged()
-        return url
+        return true
+    }
+
+    // MARK: Command the Obelisk
+
+    /// The obelisk is shaping an agent from the user's words.
+    private(set) var commanding = false
+
+    enum CommandOutcome: Equatable {
+        case created(name: String, file: URL)
+        case failed(String)
+    }
+
+    /// Turn the user's description into an agent contract (one hermetic model run) and write it.
+    /// The agent waits for approval like any other.
+    func commandObelisk(_ request: String) async -> CommandOutcome {
+        let asked = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !asked.isEmpty else { return .failed("Tell the obelisk what the agent should do.") }
+        guard !commanding else { return .failed("The obelisk is already shaping an agent.") }
+        commanding = true
+        defer { commanding = false }
+        let existing = contracts().map(\.name)
+        Log("Agents: the obelisk was commanded")
+        let request = AgentRunner.Request(prompt: ObeliskCommand.prompt(asked, existing: existing, now: Date()),
+                                          schema: ObeliskCommand.schema, web: false, root: AgentScheduler.obeliskScratch, timeout: 300)
+        guard let raw = try? await AgentScheduler.callModel(request, hermetic: true, feature: "agent-command"),
+              let draft = ObeliskCommand.parse(raw, existing: existing) else {
+            Log("Agents: the obelisk's command failed")
+            return .failed("The obelisk couldn't shape that into an agent. Try saying what it should do and when.")
+        }
+        let url = root.appendingPathComponent(AgentContract.folder, isDirectory: true).appendingPathComponent(draft.name + ".md")
+        guard !FileManager.default.fileExists(atPath: url.path) else { return .failed("An agent named “\(draft.name)” already exists.") }
+        guard writeContract(ObeliskCommand.contract(draft), to: url) else { return .failed("Couldn't write the agent's file.") }
+        Log("Agents: the obelisk created an agent")
+        return .created(name: draft.name, file: url)
     }
 
     // MARK: The model
 
     /// Read-only and hermetic: the vault is the working directory, no MCP servers or user config,
     /// web search only when the contract allows it.
-    static func callModel(_ request: AgentRunner.Request, hermetic: Bool = false) async throws -> String {
+    static func callModel(_ request: AgentRunner.Request, hermetic: Bool = false, feature: String? = nil) async throws -> String {
         if request.engine == .claudeCode { return try await runClaudeCode(request) }
         var inv = CodexCLI.Invocation(prompt: request.prompt)
-        inv.feature = hermetic ? "agent-obelisk" : "agent"
+        inv.feature = feature ?? (hermetic ? "agent-obelisk" : "agent")
         inv.toolsDisabled = hermetic           // the obelisk writes from the descriptions alone
         inv.sandbox = .readOnly
         inv.cwd = request.root.path
