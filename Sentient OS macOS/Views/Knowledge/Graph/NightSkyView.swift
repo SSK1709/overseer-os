@@ -284,10 +284,10 @@ struct NightSkyView: View {
             }
             if quickNotesOpen {
                 QuickNotesPanel(onClose: { quickNotesOpen = false })
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.quickNotesUnfold)
             }
         }
-        .animation(.easeOut(duration: 0.22), value: quickNotesOpen)
+        .animation(.spring(duration: 0.32, bounce: 0.12), value: quickNotesOpen)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.top, 14).padding(.trailing, 18)
     }

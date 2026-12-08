@@ -305,3 +305,25 @@ struct QuickNotesCapsule: View {
         .help(open ? "Hide Quick Notes" : "Quick Notes")
     }
 }
+
+/// The drop-down unfolds out of its capsule: it grows downward from the capsule's corner while a
+/// mask reveals it top to bottom, and folds back up into it the same way.
+private struct QuickNotesUnfold: ViewModifier {
+    let progress: CGFloat          // 0 = folded into the capsule, 1 = open
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: 0.86 + 0.14 * progress, y: 0.25 + 0.75 * progress, anchor: .topTrailing)
+            .mask(alignment: .top) {
+                GeometryReader { geo in
+                    Rectangle().frame(height: geo.size.height * progress).frame(maxHeight: .infinity, alignment: .top)
+                }
+            }
+            .opacity(min(1, Double(progress) * 2.5))
+    }
+}
+
+extension AnyTransition {
+    static var quickNotesUnfold: AnyTransition {
+        .modifier(active: QuickNotesUnfold(progress: 0), identity: QuickNotesUnfold(progress: 1))
+    }
+}
