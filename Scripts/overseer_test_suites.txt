@@ -1,0 +1,11 @@
+# Overseer OS: suites the updater always runs after merging Sentient OS (besides every Sentient OS
+# test the update itself changes). One name per line, without .py.
+test_workspaces
+test_overseer_actions
+test_agents
+test_knowledge_retention
+test_session_memory
+test_knowledge_insights
+test_chronicle
+test_settings_transition
+test_overseer_updates

@@ -28,6 +28,7 @@ struct SystemPane: View {
         SettingsPane(title: "System", whisper: "How Sentient lives on this Mac.") {
             VStack(alignment: .leading, spacing: 34) {
                 SettingsGroup(label: "Updates", inset: 0) { updatesGroup }
+                SettingsGroup(label: "Sentient OS updates", inset: 0) { SentientUpdatesGroup() }   // Overseer
                 privacyGroup
                 SettingsGroup(label: "Danger zone", description: "Remove your knowledge or uninstall Sentient.", inset: 0, destructive: true) {
                     VStack(spacing: 0) {

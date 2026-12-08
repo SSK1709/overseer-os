@@ -1,0 +1,8 @@
+# Overseer OS: Sentient OS suites already failing on the fork before an update, so the updater
+# doesn't treat them as the update's fault. Each compiles part of the app on its own and can't see
+# the Overseer code the fork wires into those files (OverseerActionRegistry, OverseerContext,
+# ChronicleRecorder, AgentScheduler, SessionRecorder). Checked 8 December 2026, Sentient OS 3.2.4.
+test_hosted_sidekick_waits
+test_personal_setup_flow
+test_sidekick_lifecycle
+test_sidekick_tools

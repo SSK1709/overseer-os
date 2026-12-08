@@ -205,6 +205,11 @@ final class AppState {
         ChronicleRecorder.recordLaunchBaseline()   // knowledge history: catch edits made while closed
         AgentScheduler.shared.start()              // the knowledge base's agents (Agents/*.md)
         SessionRecorder.shared.start()             // where you left off; the Welcome back briefing
+        SentientUpdater.shared.isBusy = { [weak self] in
+            guard let self else { return true }
+            return processing.isBusy || commandCoordinator.run.isRunning
+        }
+        SentientUpdater.shared.start()             // Overseer: merge, test and install new Sentient OS releases
         CodexSetup.shared.startKeepingCurrent { [weak self] in
             self?.commandCoordinator.run.isRunning ?? true
         }
