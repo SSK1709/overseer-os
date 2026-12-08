@@ -954,7 +954,7 @@ final class NightSkyModel: ObservableObject {
     private func hoverPlace(_ i: Int) -> String {
         guard let graph else { return "" }
         let n = graph.nodes[i]
-        if n.isRoot { return "The black hole · Overview" }
+        if n.isRoot { return "The star · Overview" }   // Overseer: a star replaced the black hole
         if n.kind == .obelisk {
             let planets = system(of: i).flatMap { s in orbits?.systems.indices.contains(s) == true ? orbits?.systems[s].planets : nil } ?? []
             let count = planets.filter { graph.nodes[$0].kind == .agent }.count
