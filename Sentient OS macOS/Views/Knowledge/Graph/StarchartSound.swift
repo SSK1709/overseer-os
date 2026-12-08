@@ -4,8 +4,8 @@
 //
 //  The Starchart's sound design. Entering plays the zoom-in sweep and the arrival together and
 //  starts the background music; leaving plays the exit and fades the music out. Zooming into and
-//  out of a solar system, a note that needs the user (it pulses), selecting, deselecting and
-//  hovering bodies each have their own sound. The music pauses while Sentient is in the
+//  out of a solar system, a note that needs the user (it pulses), opening, marking (⌘-click),
+//  deselecting and hovering bodies each have their own sound. The music pauses while Sentient is in the
 //  background. One switch mutes it all (remembered).
 //
 //  Nothing here blocks the main thread (it runs every frame of the sky). The cues are decoded once
@@ -35,6 +35,7 @@ final class StarchartSound {
         case zoomOut = "UIStarchartGalaxyZoomOutRedux"
         case nextNode = "UIStarchartNextNodeRedux"
         case select = "UIStarchartPlanetTeleportRedux"
+        case mark = "UIStarchartMark"             // ⌘/⇧-click selects a body
         case deselect = "UIStarchartPlanetDeselect"
         case hover = "UIStarchartPlanetHoverRedux"
 
@@ -43,6 +44,7 @@ final class StarchartSound {
             case .hover: 0.22
             case .deselect: 0.5
             case .select, .nextNode: 0.6
+            case .mark: 0.5
             default: 0.7
             }
         }

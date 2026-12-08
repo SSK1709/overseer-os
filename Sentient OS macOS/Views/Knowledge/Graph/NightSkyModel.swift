@@ -853,7 +853,7 @@ final class NightSkyModel: ObservableObject {
             sound(.deselect)
         } else {
             selection.append(url)
-            sound(.select)
+            sound(.mark)
         }
         resolveSelection()
         redrawIfStatic()

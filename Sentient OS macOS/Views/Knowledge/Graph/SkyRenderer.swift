@@ -463,20 +463,20 @@ struct SkyRenderer {
             if isStar {
                 drawSpikes(light, at: p, r: r, domain: n.domain, s: s,
                            alpha: (0.6 + 0.3 * s) * bright * (1 + 0.8 * g),
-                           breathe: 1 + 0.06 * sin(t * 0.7 + n.twinklePhase), glow: g, sharp: close)
+                           breathe: 1 + 0.06 * sin(t * 0.7 + n.twinklePhase), glow: g, sharp: 0.5 + 0.5 * close)
             }
 
-            // The core; inside an open system the star's tightens to a hard white point.
-            let coreR = r * 0.9 * (1 + 0.3 * g) * CGFloat(isStar ? 1 - 0.35 * close : 1)
+            // The core: a pinpoint peak with a steep falloff, so the centre never clips to a flat
+            // white disc. Inside an open system the star's tightens further to a hard white point.
+            let coreR = r * 1.05 * (1 + 0.3 * g) * CGFloat(isStar ? 1 - 0.35 * close : 1)
             let ca = min(1, (0.15 + 0.85 * bright) * (0.6 + 0.4 * s) * boost + 0.3 * g) * point
             let hot = isStar ? 0.35 * close : 0
-            let coreStops: [Gradient.Stop] = hot < 0.005 ? [
+            let coreStops: [Gradient.Stop] = [
                 .init(color: .white.opacity(ca), location: 0),
-                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35),
-                .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)] : [
-                .init(color: .white.opacity(ca), location: 0),
-                .init(color: .white.opacity(min(1, ca * hot * 2.6)), location: 0.18 + 0.2 * hot),
-                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.85), location: 0.35 + 0.2 * hot),
+                .init(color: .white.opacity(ca * (0.62 + 0.3 * hot)), location: 0.07 + 0.12 * hot),
+                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.5), location: 0.2 + 0.15 * hot),
+                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.18), location: 0.45 + 0.1 * hot),
+                .init(color: coreColor(n.domain, richness: s, alpha: ca * 0.05), location: 0.72),
                 .init(color: coreColor(n.domain, richness: s, alpha: 0), location: 1)]
             light.fill(circle(p, coreR), with: .radialGradient(Gradient(stops: coreStops),
                 center: p, startRadius: 0, endRadius: coreR))
@@ -572,7 +572,7 @@ struct SkyRenderer {
 
     /// Diffraction spikes: four long rays plus four short diagonals, each a thin tapered sliver
     /// of light that fades to nothing, so the lead star reads as a star, not a drawn icon.
-    /// `sharp` (0…1, an open system) makes them longer, much finer and crisper to their tips.
+    /// `sharp` (0.5 in the galaxy view, 1 in an open system) makes them finer and crisper to their tips.
     private static func drawSpikes(_ light: GraphicsContext, at p: CGPoint, r: CGFloat, domain: Int,
                                    s: Double, alpha: Double, breathe: Double, glow g: Double, sharp: Double = 0) {
         let k = CGFloat(sharp)
@@ -586,16 +586,18 @@ struct SkyRenderer {
             let dir = CGPoint(x: cos(th), y: sin(th))
             let perp = CGPoint(x: -dir.y, y: dir.x)
             let tip = CGPoint(x: p.x + dir.x * ray.length, y: p.y + dir.y * ray.length)
+            // A needle: a point at the centre, widest a little way out, a point at the tip, so the
+            // eight rays don't pile into a blocky blob where they meet.
+            let waist = min(ray.length * 0.12, r * 0.9)
+            let w = CGPoint(x: p.x + dir.x * waist, y: p.y + dir.y * waist)
             var path = Path()
-            path.move(to: CGPoint(x: p.x + perp.x * ray.width, y: p.y + perp.y * ray.width))
+            path.move(to: p)
+            path.addLine(to: CGPoint(x: w.x + perp.x * ray.width, y: w.y + perp.y * ray.width))
             path.addLine(to: tip)
-            path.addLine(to: CGPoint(x: p.x - perp.x * ray.width, y: p.y - perp.y * ray.width))
+            path.addLine(to: CGPoint(x: w.x - perp.x * ray.width, y: w.y - perp.y * ray.width))
             path.closeSubpath()
-            // Galaxy view: the original soft falloff. Open system: the light holds further out.
-            let stops: [Gradient.Stop] = sharp < 0.01 ? [
-                .init(color: coreColor(domain, richness: s, alpha: ray.a), location: 0),
-                .init(color: naniteColor(domain, richness: s, alpha: ray.a * 0.35), location: 0.3),
-                .init(color: .clear, location: 1)] : [
+            // The light holds further out the sharper the star (galaxy view: half; open system: full).
+            let stops: [Gradient.Stop] = [
                 .init(color: coreColor(domain, richness: s, alpha: ray.a), location: 0),
                 .init(color: coreColor(domain, richness: s, alpha: ray.a * (0.35 + 0.4 * sharp)), location: 0.3 + 0.2 * sharp),
                 .init(color: naniteColor(domain, richness: s, alpha: ray.a * 0.35 * sharp), location: 0.8),
