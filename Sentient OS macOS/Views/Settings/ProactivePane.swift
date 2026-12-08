@@ -20,6 +20,8 @@ struct ProactivePane: View {
     /// carries ONE reasoning level set in AI Models & Accounts (provider quirks make per-run
     /// tuning unsafe there). Sentient's hosted service manages its own model and effort.
     @AppStorage(ModelBackend.key) private var backendRaw = ModelBackend.chatgpt.rawValue
+    @AppStorage(SessionRecorder.appsKey) private var remembersApps = false
+    @State private var forgotten = false
 
     private var backend: ModelBackend { ModelBackend(rawValue: backendRaw) ?? .chatgpt }
     private var sliderLive: Bool { backend == .chatgpt || backend == .claude }
@@ -60,6 +62,24 @@ struct ProactivePane: View {
                             : backend == .sentient
                                 ? "Sentient selects the supported model for covered inference. View your allowance in AI Models & Accounts."
                                 : "Your custom model uses the reasoning level set in AI Models & Accounts.")
+                    }
+                }
+
+                SettingsGroup(label: "Where you left off",
+                              description: "When you come back after a while, Home shows what you were doing and what changed.") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SettingToggleLine(title: "Remember apps and documents",
+                                          sub: "Also note which apps, windows and documents you use, so Welcome back can reopen them. Kept on this Mac for 14 days, never shared.",
+                                          isOn: $remembersApps)
+                        HStack(spacing: 10) {
+                            SettingsPillButton(title: "Forget what's remembered") {
+                                SessionRecorder.shared.forget()
+                                forgotten = true
+                            }
+                            if forgotten {
+                                Text("Forgotten.").font(.system(size: 12)).foregroundStyle(SettingsStyle.secondary)
+                            }
+                        }
                     }
                 }
 

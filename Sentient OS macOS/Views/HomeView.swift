@@ -388,6 +388,7 @@ struct HomeView: View {
             Text("Sentient OS")
                 .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
             if !kbOnly { proactiveDock }
+            if !kbOnly { WelcomeBackCapsule() }   // Overseer: where you left off (Overseer/Sessions/)
             Spacer()
             if !kbOnly && inConversation {
                 SidekickToolbarIconButton(symbol: "magnifyingglass") {

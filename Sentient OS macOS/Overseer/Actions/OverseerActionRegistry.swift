@@ -11,7 +11,7 @@
 import Foundation
 
 nonisolated enum OverseerActionRegistry {
-    static let all: [OverseerAction] = KnowledgeActions.all
+    static let all: [OverseerAction] = KnowledgeActions.all + SessionActions.all
     static var names: [String] { all.map(\.name) }
 
     static let instructions = """
@@ -31,6 +31,9 @@ nonisolated enum OverseerActionRegistry {
     - overseer_knowledge_insights: suggested links, possible duplicates, facts that may be out of date,
       emerging topics and a summary of each solar system. Use it for "what's out of date in my notes",
       "what should I connect", "what are my notes about". Suggest; link only if the user asks.
+    - overseer_since_you_left: where the user left off and what happened while they were away (notes
+      changed and by whom, agent runs, reviews waiting). Use it for "where was I", "what did I miss",
+      "what was I working on". It knows apps and documents only if the user turned that on.
     - overseer_restore_note and overseer_link_notes change notes. Use them only when the user asked for
       that change, and report exactly what the result says changed.
     - overseer_add_note adds a note. When the user asks you to add, make or jot down a note and hasn't

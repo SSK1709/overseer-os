@@ -18,6 +18,15 @@ import Foundation
 nonisolated enum WritingStyle { static let fileName = ".fixture-writing-style.md" }
 nonisolated enum AgentContract { static let folder = "Agents" }
 enum ProjectSkySource { nonisolated static let folder = "Overseer Projects" }
+nonisolated enum SessionRecorder {
+    static func sidekickJSON() async -> [String: Any] {
+        var log = SessionMemory.Log()
+        SessionMemory.present(at: Date(timeIntervalSince1970: 0), in: &log)
+        SessionMemory.present(at: Date(timeIntervalSince1970: 7200), in: &log)
+        let briefing = SessionMemory.briefing(log.lastReturn!, log: log, inputs: .init(), now: Date(timeIntervalSince1970: 7300))
+        return SessionMemory.json(briefing, log: log, remembersApps: false, now: Date(timeIntervalSince1970: 7300))
+    }
+}
 extension URL { nonisolated static var sentientSupport: URL { FileManager.default.temporaryDirectory.appendingPathComponent("overseer-test-support-\(ProcessInfo.processInfo.processIdentifier)") } }
 
 @MainActor final class FakeUI: OverseerInterface {
@@ -70,7 +79,7 @@ extension URL { nonisolated static var sentientSupport: URL { FileManager.defaul
 
         // Registry shape: every action listed with a risk-labelled schema.
         let schemas = OverseerActionRegistry.schemas
-        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 9, "schema count")
+        check(schemas.count == OverseerActionRegistry.all.count && schemas.count == 10, "schema count")
         check(Set(OverseerActionRegistry.names).count == schemas.count, "duplicate names")
         check(OverseerActionRegistry.names.allSatisfy { $0.hasPrefix("overseer_") }, "name prefix")
         for schema in schemas {
@@ -324,6 +333,13 @@ extension URL { nonisolated static var sentientSupport: URL { FileManager.defaul
         check(OverseerActionRegistry.all.first { $0.name == "overseer_knowledge_insights" }?.risk == .read
               && OverseerActionRegistry.instructions.contains("overseer_knowledge_insights"), "insights are a read action Sidekick is told about")
         try? fm.removeItem(at: KnowledgeInsights.folder)
+        // Since you left: read-only, the session memory's briefing as JSON.
+        let left = try await call("overseer_since_you_left", [:], context)
+        check((left["last_return"] as? [String: Any])?["away"] as? String == "2 h" && left["remembers_apps_and_documents"] as? Bool == false,
+              "since you left returns the latest return (\(left))")
+        check(await fails("overseer_since_you_left", ["x": 1], context) { if case .arguments = $0 { true } else { false } }, "since you left takes no arguments")
+        check(OverseerActionRegistry.all.first { $0.name == "overseer_since_you_left" }?.risk == .read
+              && OverseerActionRegistry.instructions.contains("overseer_since_you_left"), "since you left is a read action Sidekick is told about")
         print("Overseer actions: \(checks) checks passed")
     }
 }
@@ -337,6 +353,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/OverseerContext.swift"),
+                    str(APP / "Overseer/Actions/SessionActions.swift"), str(APP / "Overseer/Sessions/SessionMemory.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),
                     str(APP / "Overseer/OverseerPresence.swift"),
                     str(APP / "Chronicle/Chronicle.swift"), str(APP / "Chronicle/ChronicleDatabase.swift"),

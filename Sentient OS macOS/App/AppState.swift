@@ -188,6 +188,7 @@ final class AppState {
     private func startAfterHome() {
         ChronicleRecorder.recordLaunchBaseline()   // knowledge history: catch edits made while closed
         AgentScheduler.shared.start()              // the knowledge base's agents (Agents/*.md)
+        SessionRecorder.shared.start()             // where you left off; the Welcome back briefing
         CodexSetup.shared.startKeepingCurrent { [weak self] in
             self?.commandCoordinator.run.isRunning ?? true
         }

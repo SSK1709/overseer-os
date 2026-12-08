@@ -130,6 +130,7 @@ struct KnowledgeView: View {
         }
         .onChange(of: overseerFocus, initial: true) { _, focus in     // what Sidekick's context sees
             OverseerStage.shared.knowledgeFocus = focus
+            if let focus, focus.mode == .reader, let note = focus.note { SessionRecorder.shared.noteOpened(note) }
         }
         .task(id: "\(OverseerStage.shared.spotlight?.id.uuidString ?? "-")|\(isPresented)|\(loaded)") {
             await applyOverseerSpotlight()
