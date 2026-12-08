@@ -101,7 +101,13 @@ final class StarchartOrbits {
 
     var isAwake: Bool { alpha > 0 }
 
-    init(graph: SkyGraph, entrance: Bool, clocks: Clocks = Clocks()) {
+    /// Each system's band by folder name, so a reload keeps every system where it was.
+    private(set) var bandByName: [String: Int] = [:]
+    private(set) var bandCount = 1
+
+    /// `previous`: the sky this replaces. Surviving systems keep their bands, and systems sit on a
+    /// band in name order, so deleting or adding a note never reshuffles the galaxy.
+    init(graph: SkyGraph, entrance: Bool, clocks: Clocks = Clocks(), previous: StarchartOrbits? = nil) {
         self.graph = graph
         self.clocks = clocks
         alpha = entrance ? 1 : 0
@@ -136,8 +142,13 @@ final class StarchartOrbits {
         let bySize = filled.sorted { members[$0].count != members[$1].count ? members[$0].count > members[$1].count : $0 < $1 }
         var bandOf: [Int: Int] = [:]
         for (rank, d) in bySize.enumerated() { bandOf[d] = bandCount - 1 - rank % bandCount }
+        if let previous, previous.bandCount == bandCount {
+            for d in filled { if let b = previous.bandByName[graph.domains[d]] { bandOf[d] = b } }
+        }
         var perBand = [[Int]](repeating: [], count: bandCount)
-        for d in filled { perBand[bandOf[d]!].append(d) }
+        for d in filled.sorted(by: { graph.domains[$0] < graph.domains[$1] }) { perBand[bandOf[d]!].append(d) }
+        self.bandCount = bandCount
+        bandByName = Dictionary(uniqueKeysWithValues: filled.map { (graph.domains[$0], bandOf[$0]!) })
 
         var systems: [StarchartSystem] = []
         var systemOf = [Int](repeating: -1, count: count)

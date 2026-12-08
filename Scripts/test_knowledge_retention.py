@@ -360,6 +360,47 @@ import Foundation
         await obsolete.value
         check(model.graph == nil && model.orbits == nil && model.nodeURL(0) == nil,
               "older refresh cannot supersede newer missing-vault snapshot")
+        // Deleting a note inside an open solar system keeps that system open and centred.
+        do {
+            let root = vault.root
+            for (folder, names) in [("People", ["Mira", "Omar", "Lena"]), ("Ideas", ["Kite", "Loom"]), ("Travel", ["Rome", "Oslo", "Nara", "Lima"])] {
+                try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+                for n in names { try "# \(n)\n\nAbout \(n).".write(to: root.appendingPathComponent("\(folder)/\(n).md"), atomically: true, encoding: .utf8) }
+            }
+            let sky = NightSkyModel()
+            let size = CGSize(width: 1000, height: 700)
+            await sky.load(vault: KnowledgeVault.load()!)
+            var now = 10_000.0
+            for _ in 0..<400 { sky.tick(now: now, size: size); now += 1.0 / 60 }
+            let people = sky.orbits!.systems.indices.first { sky.systemName($0) == "People" }!
+            sky.enterSystem(people)
+            for _ in 0..<120 { sky.tick(now: now, size: size); now += 1.0 / 60 }
+            try FileManager.default.removeItem(at: root.appendingPathComponent("People/Omar.md"))
+            await sky.load(vault: KnowledgeVault.load()!)
+            var drift: CGFloat = 0
+            for _ in 0..<120 {
+                sky.tick(now: now, size: size); now += 1.0 / 60
+                if let f = sky.focusedSystem {
+                    let c = sky.toScreen(sky.orbits!.systemCenter(f), size: size)
+                    drift = max(drift, hypot(c.x - size.width / 2, c.y - size.height / 2))
+                }
+            }
+            check(sky.focusedSystem.flatMap(sky.systemName) == "People" && drift < 1,
+                  "deleting a note keeps its open solar system open and centred (drift \(drift))")
+            // In the galaxy, a deletion that changes which folder is biggest moves no system.
+            sky.leaveSystem()
+            for _ in 0..<90 { sky.tick(now: now, size: size); now += 1.0 / 60 }
+            func centers() -> [String: CGPoint] {
+                Dictionary(uniqueKeysWithValues: sky.orbits!.systems.indices.map { (sky.systemName($0)!, sky.orbits!.systemCenter($0)) })
+            }
+            let placed = centers()
+            for n in ["Rome", "Oslo", "Nara"] { try FileManager.default.removeItem(at: root.appendingPathComponent("Travel/\(n).md")) }
+            await sky.load(vault: KnowledgeVault.load()!)
+            let after = centers()
+            check(placed.allSatisfy { name, c in after[name].map { hypot($0.x - c.x, $0.y - c.y) < 0.5 } ?? false },
+                  "deleting notes never reshuffles the galaxy's solar systems")
+            for folder in ["People", "Ideas", "Travel"] { try FileManager.default.removeItem(at: root.appendingPathComponent(folder)) }
+        }
         // Quick Notes: kept like the Notes app, out of the sky.
         do {
             let root = vault.root

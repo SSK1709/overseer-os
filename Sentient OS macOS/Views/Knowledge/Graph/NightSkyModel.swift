@@ -250,7 +250,7 @@ final class NightSkyModel: ObservableObject {
         let focusedDomain = focusedSystem.flatMap { orbits?.systems.indices.contains($0) == true ? orbits?.systems[$0].domain : nil }
         let focusedName = focusedDomain.flatMap { graph?.domains.indices.contains($0) == true ? graph?.domains[$0] : nil }
         if let old = orbits {
-            orbits = StarchartOrbits(graph: g, entrance: false, clocks: old.clocks)
+            orbits = StarchartOrbits(graph: g, entrance: false, clocks: old.clocks, previous: old)
         } else {
             orbits = StarchartOrbits(graph: g, entrance: true)
             Log("Starchart: \(g.nodes.count) notes · \(g.edges.count) threads · \(g.domains.count) solar systems")
@@ -265,7 +265,8 @@ final class NightSkyModel: ObservableObject {
         // Keep the open solar system open when its folder still exists.
         if focusedSystem != nil {
             let s = focusedName.flatMap { name in orbits?.systems.firstIndex { g.domains[$0.domain] == name } }
-            if let s { focusedSystem = s; shownSystem = s } else { focusedSystem = nil; shownSystem = nil; cameraMove = nil; systemBlend = 0 }
+            if let s { focusedSystem = s; shownSystem = s }
+            else { shownSystem = nil; leaveSystem() }   // its folder is gone: ease back out to the galaxy, not into empty space
         }
         resolvePendingHighlight()
         resolveSpotlight()
