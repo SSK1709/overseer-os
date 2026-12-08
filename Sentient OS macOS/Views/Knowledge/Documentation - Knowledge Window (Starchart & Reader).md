@@ -92,7 +92,8 @@ running outside Sentient (`OutsideAgentSource`, look-only), the obelisk at their
 the Agents system has no star; an obelisk stands there, and every agent orbits it; that system is out of orbit, held beyond the disk, and clicking the obelisk opens its panel of every agent), and Sentient's own agents (`AgentSkySource`): one body per `Agents/*.md` contract,
 threaded to its report note. The contract file is not drawn twice: `SkyGraph.merge` puts the agent
 in the contract note's place, keeping its threads. Right-click an agent to approve, run, pause or
-resume it, and empty sky for "New Agent…". Agents waiting for approval pulse, and the nextNode chime sounds with every pulse while one is on screen (`needsAttention`, `attentionPeriod`). See `Overseer/Agents/Documentation - Agents.md`.
+resume it, a project to restore its workspaces or save what's open as one (`addWorkspaceCommands`,
+see `Overseer/Workspaces/Documentation - Workspaces.md`), and empty sky for "New Agent…". Agents waiting for approval pulse, and the nextNode chime sounds with every pulse while one is on screen (`needsAttention`, `attentionPeriod`). See `Overseer/Agents/Documentation - Agents.md`.
 
 ## The reader and editor
 

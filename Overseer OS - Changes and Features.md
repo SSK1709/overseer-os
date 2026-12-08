@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (Starchart zoom frame drops: the toolbar door's rim drawn by the GPU).
+Last updated: 8 December 2026 (Workspaces).
 
 ---
 
@@ -29,8 +29,9 @@ Last updated: 8 December 2026 (Starchart zoom frame drops: the toolbar door's ri
 13. [Quick Notes](#13-quick-notes)
 14. [Knowledge insights](#14-knowledge-insights)
 15. [Session memory and Welcome back](#15-session-memory-and-welcome-back)
-16. [Still to build](#16-still-to-build)
-17. [How changes are made and checked](#17-how-changes-are-made-and-checked)
+16. [Workspaces](#16-workspaces)
+17. [Still to build](#17-still-to-build)
+18. [How changes are made and checked](#18-how-changes-are-made-and-checked)
 
 The letters in brackets (A to K) refer to the ideas in the "Overseer OS Direction" plan.
 
@@ -108,7 +109,7 @@ the black hole itself. Every `[[wikilink]]` between notes is a thread of light.
   sounds are decoded off the main thread. The animated rim round the Knowledge toolbar door is
   drawn by the GPU (`.drawingGroup()`); painted on the CPU it took about a ninth of the main thread
   and dropped frames while zooming in and out. A DEBUG zoom bench and
-  `Scripts/profile_starchart_zooms.sh` profile zooms on demand (see section 17).
+  `Scripts/profile_starchart_zooms.sh` profile zooms on demand (see section 18).
 - **Sound design.** Entering, leaving, zooming in and out, hovering, opening and selecting each
   have their own sound, and music loops while you're there (paused when Sentient is in the
   background).
@@ -269,6 +270,9 @@ out of date in my notes?", "where was I?".
 | `overseer_note_history` | read | A note's versions, or one version's text. |
 | `overseer_knowledge_insights` | read | Suggested links, duplicates, stale facts, topics, summaries (section 14). |
 | `overseer_since_you_left` | read | Where you left off and what happened while you were away (section 15). |
+| `overseer_workspaces` | read | Your saved workspaces (section 16). |
+| `overseer_restore_workspace` | arrange | Restores a workspace: apps, documents, window positions, notes. |
+| `overseer_save_workspace` | arrange | Saves what's open as a workspace; asks before replacing one. |
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
 | `overseer_link_notes` | reversible | Adds `Related: [[Target]]` to a note. |
 | `overseer_add_note` | reversible | Adds a quick note or a solar system note. Sidekick asks "A solar system note or a quick note?" if you didn't say. |
@@ -312,13 +316,15 @@ who changed them. It's marked as data, never instructions or permission.
 *(I: command interface)*
 
 ### What it is
-Typing in Sidekick's notch field shows up to five matching notes and Sentient commands under the
-text.
+Typing in Sidekick's notch field shows up to five matching notes, saved workspaces and Sentient
+commands under the text.
 
 ### How to use it
 - Start typing a note title: matches appear. Verbs narrow it: `open atlas`, `history atlas`,
   `find atlas` or `show atlas` (lit in the sky).
 - Commands: **The Starchart**, **Review AI changes** (with the waiting count).
+- Workspaces: a workspace's name, `restore thesis` or `workspace thesis` restores it; `workspaces`
+  lists them all (section 16).
 - ↓/↑ to highlight, ⏎ to run, or click. With nothing highlighted, ⏎ sends your text to Sidekick as
   usual, so the palette never gets in the way. Long or multi-line text shows no palette.
 
@@ -562,21 +568,72 @@ pick up where you left off.
 ### Possible next steps
 - **Morning replay:** the Starchart replaying last night in a few seconds (new stars, new threads,
   agent results) before the briefing.
-- Restoring window positions (the plan's workspaces, letter H).
+- Reopen all could also put windows back where they were, as Workspaces does (section 16).
 - A short spoken or notch greeting on return ("Welcome back, 3 things changed").
 - Browser tabs for supported browsers.
 - A timeline of your day, built from the same record (part of the time machine, letter C).
 
 ---
 
-## 16. Still to build
+## 16. Workspaces
+*(H: spatial workspaces)*
+
+### What it is
+A workspace is a named set of what you have open for one kind of work: the apps, where each window
+was and what it showed, the documents in those windows, and notes from Knowledge. It can belong to a
+project in the Starchart. Save the Mac as it is, and bring it all back later in one go.
+
+### How to use it
+- **Home → Workspaces** (top bar, after Welcome back). Type a name ("Thesis", "Research") and press
+  **Save what's open**. Each saved workspace shows its apps and "3 apps · 7 windows · 2 notes";
+  **Restore** brings it back, and the outcome shows underneath ("6 of 7 windows are back where they
+  were. Couldn't place windows for Figma."). The ⋯ menu updates it to what's open now, links it to
+  a project, renames or deletes it. Tick **Hide other apps when restoring** to clear everything else
+  away as well.
+- **In the Starchart,** right-click a project: **Restore Workspace “…”**, or **Save What's Open as
+  This Project's Workspace**. A project's planet is the way into its workspace.
+- **In the notch,** type a workspace's name or `restore thesis` and press ⏎. `workspaces` lists them.
+- **Ask Sidekick:** "set up my thesis workspace", "save this as Research for Qahwa", "what
+  workspaces do I have?". It hides other apps only if you ask, and asks before replacing one.
+- Needs **Accessibility** for Sentient (System Settings → Privacy & Security) to read and place
+  windows; without it, apps and documents still open, and the panel says so.
+
+### How it works
+- **Saving** reads every app with a real window through Accessibility (a short timeout per app, so a
+  stuck app can't hang Sentient): window titles, documents, positions and sizes, minimized and
+  hidden, the app in front, plus the notes you opened in Knowledge in the last 3 hours. Sentient,
+  the lock screen and password managers are never recorded; panels, sheets and tiny palettes are
+  skipped.
+- **Restoring** opens apps that aren't running in the background with their documents, unhides the
+  rest, opens the notes lit in the Starchart, then for up to 8 seconds pairs saved windows with open
+  ones (by document, then title) and puts each back, checking until the apps stop moving their own
+  windows. A window from a screen that's gone lands on a screen you have now. Then hidden apps are
+  hidden again, other apps too if you asked, and the front app comes forward last.
+- **Never destructive:** it quits, closes and deletes nothing. Sidekick's restore and save tools use
+  their own risk level, `arrange`.
+- **Limits:** macOS gives no public way to move a window to another Space or into full screen, and
+  some apps don't let their windows be moved; those are opened but not arranged, and named.
+- **Private:** one file in Application Support (up to 40 workspaces), never mirrored, erased by
+  Factory Reset.
+
+### Possible next steps
+- **Emergent projects:** suggest a workspace when the same apps and notes keep appearing together
+  (session memory already records this).
+- Show linked workspaces on the project's hover card, and a ring on projects that have one.
+- Browser tabs for supported browsers, and Terminal working folders.
+- Agents per workspace: run a project's agents, or show their reports, on restore.
+- Visual themes per workspace (the sky's colour, the music).
+- Switch: save the current workspace automatically before restoring another.
+- Welcome back's Reopen all placing windows the same way.
+
+---
+
+## 17. Still to build
 
 From the direction plan:
 
 - **C · Time machine:** scrub back through the Chronicle and watch the galaxy as it was on any day,
   with notes appearing and links forming. History only goes back to when the Chronicle started.
-- **H · Workspaces:** restore a project's apps, windows, files and notes together. Best-effort,
-  since some apps don't allow their windows to be moved.
 - **G · Live system view** (apps as planets, CPU and memory as effects): the plan recommends
   dropping it, as Activity Monitor does this better and constant sampling costs battery.
 
@@ -585,7 +642,7 @@ Smaller pieces the plan also suggested: drop to file, emergent projects, context
 
 ---
 
-## 17. How changes are made and checked
+## 18. How changes are made and checked
 
 Every change follows the same routine:
 
@@ -599,6 +656,7 @@ Every change follows the same routine:
    | `Scripts/test_knowledge_retention.py` | The Starchart's model and steadiness |
    | `Scripts/test_knowledge_insights.py` | Knowledge insights and related notes |
    | `Scripts/test_session_memory.py` | Session memory and Welcome back |
+   | `Scripts/test_workspaces.py` | Workspaces |
 
 2. **Deploy** to `build/Sentient OS.app` and **verify permissions**: code signature, designated
    requirement, Team ID, wake helper running and armed, 3:00 wake scheduled, login item enabled.

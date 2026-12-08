@@ -133,7 +133,9 @@ is bounded while the full letter remains available. The spread retains its page 
 
 After a return of 30 minutes or more, a **Welcome back** capsule follows the Proactive slot in the top bar
 (`Views/Sessions/WelcomeBackView.swift`, in both modes): where you left off and what happened while you
-were away. See `Overseer/Sessions/Documentation - Session Memory.md`.
+were away. See `Overseer/Sessions/Documentation - Session Memory.md`. A **Workspaces** capsule follows it
+(`Views/Workspaces/WorkspacesView.swift`, not in the narrow conversation layout): saved apps, windows,
+documents and notes, with Restore and Save what's open. See `Overseer/Workspaces/Documentation - Workspaces.md`.
 
 The Proactive button is conditionally rendered only in conversation mode. Its stable layout anchor
 is the destination for the staggered card collapse; opening it returns to the spread and removes

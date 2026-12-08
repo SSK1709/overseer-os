@@ -16,12 +16,17 @@ editing vault files with the shell.
 | `overseer_knowledge_changes` | read | Chronicle change events from the last N hours (default 24), grouped by note, each with who caused it. |
 | `overseer_knowledge_insights` | read | The latest knowledge insights as they stand against the notes now: missing links, possible duplicates, facts that may be out of date, emerging topics and solar-system summaries, with when they were read. Suggestions only; Sidekick links notes with `overseer_link_notes` if the user wants. |
 | `overseer_since_you_left` | read | Where the user left off and what happened while they were away (Session memory): the latest return, the notes open before it, apps and documents if remembered, and note changes, reviews, agent runs and insights since. |
+| `overseer_workspaces` | read | The saved workspaces (Workspaces): name, project, apps with window counts and documents, notes, when saved and restored, and whether Accessibility is allowed. |
+| `overseer_restore_workspace` | arrange | Restores a workspace by name: opens its apps and documents, puts its windows back, opens its notes; `hide_others` only if asked. Returns what was and wasn't placed. |
+| `overseer_save_workspace` | arrange | Saves what's open as a workspace, optionally linked to an existing project; replaces a same-named one only with `replace: true`. |
 | `overseer_note_history` | read | A note's recorded versions, newest first; with `version`, that version's text. |
 | `overseer_restore_note` | reversible | Puts a note back to a recorded version. |
 | `overseer_link_notes` | reversible | Appends `Related: [[Target]]` to a note unless it already links there. |
 | `overseer_add_note` | reversible | Adds a note the user asked for: kind `quick` goes to Quick Notes (`Quick Notes/`, the Notes-style drop-down on the Starchart), kind `solar_system` writes `<system>/<title>.md` (never over a note, never in Agents or Quick Notes). The instructions tell Sidekick to ask "A solar system note or a quick note?" first when the user hasn't said. |
 
-Risk levels: `read` changes nothing; `interface` moves Sentient's own windows only; `reversible`
+Risk levels: `read` changes nothing; `interface` moves Sentient's own windows only; `arrange` opens
+apps and documents and moves their windows, or saves Sentient's record of them, and quits, closes and
+deletes nothing (`Overseer/Workspaces/Documentation - Workspaces.md`); `reversible`
 changes the knowledge base, always recorded in the Chronicle before and after
 (`Chronicle.recordChange`, reason `agent`) so History shows "Changed by Sidekick" and can undo it;
 `irreversible` is reserved, and no action of that kind exists yet.
@@ -75,6 +80,8 @@ the text (`Palette/OverseerPalette.swift`, rows drawn by `NotchPaletteList` in `
 - **Data:** note titles and the review count are read once each time the field opens, off the main
   thread (`CommandCoordinator.loadPaletteSources`); matching is in memory. The notch grows by the
   rows shown (`NotchMetrics.paletteRows`), and the fixed canvas reserves room for five.
+- Saved workspaces match by name (`restore <name>`, `workspace <name>`, or `workspaces` for all) and
+  ⏎ restores one (`WorkspaceManager.restore`). They're read from `WorkspaceManager` when the field opens.
 
 ## Presence: the black hole shows what the Overseer is doing
 
