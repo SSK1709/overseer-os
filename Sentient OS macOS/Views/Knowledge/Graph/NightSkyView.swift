@@ -53,6 +53,7 @@ struct NightSkyView: View {
         let ready: Bool
         let active: Bool
         let agents: Int          // AgentScheduler.revision: an agent was approved, paused or ran
+        let notes: Int           // a note was deleted or reborn: the Derelict changes
     }
 
     /// Read when the obelisk's panel opens, and again whenever an agent changes (not per frame).
@@ -174,7 +175,7 @@ struct NightSkyView: View {
         // Starchart as the window's default, this view mounts before the async vault
         // scan finishes, so the graph must build the moment the vault lands.
         .task(id: LoadKey(root: vault?.root, ready: entranceReady, active: isActive,
-                           agents: AgentScheduler.shared.revision)) {
+                           agents: AgentScheduler.shared.revision, notes: vault?.allNotes.count ?? 0)) {
             guard entranceReady, isActive else { return }
             await model.load(vault: vault)
         }
@@ -681,6 +682,7 @@ private final class SkyEventNSView: NSView {
             guard !moved, let model else { break }
             if toggleOnClick { model.toggleSelection(i) }
             else if model.graph?.nodes[i].kind == .obelisk { model.openObelisk(i) }   // its summary
+            else if model.graph?.nodes[i].kind == .lost, let id = model.nodeURL(i) { rebirth(id) }
             else if model.systemsZoom, model.focusedSystem == nil, let s = model.system(of: i) {
                 model.enterSystem(s)                                    // a body far off: fly to its system
             } else if let url = model.openURL(i) {          // a note, or an entity's own file
@@ -728,6 +730,10 @@ private final class SkyEventNSView: NSView {
             }
             if let file { add("Show History", "clock.arrow.circlepath") { commands.history(file) } }
             if model.graph?.nodes[i].kind == .agent { addAgentCommands(url, to: menu, add) }
+            if model.graph?.nodes[i].kind == .lost {
+                menu.addItem(.separator())
+                add("Rebirth “\(title)”…", "arrow.uturn.backward.circle") { [weak self] in self?.rebirth(url) }
+            }
             if model.graph?.nodes[i].kind == .obelisk {
                 menu.addItem(.separator())
                 if AgentScheduler.shared.running == AgentObelisk.title {
@@ -794,6 +800,32 @@ private final class SkyEventNSView: NSView {
         }
         menu.addItem(.separator())
         add("Delete Agent…", "trash") { [weak self] in self?.deleteAgent(contract) }
+    }
+
+    /// A lost note comes back: its last version, written where it lived (a recorded change).
+    private func rebirth(_ id: URL) {
+        let root = VaultGenerator.vaultRoot
+        guard let lost = Derelict.find(id, root: root) else { return }
+        let folder = (lost.path as NSString).deletingLastPathComponent
+        let alert = NSAlert()
+        alert.messageText = "Rebirth “\(lost.title)”?"
+        alert.informativeText = "It returns to " + (folder.isEmpty ? "the top of your knowledge base" : folder)
+            + " as it was when it was lost, and rejoins its solar system. History records it, so it can be undone."
+            + (lost.path.hasPrefix(AgentContract.folder + "/") ? " An agent reborn asks for your approval again." : "")
+        alert.addButton(withTitle: "Rebirth")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try Derelict.rebirth(lost, root: root)
+            Log("Starchart: a lost note was reborn")
+            model?.reborn()
+            OverseerStage.shared.vaultChanged()
+        } catch {
+            let fail = NSAlert()
+            fail.messageText = "Couldn't rebirth “\(lost.title)”"
+            fail.informativeText = "\(error)"
+            fail.runModal()
+        }
     }
 
     private func deleteAgent(_ contract: AgentContract) {

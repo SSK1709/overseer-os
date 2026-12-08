@@ -23,9 +23,14 @@ extension URL { nonisolated static var sentientSupport: URL { URL(fileURLWithPat
 func Log(_ text: String) { }
 final class Chronicle: @unchecked Sendable {
     static let shared = Chronicle()
-    struct Event { enum Kind { case created, edited }; let kind: Kind; let path: String }
+    enum Reason { case ai, editor, restore }
+    struct Event { enum Kind { case created, edited, deleted }; let at: Date; let kind: Kind; let path: String; var reason: Reason? = nil }
+    struct Version { let hash: String; let size: Int }
     func earliestSnapshot() -> Date? { nil }
     func events(since: Date) -> [Event] { [] }
+    func versions(of path: String) -> [Version] { [] }
+    func content(hash: String) -> String? { nil }
+    func restore(path: String, content: String, root: URL, reason: Reason) throws {}
     static func relativePath(of url: URL, root: URL) -> String? { nil }
 }
 nonisolated(unsafe) var testPresence: OverseerPresence = .idle
@@ -65,7 +70,8 @@ import Foundation
         let vault = try seed()
         let model = NightSkyModel()
         await model.load(vault: vault)
-        check(model.graph?.nodes.count == 3 && model.graph?.edges.count == 3, "real fixture vault builds its notes and wikilinks")
+        check(model.graph?.nodes.filter { $0.kind == .note }.count == 3 && model.graph?.edges.count == 3
+              && model.graph?.nodes.filter { $0.kind == .wreck }.count == 1, "real fixture vault builds its notes and wikilinks, and the Derelict's wreck")
         // Entity model: other kinds join the sky by identity, with notes unchanged.
         let alpha = vault.allNotes.first { $0.name == "Alpha" }!.url
         let beta = vault.allNotes.first { $0.name == "Beta" }!.url
@@ -75,8 +81,8 @@ import Foundation
               && SkyEntityKind(identity: projectID) == .project && SkyEntityKind(identity: alpha) == .note
               && SkyEntityKind.note.identity("x") == nil && SkyEntityKind.agent.identity("!!") == nil,
               "kinds are read from identity schemes; slugs are clean")
-        check(model.graph!.nodes.allSatisfy { $0.kind == .note && $0.openURL == $0.url },
-              "a vault with no Agents folder is notes only, each opening itself")
+        check(model.graph!.nodes.allSatisfy { ($0.kind == .note && $0.openURL == $0.url) || ($0.kind == .wreck && $0.openURL == nil) },
+              "a vault with no Agents folder is notes (each opening itself) and the wreck")
         let agentDoc = vault.root.appendingPathComponent("Agents/Morning Brief.md")
         let mixed = SkyGraph.build(from: vault, entities: [
             SkyEntity(id: agentID, title: "Morning Brief", preview: "Writes the day's brief.", system: "Projects",
@@ -151,6 +157,27 @@ import Foundation
               && detached.band - detached.extent > orbitsNow.systems.filter { !$0.fixed }.map { $0.band + $0.extent }.max()!
               && orbitsNow.reachRadius > orbitsNow.outerRadius,
               "the obelisk's system is out of orbit: it holds its place beyond the disk while the others turn")
+        let wreckID = SkyEntityKind.wreck.identity("derelict")!, lostID = SkyEntityKind.lost.identity("Projects/Old Draft.md")!
+        check(SkyEntityKind(identity: wreckID) == .wreck && SkyEntityKind(identity: lostID) == .lost && lostID.absoluteString == "overseer-lost:projects-old-draft-md"
+              && SkyEntityKind.wreck.isLandmark && !SkyEntityKind.lost.isLandmark, "the Derelict's kinds")
+        let derelictSky = SkyGraph.build(from: vault, entities: [
+            SkyEntity(id: obeliskID, title: "The Obelisk", preview: "", system: "Agents", weight: 10),
+            SkyEntity(id: SkyEntityKind.agent.identity("Small")!, title: "Small", preview: "", system: "Agents"),
+            SkyEntity(id: lostID, title: "Old Draft", preview: "Deleted.", system: "The Derelict", weight: 9000),
+            SkyEntity(id: wreckID, title: "The Derelict", preview: "", system: "The Derelict", weight: 10)])
+        let derelictOrbits = NightSkyModel.preview(graph: derelictSky, minimumZoom: 0.1).orbits!
+        let wreckSystem = derelictOrbits.systems.firstIndex { derelictSky.nodes[$0.star].kind == .wreck }
+        let obeliskSystem = derelictOrbits.systems.firstIndex { derelictSky.nodes[$0.star].kind == .obelisk }
+        check(wreckSystem != nil && obeliskSystem != nil
+              && derelictOrbits.systems[wreckSystem!].fixed && derelictOrbits.systems[wreckSystem!].angle == StarchartOrbits.derelictAngle
+              && derelictOrbits.systems[wreckSystem!].planets.map { derelictSky.nodes[$0].kind } == [.lost]
+              && derelictOrbits.systems[obeliskSystem!].angle == StarchartOrbits.detachedAngle,
+              "the wreck is the Derelict's centre, however big a lost note; the Derelict is parked opposite the obelisk, out of orbit")
+        let wreckAt = derelictOrbits.systemCenter(wreckSystem!)
+        derelictOrbits.step(elapsed: 90, galaxyRate: 1, planetRate: 1)
+        check(derelictOrbits.systemCenter(wreckSystem!) == wreckAt, "the Derelict holds still while the galaxy turns")
+        check(!NightSkyModel.preview(graph: derelictSky, minimumZoom: 0.1).isNote(derelictSky.nodes.firstIndex { $0.url == lostID }!),
+              "a lost note isn't a note: it can't be linked or opened")
         entitySky.beginLinkDrag(ai, at: .zero)
         check(entitySky.linkDrag == nil, "a link drag cannot start from an agent")
 
@@ -351,7 +378,7 @@ def main() -> None:
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-enable-upcoming-feature", "NonisolatedNonsendingByDefault", "-parse-as-library",
             str(APP / "Views/Knowledge/VaultTree.swift"), str(APP / "Views/Knowledge/Graph/SkyGraph.swift"), str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
-            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"),
+            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
             str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),

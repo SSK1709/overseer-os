@@ -459,6 +459,15 @@ struct SkyRenderer {
                             alpha: dim * starReveal)
                 continue
             }
+            // The Derelict: a wrecked ship at its centre, dead stars drifting round it.
+            if n.kind == .wreck {
+                drawWreck(ctx, at: p, r: r, t: t, phase: n.twinklePhase, glow: g, alpha: dim * starReveal)
+                continue
+            }
+            if n.kind == .lost {
+                drawLost(ctx, at: p, r: r, t: t, phase: n.twinklePhase, glow: g, close: close, alpha: dim * starReveal)
+                continue
+            }
 
             // Nanites read as points of light, not shapes: a Gaussian-like bloom in the
             // solar system's hue around a white-hot core. Additive blending, so overlapping light
@@ -511,6 +520,181 @@ struct SkyRenderer {
                              alpha: (0.55 + 0.45 * g) * dim * starReveal)
             }
         }
+    }
+
+    /// The Derelict's centre: a wrecked ship, broken in two and slowly tumbling. A wedge-nosed bow
+    /// and an engine block with dead nozzles, a jagged gap between them bridged by bent ribs, hull
+    /// plates missing, a snapped fin, red emergency lights that still blink out of step, sparks
+    /// spitting from the break now and then, and debris turning round it. Nothing burns bright.
+    private static func drawWreck(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, t: TimeInterval,
+                                  phase: Double, glow g: Double, alpha: Double) {
+        guard alpha > 0.01 else { return }
+        let a = alpha
+        let L = min(max(r * 5.2, 18), 178)                   // length, bow to nozzles
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * L, y: y * L) }
+        func poly(_ pts: [CGPoint]) -> Path { var path = Path(); path.addLines(pts); path.closeSubpath(); return path }
+        let hullLit = Color(red: 0.30, green: 0.29, blue: 0.31), hullDark = Color(red: 0.11, green: 0.105, blue: 0.12)
+        let edge = max(0.5, min(1.3, L / 120))
+
+        // A cold haze of dust and leaked gas round the wreck.
+        var haze = ctx
+        haze.blendMode = .plusLighter
+        haze.fill(Path(ellipseIn: CGRect(x: p.x - L * 0.75, y: p.y - L * 0.42, width: L * 1.5, height: L * 0.84)),
+                  with: .radialGradient(Gradient(stops: [
+                    .init(color: Color(red: 0.55, green: 0.45, blue: 0.40, opacity: 0.10 * a), location: 0),
+                    .init(color: Color(red: 0.35, green: 0.30, blue: 0.40, opacity: 0.04 * a), location: 0.5),
+                    .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: L * 0.75))
+
+        var w = ctx
+        w.translateBy(x: p.x, y: p.y)
+        w.rotate(by: .radians(-0.28 + 0.05 * sin(t * 0.09 + phase)))     // a slow tumble
+        w.opacity = a
+        var glow = w
+        glow.blendMode = .plusLighter
+
+        // Aft: the engine block, its broken edge facing the gap.
+        let aft = poly([pt(-0.03, -0.12), pt(-0.07, -0.06), pt(-0.02, -0.01), pt(-0.06, 0.05), pt(-0.02, 0.12),
+                        pt(-0.36, 0.14), pt(-0.45, 0.09), pt(-0.45, -0.09), pt(-0.36, -0.14)])
+        w.fill(aft, with: .linearGradient(Gradient(colors: [hullLit, hullDark]), startPoint: pt(-0.2, -0.14), endPoint: pt(-0.2, 0.14)))
+        // A snapped dorsal fin.
+        w.fill(poly([pt(-0.20, -0.135), pt(-0.30, -0.25), pt(-0.33, -0.22), pt(-0.31, -0.19), pt(-0.36, -0.14)]),
+               with: .color(Color(red: 0.19, green: 0.18, blue: 0.20)))
+        // Dead nozzles, a last ember deep in one.
+        for y in [CGFloat(-0.05), 0.05] {
+            w.fill(poly([pt(-0.45, y - 0.035), pt(-0.52, y - 0.05), pt(-0.52, y + 0.05), pt(-0.45, y + 0.035)]),
+                   with: .color(Color(red: 0.08, green: 0.075, blue: 0.09)))
+        }
+        let ember = 0.25 + 0.2 * sin(t * 0.8 + phase)
+        glow.fill(Path(ellipseIn: CGRect(x: -0.535 * L, y: 0.02 * L, width: 0.05 * L, height: 0.06 * L)),
+                  with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.45, blue: 0.2, opacity: ember * 0.6), .clear]),
+                                        center: pt(-0.51, 0.05), startRadius: 0, endRadius: 0.04 * L))
+
+        // Bow: the forward section, drifted a little from the break.
+        var bowCtx = w
+        bowCtx.translateBy(x: 0.07 * L, y: -0.025 * L)
+        bowCtx.rotate(by: .radians(0.09))
+        let bow = poly([pt(0.01, -0.07), pt(0.06, -0.10), pt(0.40, -0.05), pt(0.54, 0.0), pt(0.40, 0.06),
+                        pt(0.05, 0.11), pt(0.07, 0.05), pt(0.02, 0.02), pt(0.06, -0.02)])
+        bowCtx.fill(bow, with: .linearGradient(Gradient(colors: [hullLit, hullDark]), startPoint: pt(0.3, -0.1), endPoint: pt(0.3, 0.1)))
+        // Its dead bridge windows.
+        for k in 0..<3 {
+            bowCtx.fill(Path(CGRect(x: (0.33 + 0.035 * CGFloat(k)) * L, y: -0.035 * L, width: 0.02 * L, height: 0.012 * L)),
+                        with: .color(Color(red: 0.05, green: 0.07, blue: 0.09)))
+        }
+
+        // Missing hull plates: holes showing the ribs behind.
+        for (x, y, wd, ht) in [(-0.30, -0.06, 0.08, 0.07), (-0.17, 0.03, 0.07, 0.06)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+            let hole = poly([pt(x, y), pt(x + wd, y + 0.01), pt(x + wd - 0.01, y + ht), pt(x + 0.01, y + ht - 0.01)])
+            w.fill(hole, with: .color(Color(red: 0.02, green: 0.02, blue: 0.03)))
+            for k in 1..<3 {
+                let rx = x + wd * CGFloat(k) / 3
+                var rib = Path(); rib.move(to: pt(rx, y + 0.005)); rib.addLine(to: pt(rx, y + ht - 0.005))
+                w.stroke(rib, with: .color(Color(red: 0.24, green: 0.23, blue: 0.25)), lineWidth: edge * 0.8)
+            }
+        }
+        // Panel seams.
+        for x in [CGFloat(-0.40), -0.12] {
+            var seam = Path(); seam.move(to: pt(x, -0.13)); seam.addLine(to: pt(x, 0.13))
+            w.stroke(seam, with: .color(Color(red: 0.06, green: 0.06, blue: 0.07)), lineWidth: edge * 0.7)
+        }
+        var bowSeam = Path(); bowSeam.move(to: pt(0.20, -0.08)); bowSeam.addLine(to: pt(0.20, 0.09))
+        bowCtx.stroke(bowSeam, with: .color(Color(red: 0.06, green: 0.06, blue: 0.07)), lineWidth: edge * 0.7)
+
+        // Bent ribs bridging the break.
+        for (y0, y1, bend) in [(-0.08, -0.06, -0.03), (0.0, 0.02, 0.025), (0.07, 0.08, -0.02)] as [(CGFloat, CGFloat, CGFloat)] {
+            var rib = Path()
+            rib.move(to: pt(-0.04, y0))
+            rib.addQuadCurve(to: pt(0.09, y1 - 0.02), control: pt(0.02, (y0 + y1) / 2 + bend))
+            w.stroke(rib, with: .color(Color(red: 0.26, green: 0.25, blue: 0.27)), lineWidth: edge * 0.9)
+        }
+
+        // A cold rim light along the upper hull, as if from a far star.
+        var rimAft = Path(); rimAft.addLines([pt(-0.45, -0.09), pt(-0.36, -0.14), pt(-0.03, -0.12)])
+        glow.stroke(rimAft, with: .color(Color(red: 0.55, green: 0.62, blue: 0.75, opacity: 0.35)), lineWidth: edge * 0.8)
+        var bowGlow = glow
+        bowGlow.translateBy(x: 0.07 * L, y: -0.025 * L); bowGlow.rotate(by: .radians(0.09))
+        var rimBow = Path(); rimBow.addLines([pt(0.06, -0.10), pt(0.40, -0.05), pt(0.54, 0.0)])
+        bowGlow.stroke(rimBow, with: .color(Color(red: 0.55, green: 0.62, blue: 0.75, opacity: 0.35)), lineWidth: edge * 0.8)
+
+        // Emergency lights, still blinking, out of step.
+        for (k, q) in [pt(-0.33, -0.13), pt(-0.10, 0.12), pt(0.45, 0.02)].enumerated() {
+            let on = sin(t * (1.3 + 0.4 * Double(k)) + phase * 3 + Double(k) * 2.1) > 0.55
+            guard on else { continue }
+            let lr = max(1.5, 0.018 * L)
+            glow.fill(circle(q, lr * 2.5), with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.18, blue: 0.12, opacity: 0.85), .clear]),
+                                                                center: q, startRadius: 0, endRadius: lr * 2.5))
+        }
+
+        // Sparks spitting from the break, now and then.
+        let burst = (t * 0.33 + phase).truncatingRemainder(dividingBy: 1)
+        if burst < 0.12 {
+            let life = burst / 0.12
+            for k in 0..<7 {
+                let ang = Double(k) * 0.9 + phase * 5 + floor(t * 0.33) * 1.7
+                let d = CGFloat(life) * 0.14 * L
+                let from = pt(0.02, 0.0)
+                let to = CGPoint(x: from.x + CGFloat(cos(ang)) * d, y: from.y + CGFloat(sin(ang)) * d)
+                var spark = Path(); spark.move(to: CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)); spark.addLine(to: to)
+                glow.stroke(spark, with: .color(Color(red: 1, green: 0.75, blue: 0.4, opacity: 0.9 * (1 - life))), lineWidth: edge)
+            }
+        }
+
+        // Debris turning slowly round it.
+        if L > 30 {
+            for k in 0..<9 {
+                let ang = t * (0.04 + 0.012 * Double(k % 4)) + Double(k) * 0.7 + phase
+                let rad = (0.42 + 0.05 * CGFloat(k % 3)) * L
+                let c = CGPoint(x: CGFloat(cos(ang)) * rad, y: CGFloat(sin(ang)) * rad * 0.45)
+                let s = (0.012 + 0.006 * CGFloat(k % 3)) * L
+                var bit = w
+                bit.translateBy(x: c.x, y: c.y)
+                bit.rotate(by: .radians(t * (0.3 + 0.1 * Double(k)) + Double(k)))
+                bit.fill(poly([CGPoint(x: -s, y: -s * 0.4), CGPoint(x: s * 0.8, y: -s * 0.6), CGPoint(x: s, y: s * 0.5), CGPoint(x: -s * 0.5, y: s * 0.6)]),
+                         with: .color(k % 2 == 0 ? Color(red: 0.26, green: 0.25, blue: 0.27) : Color(red: 0.16, green: 0.155, blue: 0.17)))
+            }
+        }
+    }
+
+    /// A lost note: a dead star. An ashen ember that gutters and flickers, and up close a cracked
+    /// hexagon whose edges have broken away, in grey instead of its system's hue.
+    private static func drawLost(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, t: TimeInterval,
+                                 phase: Double, glow g: Double, close: Double, alpha: Double) {
+        guard alpha > 0.01 else { return }
+        // A guttering flicker: mostly dim, now and then catching.
+        let flick = 0.55 + 0.25 * sin(t * 2.3 + phase * 7) * sin(t * 0.7 + phase) + 0.2 * max(0, sin(t * 5.1 + phase * 11))
+        let a = alpha * (0.5 + 0.5 * g) * flick
+        var light = ctx
+        light.blendMode = .plusLighter
+        let ash = (r: 0.62, g: 0.58, b: 0.56)
+        let haloR = r * 4.2 * (1 + 0.6 * g)
+        light.fill(circle(p, haloR), with: .radialGradient(Gradient(stops: [
+            .init(color: Color(red: ash.r, green: ash.g, blue: ash.b, opacity: 0.22 * a), location: 0),
+            .init(color: Color(red: 0.45, green: 0.36, blue: 0.32, opacity: 0.06 * a), location: 0.3),
+            .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: haloR))
+        light.fill(circle(p, r * 0.9), with: .radialGradient(Gradient(colors: [
+            Color(red: 0.95, green: 0.82, blue: 0.70, opacity: 0.7 * a), Color(red: 0.6, green: 0.35, blue: 0.25, opacity: 0.15 * a), .clear]),
+            center: p, startRadius: 0, endRadius: r * 0.9))
+        guard close > 0.02 else { return }
+        // Up close: a cracked hexagon, two of its edges gone, a fracture across it.
+        let R = r * 1.25
+        let spin = phase + t * 0.05
+        let corners = (0..<6).map { k -> CGPoint in
+            let ang = spin + Double(k) * .pi / 3
+            return CGPoint(x: p.x + CGFloat(cos(ang)) * R, y: p.y + CGFloat(sin(ang)) * R)
+        }
+        let gone = Int(phase * 10) % 6
+        var hex = Path()
+        for k in 0..<6 where k != gone && k != (gone + 3) % 6 {
+            hex.move(to: corners[k]); hex.addLine(to: corners[(k + 1) % 6])
+        }
+        let ink = Color(red: 0.70, green: 0.66, blue: 0.64, opacity: 0.55 * alpha * close)
+        ctx.stroke(hex, with: .color(ink), lineWidth: 0.9)
+        var crack = Path()
+        crack.move(to: corners[gone])
+        crack.addLine(to: CGPoint(x: p.x + R * 0.15, y: p.y - R * 0.1))
+        crack.addLine(to: CGPoint(x: p.x - R * 0.1, y: p.y + R * 0.2))
+        crack.addLine(to: corners[(gone + 3) % 6])
+        ctx.stroke(crack, with: .color(ink.opacity(0.4 * alpha * close)), lineWidth: 0.7)
     }
 
     /// The obelisk: a colossal monolith, floating. A dark armoured spire, faceted and tapering to a
@@ -678,7 +862,7 @@ struct SkyRenderer {
         guard alpha > 0.01 else { return }
         let ink = Color(red: dawn.r, green: dawn.g, blue: dawn.b, opacity: 0.75 * alpha)
         switch kind {
-        case .note, .obelisk:
+        case .note, .obelisk, .wreck, .lost:
             return
         case .agent:
             let ringR = min(max(5, r * 2.3), 44)
@@ -870,7 +1054,7 @@ struct SkyRenderer {
         if gated {
             for (i, n) in graph.nodes.enumerated() {
                 if let openMembers, !openMembers.contains(i), !model.isSelected(i) { continue }
-                if n.kind == .obelisk { continue }          // it is its own landmark; the card names it
+                if n.kind.isLandmark { continue }          // it is its own landmark; the card names it
                 let threshold = n.isRoot ? 1.2 : 2.0 - 0.55 * n.richness
                 let g = model.glow.indices.contains(i) ? model.glow[i] : 0
                 var a = max(0, min(1, (zoom - threshold) / 0.4))

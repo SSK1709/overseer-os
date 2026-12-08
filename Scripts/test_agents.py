@@ -19,6 +19,7 @@ import Foundation
 
 extension URL { nonisolated static var sentientSupport: URL { FileManager.default.temporaryDirectory } }
 struct KnowledgeVault { let root: URL; var titleIndex: [String: URL] = [:] }
+extension Chronicle { nonisolated static let shared = Chronicle(directory: FileManager.default.temporaryDirectory.appendingPathComponent("agents-test-chronicle-\(ProcessInfo.processInfo.processIdentifier)")) }
 
 @MainActor final class FakeUI: OverseerInterface {
     var editorBusy = false
@@ -350,7 +351,7 @@ nonisolated final class Calls: @unchecked Sendable {
         check(byName["Reader"]?.needsAttention == true && byName["Linker"]?.needsAttention == false, "agents waiting for approval ask for attention")
         OutsideAgentSource.homeOverride = base.appendingPathComponent("EmptyHome")
         let sky = SkyEntitySources.entities(in: KnowledgeVault(root: vault))
-        check(sky.filter { $0.kind == .agent }.count == 2 && sky.filter { $0.kind == .obelisk }.count == 1 && sky.count == 3,
+        check(sky.filter { $0.kind == .agent }.count == 2 && sky.filter { $0.kind == .obelisk }.count == 1 && sky.filter { $0.kind == .wreck }.count == 1 && sky.count == 4,
               "agents are registered as a sky source, with one obelisk at their centre")
 
         // MARK: Agents already running outside Sentient
@@ -453,6 +454,43 @@ nonisolated final class Calls: @unchecked Sendable {
         check(read("Overseer Projects/Qahwa.md", in: staging2) == "mine" && !fm.fileExists(atPath: staging2.appendingPathComponent("Overseer Projects/Other.md").path),
               "projects are kept through knowledge base updates too")
 
+
+        // MARK: The Derelict
+        let graveyard = base.appendingPathComponent("Graveyard", isDirectory: true)
+        let history = Chronicle(directory: base.appendingPathComponent("GraveChronicle", isDirectory: true), discard: { try FileManager.default.removeItem(at: $0) })
+        try write("# Old Draft\n\nA first try at the essay.\n", "Projects/Old Draft.md", in: graveyard)
+        try write("# Keep\n\nStays.\n", "Projects/Keep.md", in: graveyard)
+        try write("# Brief\n\nReport.\n", "Agents/Reports/Brief.md", in: graveyard)
+        try write("---\nlinks: x\n---\n# Gone Fact\n\nFacts the update dropped.\n", "People/Gone Fact.md", in: graveyard)
+        history.snapshot(root: graveyard, reason: .ai, now: mon8)
+        check(Derelict.lost(root: graveyard, chronicle: history).isEmpty, "nothing lost yet")
+        try history.recordChange(root: graveyard, reason: .editor, now: mon8.addingTimeInterval(60)) {
+            try fm.removeItem(at: graveyard.appendingPathComponent("Projects/Old Draft.md"))
+            try fm.removeItem(at: graveyard.appendingPathComponent("Agents/Reports/Brief.md"))
+        }
+        try fm.removeItem(at: graveyard.appendingPathComponent("People/Gone Fact.md"))
+        history.snapshot(root: graveyard, reason: .ai, now: mon8.addingTimeInterval(120))
+        let lost = Derelict.lost(root: graveyard, chronicle: history)
+        check(lost.map(\.title) == ["Gone Fact", "Old Draft"] && lost.map(\.byUpdate) == [true, false],
+              "lost notes: newest first, by the update or by you; agents' reports aren't mourned: \(lost.map(\.title))")
+        check(Derelict.preview(lost[1], chronicle: history).hasPrefix("Deleted ") && Derelict.preview(lost[1], chronicle: history).hasSuffix("A first try at the essay.")
+              && Derelict.preview(lost[0], chronicle: history).contains("Dropped by the knowledge update") && Derelict.preview(lost[0], chronicle: history).hasSuffix("Facts the update dropped."),
+              "hover: how and when it was lost, then its first words (frontmatter skipped)")
+        let lostSky = DerelictSource.lostEntities(root: graveyard, chronicle: history)
+        check(lostSky.count == 2 && lostSky.allSatisfy { $0.kind == .lost && $0.system == Derelict.system && $0.document == nil }
+              && lostSky[1].id == Derelict.identity("Projects/Old Draft.md"), "lost notes are bodies in the Derelict, with nothing to open")
+        check(WreckSource.entities(lostCount: 2)[0].preview.hasPrefix("2 lost notes drift here") && WreckSource.entities(lostCount: 0)[0].kind == .wreck
+              && WreckSource.entities(lostCount: 0)[0].system == Derelict.system, "the wreck is always there, and counts the lost")
+        let foundLost = Derelict.find(Derelict.identity("Projects/Old Draft.md"), root: graveyard, chronicle: history)!
+        try Derelict.rebirth(foundLost, root: graveyard, chronicle: history)
+        check(read("Projects/Old Draft.md", in: graveyard) == "# Old Draft\n\nA first try at the essay.\n"
+              && Derelict.lost(root: graveyard, chronicle: history).map(\.title) == ["Gone Fact"], "rebirth writes its last version back; it leaves the Derelict")
+        check(history.events(since: .distantPast).contains { $0.kind == .created && $0.path == "Projects/Old Draft.md" && $0.reason == .restore },
+              "rebirth is a recorded restore (History, undoable)")
+        try write("# Gone Fact\n\nSomeone else.\n", "People/Gone Fact.md", in: graveyard)
+        check((try? Derelict.rebirth(lost[0], root: graveyard, chronicle: history)) == nil && read("People/Gone Fact.md", in: graveyard).contains("Someone else"),
+              "never over a note that took its place")
+
         print("Agents: \(checks) checks passed")
     }
 }
@@ -467,7 +505,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-agents-") as directory:
                     str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),
                     str(APP / "Overseer/Agents/AgentRunner.swift"), str(APP / "Overseer/Agents/AgentSkySource.swift"),
                     str(APP / "Overseer/Agents/OutsideAgentSource.swift"), str(APP / "Overseer/Agents/AgentObelisk.swift"), str(APP / "Overseer/Agents/ObeliskCommand.swift"), str(APP / "Overseer/Projects/ProjectSkySource.swift"),
-                    str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
+                    str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
                     str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),

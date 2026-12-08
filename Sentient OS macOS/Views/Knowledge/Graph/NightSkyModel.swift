@@ -790,6 +790,10 @@ final class NightSkyModel: ObservableObject {
             let count = planets.filter { graph.nodes[$0].kind == .agent }.count
             return "Obelisk · \(count) agent\(count == 1 ? "" : "s")"
         }
+        if n.kind == .wreck {
+            let count = system(of: i).flatMap { s in orbits?.systems.indices.contains(s) == true ? orbits?.systems[s].planets.count : nil } ?? 0
+            return "The Derelict · \(count) lost"
+        }
         if n.kind != .note {
             return n.kind.label + (system(of: i).flatMap(systemName).map { " · \($0)" } ?? " · near the hole")
         }
@@ -1114,6 +1118,9 @@ final class NightSkyModel: ObservableObject {
         obeliskOpen = false
         sound(.deselect)
     }
+
+    /// A lost note was reborn from the Derelict.
+    func reborn() { sound(.select) }
 
     func willOpen() {
         sound(.select)

@@ -90,6 +90,8 @@ final class StarchartOrbits {
     let reachRadius: CGFloat
     /// Where a detached system is parked (disk-plane angle): upper left on screen.
     static let detachedAngle = -2.45
+    /// Where the Derelict is parked: opposite, lower right on screen.
+    static let derelictAngle = -2.45 + Double.pi
     private let orbits: [StarchartOrbit?]           // per node; nil for stars and the hole
     private let graph: SkyGraph
     private(set) var pos: [CGPoint]
@@ -114,13 +116,13 @@ final class StarchartOrbits {
         for d in members.indices {
             members[d].sort {
                 let a = graph.nodes[$0], b = graph.nodes[$1]
-                if (a.kind == .obelisk) != (b.kind == .obelisk) { return a.kind == .obelisk }
+                if a.kind.isLandmark != b.kind.isLandmark { return a.kind.isLandmark }
                 if (a.kind == .note) != (b.kind == .note) { return a.kind == .note }
                 return a.richness != b.richness ? a.richness > b.richness : $0 < $1
             }
         }
         // The obelisk's system keeps apart: off the bands, parked beside the disk (below).
-        let detached = members.indices.filter { !members[$0].isEmpty && graph.nodes[members[$0][0]].kind == .obelisk }
+        let detached = members.indices.filter { !members[$0].isEmpty && graph.nodes[members[$0][0]].kind.isLandmark }
         let filled = members.indices.filter { !members[$0].isEmpty && !detached.contains($0) }
 
         // Bands: one ring for a few systems, more for many. Bigger systems take the outer bands.
@@ -161,8 +163,12 @@ final class StarchartOrbits {
         }
         // Detached systems: beyond the outermost band, up and to the left on screen, holding still.
         let diskEdge = (systems.map { $0.band + $0.extent }.max() ?? 330) + 95
-        for (j, d) in detached.enumerated() {
+        var parked: [Double: Int] = [:]                 // systems already parked at each angle
+        for d in detached {
             let star = members[d][0]
+            let angle = graph.nodes[star].kind == .wreck ? Self.derelictAngle : Self.detachedAngle
+            let j = parked[angle, default: 0]
+            parked[angle] = j + 1
             let planets = Array(members[d].dropFirst())
             let extent = max(30, min(16 + 7 * CGFloat(planets.count), 96))
             systemOf[star] = systems.count
@@ -172,7 +178,7 @@ final class StarchartOrbits {
             }
             let band = max(400, diskEdge) + 70 + extent + CGFloat(j) * (2 * extent + 40)
             systems.append(StarchartSystem(domain: d, star: star, planets: planets, band: band,
-                                           angle: Self.detachedAngle, extent: extent, fixed: true))
+                                           angle: angle, extent: extent, fixed: true))
         }
         // Rogue bodies: top-level notes outside any folder, on their own ring near the hole.
         let rogues = graph.nodes.indices.filter { !graph.nodes[$0].isRoot && graph.nodes[$0].domain < 0 }

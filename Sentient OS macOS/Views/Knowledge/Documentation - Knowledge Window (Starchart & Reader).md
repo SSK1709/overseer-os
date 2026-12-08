@@ -56,7 +56,8 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `NoteHistoryView.swift` | The reader's History sheet (clock icon): the open note's recorded versions, the lines changed in each, and Restore. Data from the Chronicle; see `Chronicle/Documentation - Chronicle (Knowledge History).md`. |
 | `MarkdownView.swift` | A hand-rolled block renderer for the vault's small verified subset (`#`/`##`/`###`, paragraphs, `- ` bullets, `---`, fenced code and box-drawing trees, inline bold / italic / code / links); `[[wikilinks]]` render as sky-blue links over a custom `sentient-wiki:` URL scheme (unresolved ones dim and inert). |
 | `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. Merges entities from the registered sources after the notes. |
-| `Graph/SkyEntity.swift` | The entity model: `SkyEntityKind` (note, agent, project, obelisk) read from the identity's URL scheme (`file:` notes, `overseer-agent:`, `overseer-project:`, `overseer-obelisk:`), clean slug identities, and `SkyEntity`, the value a source supplies (title, preview, solar system by name, links by identity, defining document, weight). |
+| `Graph/SkyEntity.swift` | The entity model: `SkyEntityKind` (note, agent, project, obelisk, wreck, lost) read from the identity's URL scheme (`file:` notes, `overseer-agent:`, `overseer-project:`, `overseer-obelisk:`, `overseer-wreck:`, `overseer-lost:`), clean slug identities, and `SkyEntity`, the value a source supplies (title, preview, solar system by name, links by identity, defining document, weight). |
+| `Graph/Derelict.swift` | The Derelict: lost notes (deleted, by you or the knowledge update, and not back) read from the Chronicle with their last version; rebirth (a recorded restore to the old path); the wreck and lost-note sky sources. |
 | `Graph/EntitySource.swift` | `SkyEntitySource` and the registry `SkyEntitySources.all` (empty until the agent registry adds the first). Keeps only titled entities of the source's own kind, once each. |
 | `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the hole (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
 | `Graph/StarchartSpace.metal` | The backdrop per pixel: deep space, nebulae (sampled from the baked texture), a one-cell-per-pixel starfield with weak lensing near the hole, and the black hole: a thin disk from the innermost stable orbit (1.15 shadow radii) outward, blackbody colour from the Novikov–Thorne profile, Doppler beaming and gravitational redshift, turbulent log-spiral streaks, the lensed far side over and under the shadow, the near side crossing in front of it, the photon ring, the presence halo and waves, and a veil while a system is open. |
@@ -124,6 +125,20 @@ Its orbits are drawn (dwarf planets' dashed), planets' points of light give way 
 (their rim brightest toward the star), and the star's core and spikes sharpen. The HUD names the system
 and offers the way back. `leaveSystem` flies back to the saved camera. A Sidekick spotlight closes an
 open system first, since its notes may be anywhere.
+
+**The Derelict.** An area of the sky held apart like the obelisk's system, parked opposite it
+(lower right, `StarchartOrbits.derelictAngle`, out of orbit). At its centre is a wrecked ship
+(`overseer-wreck:derelict`, `SkyRenderer.drawWreck`): broken in two and slowly tumbling, bent ribs
+across the break, missing hull plates, a snapped fin, dead nozzles with a last ember, red
+emergency lights blinking out of step, sparks from the break and debris turning round it. It is
+always there, even when nothing has been lost. Round it drift lost notes (`overseer-lost:<path
+slug>`, `drawLost`): every note the Chronicle saw deleted that isn't back in the vault, newest first,
+at most 60, agents' reports excepted, as guttering ashen embers that become cracked hexagons up
+close. The hover card says when and how it was lost (deleted, or dropped by the knowledge update)
+and its first words. Clicking a lost note, or right-click → Rebirth…, writes its last version back
+where it lived (`Derelict.rebirth`, `Chronicle.restore`, reason `restore`: History shows it and can
+undo it); it rejoins its own solar system. A deleted agent drifts here too, and a reborn one asks
+for approval again. The sky reloads whenever the vault's note count changes (`LoadKey.notes`).
 
 **Attention.** Notes changed by the nightly AI update and still waiting in Review pulse with an
 expanding amber ring and a warm glow; their hover card says so. KnowledgeView passes them in
