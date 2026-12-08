@@ -37,7 +37,7 @@ nonisolated(unsafe) var testPresence: OverseerPresence = .idle
 extension OverseerPresence { static func current() -> OverseerPresence { testPresence } }
 @MainActor final class StarchartSound {
     static let shared = StarchartSound()
-    enum Cue { case zoomEnter, enter, exit, zoomIn, zoomOut, nextNode, select, mark, deselect, hover }
+    enum Cue { case zoomEnter, enter, exit, zoomIn, zoomOut, nextNode, select, mark, deselect, hover, obelisk }
     func play(_ c: Cue) {}; func startLoop() {}; func stopLoop() {}; func wake() {}; func sleepSoon() {}
 }
 struct SplitMix64: RandomNumberGenerator {

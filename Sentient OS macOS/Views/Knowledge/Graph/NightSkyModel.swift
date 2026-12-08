@@ -1109,7 +1109,7 @@ final class NightSkyModel: ObservableObject {
     func openObelisk(_ i: Int) {
         if let s = system(of: i), focusedSystem != s { enterSystem(s) }
         dismissHover()
-        sound(.select)
+        sound(.obelisk)
         obeliskOpen = true
     }
 

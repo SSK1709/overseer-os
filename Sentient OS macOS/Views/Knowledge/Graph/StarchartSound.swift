@@ -38,12 +38,13 @@ final class StarchartSound {
         case mark = "UIStarchartClickNodeRedux"   // ⌘/⇧-click selects a body
         case deselect = "UIStarchartPlanetDeselect"
         case hover = "UIStarchartPlanetHoverRedux"
+        case obelisk = "ArchonShardEphemeraShowA"  // clicking the obelisk opens its panel
 
         var volume: Float {
             switch self {
             case .hover: 0.22
             case .deselect: 0.5
-            case .select, .nextNode: 0.6
+            case .select, .nextNode, .obelisk: 0.6
             case .mark: 0.5
             default: 0.7
             }
