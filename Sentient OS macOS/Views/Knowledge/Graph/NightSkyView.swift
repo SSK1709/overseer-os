@@ -58,6 +58,8 @@ struct NightSkyView: View {
 
     /// Read when the obelisk's panel opens, and again whenever an agent changes (not per frame).
     @State private var obeliskReport: AgentObelisk.Report?
+    /// The Quick Notes drop-down under "The Starchart" capsule (QuickNotesPanel).
+    @State private var quickNotesOpen = false
 
     private func readObeliskReport() {
         obeliskReport = model.obeliskOpen ? AgentObelisk.report(root: VaultGenerator.vaultRoot,
@@ -169,7 +171,7 @@ struct NightSkyView: View {
             if inside { model.didEnter() } else { model.didExit() }
         }
         .onDisappear { model.didExit() }
-        .onChange(of: model.obeliskOpen) { _, _ in readObeliskReport() }
+        .onChange(of: model.obeliskOpen) { _, open in readObeliskReport(); if open { quickNotesOpen = false } }
         .onChange(of: AgentScheduler.shared.revision) { _, _ in if model.obeliskOpen { readObeliskReport() } }
         // Reruns on every sky entry (silent refresh) AND when the vault first arrives — with the
         // Starchart as the window's default, this view mounts before the async vault
@@ -276,7 +278,16 @@ struct NightSkyView: View {
                 .help("Zoom back out to every solar system (Esc)")
                 .transition(.opacity)
             }
+            QuickNotesCapsule(open: quickNotesOpen) {
+                quickNotesOpen.toggle()
+                if quickNotesOpen { model.closeObelisk() }
+            }
+            if quickNotesOpen {
+                QuickNotesPanel(onClose: { quickNotesOpen = false })
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
+        .animation(.easeOut(duration: 0.22), value: quickNotesOpen)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.top, 14).padding(.trailing, 18)
     }

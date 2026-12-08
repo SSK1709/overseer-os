@@ -360,6 +360,46 @@ import Foundation
         await obsolete.value
         check(model.graph == nil && model.orbits == nil && model.nodeURL(0) == nil,
               "older refresh cannot supersede newer missing-vault snapshot")
+        // Quick Notes: kept like the Notes app, out of the sky.
+        do {
+            let root = vault.root
+            var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+            let now = Date(timeIntervalSince1970: 1_796_000_000)          // a fixed moment
+            let first = try QuickNotes.create("## Groceries\n\nEggs, oat milk\nBread", root: root, now: now.addingTimeInterval(-3600))
+            let second = try QuickNotes.create("Call the dentist", root: root, now: now)
+            check(first.url.deletingLastPathComponent().lastPathComponent == QuickNotes.folder && first.url != second.url
+                  && FileManager.default.fileExists(atPath: second.url.path), "quick notes are files in Quick Notes/, never over one another")
+            check(QuickNotes.title(first.text) == "Groceries" && QuickNotes.preview(first.text) == "Eggs, oat milk"
+                  && QuickNotes.title("  \n") == "New Note" && QuickNotes.preview("Only a title") == "No additional text",
+                  "the first line is the title (heading marks dropped), the next the preview, as in Notes")
+            var pinned = first; pinned.pinned = true
+            try QuickNotes.save(pinned)
+            let raw = try String(contentsOf: first.url, encoding: .utf8)
+            let parsed = QuickNotes.parse(raw)
+            check(raw.hasPrefix("---\npinned: true\n---\n") && parsed.pinned && parsed.body == first.text
+                  && QuickNotes.parse("plain").pinned == false, "a pin is frontmatter, and the body reads back unchanged")
+            let all = QuickNotes.all(root: root)
+            check(all.count == 2 && all[0].pinned && all[0].title == "Groceries", "pinned notes come first")
+            let a = QuickNotes.Note(url: URL(fileURLWithPath: "/a.md"), text: "A", pinned: false, modified: now.addingTimeInterval(-60))
+            let b = QuickNotes.Note(url: URL(fileURLWithPath: "/b.md"), text: "B", pinned: false, modified: now.addingTimeInterval(-86400 * 3))
+            let c = QuickNotes.Note(url: URL(fileURLWithPath: "/c.md"), text: "C", pinned: true, modified: now.addingTimeInterval(-86400 * 100))
+            let d = QuickNotes.Note(url: URL(fileURLWithPath: "/d.md"), text: "D", pinned: false, modified: now.addingTimeInterval(-86400 * 20))
+            let sections = QuickNotes.sections([b, d, a, c], now: now, calendar: cal).map(\.title)
+            check(sections == ["Pinned", "Today", "Previous 7 Days", "Previous 30 Days"], "sections fall as in Notes: Pinned, Today, Previous 7 Days, 30 Days")
+            check(QuickNotes.dateLabel(now.addingTimeInterval(-86400), now: now, calendar: cal) == "Yesterday"
+                  && !QuickNotes.dateLabel(now.addingTimeInterval(-60), now: now, calendar: cal).contains("/"),
+                  "dates read the time today, Yesterday, then dates")
+            check(QuickNotes.search(all, "OAT eggs").count == 1 && QuickNotes.search(all, "").count == 2
+                  && QuickNotes.search(all, "nothing").isEmpty, "search finds every word, case ignored")
+            let withQuick = KnowledgeVault.load()!
+            let sky = SkyGraph.build(from: withQuick, entities: [])
+            check(withQuick.allNotes.contains { $0.url.standardizedFileURL == first.url.standardizedFileURL }
+                  && !sky.nodes.contains { $0.url.path.contains("/" + QuickNotes.folder + "/") },
+                  "quick notes are vault notes, but stay out of the sky")
+            check(AgentRegistry.preservedFolders.contains(QuickNotes.folder) && QuickNotes.contains("Quick Notes/x.md")
+                  && !QuickNotes.contains("Projects/x.md"), "knowledge updates keep Quick Notes; the Derelict knows the folder")
+            try FileManager.default.removeItem(at: QuickNotes.directory(root: root))
+        }
         print("PASS: \(checks) Knowledge retention checks")
     }
 }
@@ -378,7 +418,7 @@ def main() -> None:
             "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
             "-enable-upcoming-feature", "NonisolatedNonsendingByDefault", "-parse-as-library",
             str(APP / "Views/Knowledge/VaultTree.swift"), str(APP / "Views/Knowledge/Graph/SkyGraph.swift"), str(APP / "Views/Knowledge/Graph/SkyEntity.swift"), str(APP / "Views/Knowledge/Graph/EntitySource.swift"),
-            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"),
+            str(APP / "Views/Knowledge/Graph/StarchartOrbits.swift"), str(APP / "Views/Knowledge/Graph/NightSkyModel.swift"), str(APP / "Views/Knowledge/Graph/Derelict.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"),
             str(APP / "Views/Knowledge/Graph/SkyRenderer.swift"), str(APP / "Chronicle/WikiLinks.swift"),
             str(APP / "Overseer/OverseerPresence.swift"),
             str(APP / "Overseer/Agents/AgentSkySource.swift"), str(APP / "Overseer/Agents/AgentRegistry.swift"),

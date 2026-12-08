@@ -47,7 +47,7 @@ nonisolated enum Derelict {
         let fm = FileManager.default
         var out: [Lost] = []
         for (path, e) in latest.sorted(by: { $0.value.at > $1.value.at }) {
-            guard out.count < limit, !path.hasPrefix(reports),
+            guard out.count < limit, !path.hasPrefix(reports), !QuickNotes.contains(path),
                   !fm.fileExists(atPath: root.appendingPathComponent(path).path),
                   let version = chronicle.versions(of: path).first, chronicle.content(hash: version.hash) != nil else { continue }
             let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension

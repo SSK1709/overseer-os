@@ -6,7 +6,7 @@
 //  remembers about each, outside the vault: the contract text the user approved (by hash), whether
 //  it is paused, and its last run. A contract that changed since approval (edited by the user, an
 //  agent, or the nightly update) is not run until the user approves it again.
-//  Also keeps the Agents and Projects folders through knowledge base updates (`preserve`), the way
+//  Also keeps the Agents, Projects and Quick Notes folders through knowledge base updates (`preserve`), the way
 //  writingstyle.md is kept, so the nightly rewrite can neither change nor delete an agent or project.
 //  Used by AgentScheduler (runs), AgentRunner (state after a run), AgentSkySource (the Starchart).
 //  Doc: Overseer/Agents/Documentation - Agents.md
@@ -166,10 +166,10 @@ nonisolated final class AgentRegistry: @unchecked Sendable {
 
     // MARK: Keeping agents through knowledge base updates
 
-    /// The folders the user owns outright: agents (and their reports) and projects.
-    static let preservedFolders = [AgentContract.folder, ProjectSkySource.folder]
+    /// The folders the user owns outright: agents (and their reports), projects and Quick Notes.
+    static let preservedFolders = [AgentContract.folder, ProjectSkySource.folder, QuickNotes.folder]
 
-    /// Make `staging`'s Agents and Projects folders exactly the live ones, so a build or nightly
+    /// Make `staging`'s Agents, Projects and Quick Notes folders exactly the live ones, so a build or nightly
     /// update can't change, add or delete an agent, a report or a project. Called just before every swap.
     static func preserve(in staging: URL, from live: URL, folders: [String] = preservedFolders) throws {
         let fm = FileManager.default

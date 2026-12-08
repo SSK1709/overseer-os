@@ -58,6 +58,7 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `Graph/SkyGraph.swift` | Nodes and edges in one pass over the vault: body wikilinks resolved through the title index (`[[X|alias]]` and `[[X#heading]]` handled), domains = top-level folders biggest-first (stable palette; each becomes a solar system), hover-preview lines, and "changed in the last 36 h" flags with a bulk-change guard (a full rebuild must not shimmer the whole sky). Plus a seeded mock graph for previews. Merges entities from the registered sources after the notes. |
 | `Graph/SkyEntity.swift` | The entity model: `SkyEntityKind` (note, agent, project, obelisk, wreck, lost) read from the identity's URL scheme (`file:` notes, `overseer-agent:`, `overseer-project:`, `overseer-obelisk:`, `overseer-wreck:`, `overseer-lost:`), clean slug identities, and `SkyEntity`, the value a source supplies (title, preview, solar system by name, links by identity, defining document, weight). |
 | `Graph/Derelict.swift` | The Derelict: lost notes (deleted, by you or the knowledge update, and not back) read from the Chronicle with their last version; rebirth (a recorded restore to the old path); the wreck and lost-note sky sources. |
+| `QuickNotes/QuickNotes.swift`, `QuickNotes/QuickNotesPanel.swift` | Quick Notes: the files in `Quick Notes/` (create, save, pin, list, sections, dates, search) and the Notes-style drop-down on the Starchart. |
 | `Graph/EntitySource.swift` | `SkyEntitySource` and the registry `SkyEntitySources.all` (empty until the agent registry adds the first). Keeps only titled entities of the source's own kind, once each. |
 | `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the hole (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
 | `Graph/StarchartSpace.metal` | The backdrop per pixel: deep space, nebulae (sampled from the baked texture), a one-cell-per-pixel starfield with weak lensing near the hole, and the black hole: a thin disk from the innermost stable orbit (1.15 shadow radii) outward, blackbody colour from the Novikov–Thorne profile, Doppler beaming and gravitational redshift, turbulent log-spiral streaks, the lensed far side over and under the shadow, the near side crossing in front of it, the photon ring, the presence halo and waves, and a veil while a system is open. |
@@ -151,6 +152,18 @@ wreck glows as they land. Its lost note stays hidden until they arrive (`lostRev
 then fades in. More than 12 at once is a bulk change (the knowledge update) and gets no show; a
 static sky (animations off) skips it. Right-click a note → Move to Trash… sends it to the macOS
 Trash as a recorded change (History shows it), so it dissolves and can be reborn.
+
+**Quick Notes.** Under the top-right "The Starchart" capsule sits a "Quick Notes" capsule of the
+same look; it drops down `QuickNotesPanel`, laid out like the iPhone's Notes app: a large title,
+search (every word, case ignored), sections (Pinned, Today, Yesterday, Previous 7 Days, Previous 30
+Days, then by month) of grouped rows with title, date and preview, the note count and a compose
+button (⌘N) at the bottom. A note opens in place ("‹ Quick Notes" goes back); it saves as you type,
+its first line is its title, and a note left empty is discarded. Right-click a row (or use the
+note's toolbar) to pin or delete; delete moves it to the macOS Trash as a recorded change. Each is a
+Markdown file in the vault's `Quick Notes/` folder (`QuickNotes.swift`; a pin is `pinned: true`
+frontmatter). They're vault notes (the reader, search and Sidekick see them) but stay out of the sky
+and the Derelict, and knowledge updates keep the folder as it is (`AgentRegistry.preservedFolders`).
+Sidekick adds to them with `overseer_add_note` (below). Opening the obelisk closes the drop-down.
 
 **Attention.** Notes changed by the nightly AI update and still waiting in Review pulse with an
 expanding amber ring and a warm glow; their hover card says so. KnowledgeView passes them in

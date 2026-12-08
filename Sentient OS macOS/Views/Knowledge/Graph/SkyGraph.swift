@@ -68,7 +68,11 @@ struct SkyGraph {
         // Agents' report notes stay out of the sky: each agent is one body, and its hover card
         // already carries the last report (they open from the Reader).
         let reports = rootPath + "/" + AgentContract.folder + "/" + AgentContract.reportsFolder + "/"
-        let notes = vault.allNotes.filter { !$0.url.standardizedFileURL.path.hasPrefix(reports) }   // includes the README
+        let quick = rootPath + "/" + QuickNotes.folder + "/"                // Quick Notes keep to their drop-down
+        let notes = vault.allNotes.filter {
+            let path = $0.url.standardizedFileURL.path
+            return !path.hasPrefix(reports) && !path.hasPrefix(quick)
+        }   // includes the README
         let extra = entities ?? SkyEntitySources.entities(in: vault)
 
         // Solar systems = top-level folders, biggest first (ties alphabetical, so palette
