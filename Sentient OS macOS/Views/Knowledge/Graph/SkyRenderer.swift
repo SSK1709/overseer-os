@@ -304,6 +304,15 @@ struct SkyRenderer {
         var same = Path()
         var cross = Path()
         var inside = Path()
+        // A thread is inside the open system when both its ends belong to it. (This was `vis > 0.99`,
+        // which every thread passes once systemBlend < 0.012: the last frame of a zoom-out drew them
+        // all at the inside brightness, a one-frame flash.)
+        var insideSame = Path()
+        let shown = model.systemBlend > 0 ? model.shownSystem : nil
+        func insideShown(_ e: SkyEdge) -> Bool {
+            guard let shown else { return false }
+            return model.system(of: e.a) == shown && model.system(of: e.b) == shown
+        }
         for e in graph.edges {
             guard let (a, b, sinks) = endpoints(e) else { continue }
             let vis = edgeVisibility(e)
@@ -312,11 +321,17 @@ struct SkyRenderer {
                 var p = Path(); p.move(to: a); p.addLine(to: b)
                 ctx.stroke(p, with: sinkingShading(from: a, to: b, outerColor: c, innerColor: c,
                                                    fadeLength: fadeLength), lineWidth: 0.8)
-            } else if vis > 0.99 && model.systemBlend > 0 { inside.move(to: a); inside.addLine(to: b) }
+            } else if insideShown(e) {
+                if e.sameDomain { insideSame.move(to: a); insideSame.addLine(to: b) }
+                else { inside.move(to: a); inside.addLine(to: b) }
+            }
             else if e.sameDomain { same.move(to: a); same.addLine(to: b) }
             else { cross.move(to: a); cross.addLine(to: b) }
         }
-        ctx.stroke(inside, with: .color(.white.opacity(0.10 * reveal * dim)), lineWidth: 0.9)
+        // Inside threads brighten to 0.10 with the zoom in, and back, rather than stepping.
+        let b = model.systemBlend
+        ctx.stroke(insideSame, with: .color(.white.opacity((0.075 + 0.025 * b) * reveal * dim)), lineWidth: 0.8 + 0.1 * b)
+        ctx.stroke(inside, with: .color(.white.opacity((0.05 + 0.05 * b) * reveal * dim)), lineWidth: 0.8 + 0.1 * b)
         ctx.stroke(same, with: .color(.white.opacity(0.075 * reveal * dim * away)), lineWidth: 0.8)
         ctx.stroke(cross, with: .color(.white.opacity(0.05 * reveal * dim * away)), lineWidth: 0.8)
 
@@ -1591,3 +1606,4 @@ struct SkyRenderer {
         return s
     }
 }
+
