@@ -10,8 +10,8 @@ Sentient OS.
 Read it as a menu. Each change stands on its own where it can, and lists what it needs when it
 can't.
 
-Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026 (rollback,
-and an install guide).
+Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026 (Ask the
+Overseer begins: the Starchart opens first, with a chat box).
 
 ---
 
@@ -59,6 +59,10 @@ and an install guide).
 *Part 6. Keeping up with Sentient OS*
 
 18. [Automatic Sentient OS updates](#18-automatic-sentient-os-updates)
+
+*Part 7. Ask the Overseer*
+
+19. [Ask the Overseer: the Starchart as the front door](#19-ask-the-overseer-the-starchart-as-the-front-door)
 
 **What's next**
 - [Planned by the developer](#planned-by-the-developer)
@@ -177,6 +181,7 @@ to steer the AI. The labels and limits above reduce that risk but don't remove i
 | 16 | Workspaces | Save and restore apps, windows, documents and notes together | none |
 | 17 | Several email accounts | Read personal, work and school Gmail at once | none |
 | 18 | Automatic Sentient OS updates | New releases merged, built, tested and installed for you; one-click rollback | 1 |
+| 19 | Ask the Overseer | The Starchart opens first, with a chat box to Sidekick; Home stays as the classic view | 7 |
 
 ---
 
@@ -797,6 +802,67 @@ until it builds and passes the tests.
 
 ---
 
+# Part 7. Ask the Overseer
+
+## 19. Ask the Overseer: the Starchart as the front door
+
+*Being built in steps. Steps 1 and 2 are done; the rest are in [Planned](#ask-the-overseer).*
+
+**What it does.**
+- Sentient opens to the **Starchart** instead of Home.
+- A **chat box** sits at the bottom of the sky. Type to the Overseer there.
+- A **Conversation** tab on top of the box opens the whole conversation, which bubbles up out of the
+  box and back into it.
+- The box's border **glows** in Sentient's colours when the Overseer replies, and more softly while
+  it works.
+- Home is still there, as the **classic view**, one button away.
+
+**Why it's worth adding.** The aim is to make Sentient feel like a productive companion, not an
+efficiency maximizer: something you talk with, somewhere with a presence. The Starchart is the
+fork's most distinctive view, so it becomes the place you meet the assistant. Home isn't deleted:
+it's Sentient OS's own code (so updates merge cleanly), it's a plain, non-visual way in, and it's
+lighter on battery.
+
+**How to use it.**
+- **Talk:** type in **Ask the Overseer…** and press Return. Dictation works as on Home.
+- **The whole conversation:** click **Conversation** above the box; **Hide conversation** puts it
+  back. It opens by itself when you send something or when a task needs an answer from you.
+- **Ask about stars:** select stars and choose **Ask Sidekick**. Their names go into the box, ready
+  for your question.
+- **Classic view:** the button at the top left opens Home. Knowledge on Home comes back.
+- **Choose what opens first:** Settings → Sidekick → Ask the Overseer → **Open to**: Starchart or
+  Classic view.
+
+**How it works.**
+- **One assistant, two faces.** The box is Sidekick's own composer over Sidekick's one conversation,
+  with the same memory, actions, agents and history as Home and the notch. Only where it's drawn
+  differs. The Starchart keeps its own scroll position in the conversation, so it never fights
+  Home's.
+- **The front door.** Launch, and reopening the window from the Dock or menu bar, land on the page
+  you chose. Anything that opens Home on purpose (Sidekick's transcript from the notch, update
+  notices) still does.
+- **The notch.** While the box is on screen in the front window, the notch doesn't repeat a finished
+  reply, just as it doesn't while Home is showing the conversation.
+- **The keyboard.** The box never takes the keyboard by itself, because the sky uses it (Esc, zoom).
+  Click it to type.
+- **The bubble.** Out of the box in 0.36 s, springing 6 % past full size and settling. Back in over
+  0.24 s, speeding up as it goes. It starts and ends at 8 % of its height and 94 % of its width, from
+  the box's top edge. Under Reduce Motion it's a plain 0.14 s fade. The panel stays loaded after the
+  first open, so later opens animate something already laid out.
+- **The glow.** Fades in over 0.3 s when a reply lands, holds 2.6 s, and fades out over 1.2 s. It
+  turns slowly at 30 frames a second, and only while it shows.
+- **The glass.** The box is darker than Home's (a black tint inside the glass), and still
+  see-through.
+
+**Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`), wired in
+`Views/Knowledge/KnowledgeView.swift`, `Views/RootView.swift`, `App/MainNavigation.swift`,
+`App/HomeWindowOpening.swift`, `Views/MenuBarView.swift`. Small hooks in Sentient OS's own files:
+`SidekickComposer` (placeholder, no automatic focus, a glass tint), `SidekickGlass` (the tint),
+`CommandCoordinator.starchartChatFocused` (the notch), and the setting in `ProactivePane`.
+**Needs.** Starchart (7).
+
+---
+
 # What's next
 
 ## Planned by the developer
@@ -842,8 +908,9 @@ dismisses it in both. After living with the Starchart as the front door for a co
 removing Home can be decided on what's actually still used there.
 
 **In order:**
-1. The Starchart opens first, with a Home button and the setting.
-2. The chat box, going through Sidekick, and the full-chat tab.
+1. ~~The Starchart opens first, with a Home button and the setting.~~ Built (change 19).
+2. ~~The chat box, going through Sidekick, and the full-chat tab.~~ Built (change 19), with the
+   reply glow on the box.
 3. Replies under the light, the heartbeat for heavy work, the talking flashes.
 4. The Welcome back and proactive-card widgets.
 5. The voice.
