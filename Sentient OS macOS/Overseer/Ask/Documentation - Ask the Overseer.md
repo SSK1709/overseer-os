@@ -91,11 +91,18 @@ the glow is off or under Reduce Motion.
 
 `NightSkyModel.reactToPresence` sets `holeBeat = max(waitBeat, work heartbeat, 0.9 × talk)`, so the
 flash brightens and swells the Overseer through the channel the heartbeat already uses (no shader
-change). `talkLevel` is 0 with no script, so it costs nothing at rest.
+change). `talkLevel` is 0 with no script, so it costs nothing at rest. While
+`OverseerSpeech.speaking(at:)` (typing, plus 0.4 s), the work heartbeat's target is 0 and
+`advancePulses` is handed `.idle`, so the heartbeat, its chime and the thread pulses rest while it
+speaks. Runs typically go on 2 to 4 s after `message_user` (completion and process exit).
+
+`CommandRunModel.capturesScreen` is asked once when a run starts. The box sets it to skip
+`ScreenCapture.grab()` when `starchartChatFocused` (the box is shown in the key window) and there's
+one `NSScreen`. Measured on a one-line question: about 0.2 s of capture and a 400 to 700 KB image.
 
 `OverseerReplyLine` is drawn inside `NightSkyView`'s sky stack, between the `starchartSpace` shader
 and the stars' `Canvas`, so the line sits in the sky: stars and labels draw over it. It's 17 pt
-`.serif` (MarkdownView's heading design), white at 0.6 opacity, shadow `black 0.5, radius 10`, in a
+`.serif` (MarkdownView's heading design), white at 0.88 opacity, shadow `black 0.5, radius 10`, in a
 480 × 150 pt frame aligned to the top. The top is `max(24, 0.95 × shadow radius) + 6` pt below the
 Overseer's centre, or the frame sits 220 pt above the bottom when the Overseer is near an edge or a
 system is focused. It's a `TimelineView(.animation(60 fps))` paused when there's no line, with

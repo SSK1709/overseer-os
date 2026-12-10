@@ -817,9 +817,11 @@ until it builds and passes the tests.
 - The box's border **glows** in Sentient's colours when the Overseer replies, and more softly while
   it works.
 - **Replies appear under the Overseer.** Its reply is typed out letter by letter just below it, in
-  the serif of the notes' headings, soft and set into the sky (stars pass in front of it). The
-  Overseer flashes and swells a little with each word. The line fades 7 seconds after the last word.
-  While it works, the Overseer beats like a heart (as in change 10).
+  the serif of the notes' headings, set into the sky (stars pass in front of it). The Overseer
+  flashes and swells a little with each word. The line fades 7 seconds after the last word. While it
+  works, the Overseer beats like a heart (as in change 10). The heartbeat stops while it speaks.
+- **Quicker from the sky.** Asked from the box with one screen, no screenshot is sent: it would
+  only show the Starchart.
 - Home is still there, as the **classic view**, one button away.
 
 **Why it's worth adding.** The aim is to make Sentient feel like a productive companion, not an
@@ -869,7 +871,7 @@ lighter on battery.
   slightly, as its heartbeat does. The line holds for 7 s after the last word, then fades over
   0.8 s, and goes as soon as you send something new.
 - **Set into the sky.** The line is drawn between deep space and the stars, so stars and their names
-  pass in front of it. It's 17 pt serif (the notes' headings), white at 60 % opacity with only a soft
+  pass in front of it. It's 17 pt serif (the notes' headings), white at 88 % opacity with only a soft
   shadow, and its top sits just under the Overseer's glow. It follows the Overseer as you pan and
   zoom. When the Overseer is off screen or a solar system is open, it sits just above the box.
 - **Plain text only.** Markdown is shown as plain text, emoji are left out (text symbols such as ©
@@ -877,6 +879,15 @@ lighter on battery.
   loaded from history. It never takes clicks, and while the conversation is open the line isn't
   shown (the Overseer still flashes). Under Reduce Motion the line appears whole and the Overseer
   doesn't flash.
+- **Thinking never beats over speaking.** A request usually keeps running for 2 to 4 seconds after
+  its reply lands, while Sidekick confirms it's finished. While a reply is typing, the heartbeat
+  and the pulses along the threads rest, so the Overseer is only speaking. If work is still going
+  when the reply has finished typing, the heartbeat comes back.
+- **No screenshot when it would only show the sky.** Every Sidekick request normally sends a
+  screenshot of your displays so it can see what you're looking at. When you ask from the box with
+  the window in front and only one display, the screenshot would only show the Starchart, so none is
+  taken. That makes the request smaller and a little quicker. With a second display, screenshots are
+  still taken.
 - **Ready for a voice.** The word timings are worked out once per reply, so a voice can later supply
   its own and the Overseer and the typing will follow it.
 - **The glass.** The box is darker than Home's (a black tint inside the glass), and still
