@@ -197,7 +197,15 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   notch it calls `stop()`. The box's reply hook skips answers while `askedFromNotch`; the
   coordinator's `.present` (the notch showing a fresh assistant message) calls `say(text, typed:
   false)`: audio only, no `OverseerSpeech` line, no typed fallback, nothing if `notchSpeaks` is
-  off (`notchKey`, the speaker button in `SidekickNotchMessageView`, which also `stopAudio()`s).
+  off (`notchKey`, the speaker button `OverseerNotchSpeakButton`, in both `NotchView`'s typing row
+  and `SidekickNotchMessageView`'s reply row, which also `stopAudio()`s).
+- **Notch quick replies.** `submit` (sources `.voice`/`.notchTyped`, no reply reference, no
+  completion handler, `quick` true) offers the text to `OverseerFastPath.take(_:coordinator:source:)`
+  before launching; taken, the notch shows `.running` with "Thinking…" (or the voice read-back).
+  The reply is recorded with the notch's source, so the attention policy presents it and the
+  voice speaks it untyped; a hand-off re-submits with `quick: false`. `quickReplyFinished` clears
+  the status and closes a notch left in `.running` with nothing running after 1.5 s. The box's
+  quick path marks its question `noteAsk(fromNotch: false)`.
 - **Spoken form.** `OverseerSpeechTiming.spoken` rewrites "3h"/"2 hrs"/"45 min"/"&" into words for
   the engine and returns a map from each spoken UTF-16 offset back to the typed text, so markers
   still land on typed words.

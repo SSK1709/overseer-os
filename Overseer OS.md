@@ -882,7 +882,8 @@ lighter on battery.
   volume; the speaker slider at the top right sets it, and muting it leaves replies typed only.
   Turn it off in Settings → Sidekick → Ask the Overseer → **Speak replies**.
 - **Asking from the notch:** the answer is spoken (not typed in the Starchart). The speaker button
-  beside the notch's microphone turns that off, stopping an answer mid-sentence.
+  beside the notch's microphone (in the first prompt and when replying) turns that off, stopping
+  an answer mid-sentence. Plain conversation from the notch gets a quick reply too.
 - **Quick replies:** on by default. Turn them off in Settings → Sidekick → Ask the Overseer →
   **Quick replies** to send everything through Sidekick's full path.
 
@@ -997,8 +998,15 @@ lighter on battery.
 - **Asked from the notch.** A question asked from the notch (typed or spoken) stops whatever the
   Overseer is saying or typing in the Starchart. Its answer is spoken only, when the notch shows
   it, and never typed under the Overseer, so the Starchart doesn't type behind the app you're
-  working in. A speaker button in the notch's reply row (beside the microphone) turns spoken
-  answers off and back on, and turning it off stops the one being spoken.
+  working in. A speaker button beside the notch's microphone, in the first prompt and in the reply
+  row, turns spoken answers off and back on, and turning it off stops the one being spoken.
+  Plain conversation from the notch (typed or spoken) now takes the quick path too: "hey" took
+  5.8 s through Sidekick's full path (a screenshot and a 73 KB computer-use prompt) and now takes
+  about 2 s, with "Thinking…" in the notch meanwhile. Actions, replies to a message, and anything
+  the light model hands back still go to Sidekick.
+- **Siri's voices can't be used.** macOS keeps the Siri voices for its own features (Spoken
+  Content); they aren't offered to apps, not even to the `say` command. Kokoro is the nearest in
+  quality.
 - **Three kinds of voice model.** **Kokoro** (Kokoro-82M, Apache-2.0) is the most natural: one
   folder with several voices (British and American, each listed on its own in Settings), word
   starts reported directly, about 0.7 s to speak a 7 s reply. A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:
