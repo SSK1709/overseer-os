@@ -842,7 +842,7 @@ lighter on battery.
 - **Talk:** type in **Ask the Overseer…** and press Return. Dictation works as on Home.
 - **The whole conversation:** click **Conversation** above the box; **Hide conversation** puts it
   back. It opens by itself when a task needs an answer from you. Sending from the box leaves it
-  closed, so the reply appears under the Overseer; long replies are cut there with "…", and emoji
+  closed, so the reply appears under the Overseer; very long replies are cut there with "…", and emoji
   are left out. The conversation has the whole reply.
 - **Ask about stars:** select stars and choose **Ask Sidekick**. Their names go into the box, ready
   for your question.
@@ -884,8 +884,12 @@ lighter on battery.
   pass in front of it. It's 17 pt serif (the notes' headings), white at 88 % opacity with only a soft
   shadow, and its top sits just under the Overseer's glow. It follows the Overseer as you pan and
   zoom. When the Overseer is off screen or a solar system is open, it sits just above the box.
+- **A box it scrolls in.** The reply types inside an invisible box four lines tall (480 × 92 pt).
+  When the text reaches the bottom, it slides up a line at a time (0.22 s), and the oldest lines
+  fade out behind the box's top edge (a 24 pt fade). A word being typed keeps its place, so it
+  never jumps to the next line halfway through.
 - **Plain text only.** Markdown is shown as plain text, emoji are left out (text symbols such as ©
-  and → stay), and the line stops at about 280 characters. Only fresh replies appear, never ones
+  and → stay), and the line stops at about 600 characters. Only fresh replies appear, never ones
   loaded from history. It never takes clicks, and while the conversation is open the line isn't
   shown (the Overseer still flashes). Under Reduce Motion the line appears whole and the Overseer
   doesn't flash.

@@ -82,7 +82,7 @@ the glow is off or under Reduce Motion.
 
 | | |
 |---|---|
-| Text | Inline Markdown dropped; emoji dropped (`isEmojiPresentation`, or `isEmoji` at U+2190 and up, plus ZWJ, VS16 and keycaps; ©, ™, digits and # stay); whitespace folded; cut at a word near 280 characters with "…" |
+| Text | Inline Markdown dropped; emoji dropped (`isEmojiPresentation`, or `isEmoji` at U+2190 and up, plus ZWJ, VS16 and keycaps; ©, ™, digits and # stay); whitespace folded; cut at a word near 600 characters with "…" |
 | Word onset | previous + 0.07 s + 0.017 s × characters, + 0.1 s after `,;:—`, + 0.2 s after `.!?…`, + 0.18 s per new line |
 | Letters | a word's characters (with the gap before it) spread evenly from its onset over `0.07 + 0.017 × n` s; `letters` has one onset per character |
 | Typed | the number of letter onsets passed (binary search) |
@@ -102,12 +102,13 @@ one `NSScreen`. Measured on a one-line question: about 0.2 s of capture and a 40
 
 `OverseerReplyLine` is drawn inside `NightSkyView`'s sky stack, between the `starchartSpace` shader
 and the stars' `Canvas`, so the line sits in the sky: stars and labels draw over it. It's 17 pt
-`.serif` (MarkdownView's heading design), white at 0.88 opacity, shadow `black 0.5, radius 10`, in a
-480 × 150 pt frame aligned to the top. The top is `max(24, 0.95 × shadow radius) + 6` pt below the
+`.serif` (MarkdownView's heading design), white at 0.88 opacity, shadow `black 0.5, radius 10`, inside an invisible 480 × 92 pt box (four lines). The text (typed
+letters, plus the rest of the current word drawn clear, so a word never jumps lines mid-way) is
+measured with `onGeometryChange`. Past the box, it's offset up by the overflow (`easeOut 0.22`),
+clipped, and masked with a 24 pt fade at the top. The top is `max(24, 0.95 × shadow radius) + 6` pt below the
 Overseer's centre, or the frame sits 220 pt above the bottom when the Overseer is near an edge or a
 system is focused. It's a `TimelineView(.animation(60 fps))` paused when there's no line, with
-`allowsHitTesting(false)` and no AppKit views. Untyped text is drawn clear, so the line's layout never
-moves while it types. `lineHidden` follows `chatOpen`.
+`allowsHitTesting(false)` and no AppKit views.  `lineHidden` follows `chatOpen`.
 
 Sending from the box calls `requestNavigation()` (Home uses it to scroll). The box sets `ownSend` in
 `onAccepted`, which runs before SwiftUI delivers that change, and skips that one request, so the
