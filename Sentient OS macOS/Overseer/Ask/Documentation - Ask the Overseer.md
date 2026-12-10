@@ -199,8 +199,9 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   collects `.word` markers (UTF-16 location, `byteSampleOffset` ÷ bytes per frame = sample). The
   engine sends an empty buffer after every chunk (a long reply has several), so writing ends only
   when the last word has been marked and an empty buffer follows, or `chunkGap` (0.8 s) passes
-  with nothing new after one. The
-  helper converts it to `tmp/voice-N.wav`. `OverseerSpeechTiming.wordOnsets` matches markers to
+  with nothing new after one. Marker offsets restart at zero with each chunk: each is added to the
+  bytes written when the chunk began (`chunkStart`), and a marker that would go backwards starts a
+  new chunk. The helper converts (with `pitch`, +4 semitones, applied to RMVPE's f0) it to `tmp/voice-N.wav`. `OverseerSpeechTiming.wordOnsets` matches markers to
   words by position (an engine may split "3:30"); `voiced` retimes the script: each word at its
   onset (missing ones filled between neighbours, never going backwards), letters over 85 % of the
   time to the next word, duration the audio's.
@@ -267,7 +268,7 @@ A row inside the box's glass, between the conversation and the field, shown whil
   plus source checks that nothing of the box or
   the reply line covers the sky's clicks.
 - With the voice set up, send something short: the 🗣️ log line shows "speaking N s, ready in M ms"
-  and the typing follows the voice.
+  and the typing follows the voice; "last word at" should sit just under the audio's length.
 - Come back after 30 minutes away: the Welcome back chip and greeting appear. Open a card: its
   draft shows before anything is sent; × or Not now removes it on Home too.
 - Send something short from the box: the conversation stays closed, the reply types out under the

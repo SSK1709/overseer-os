@@ -1005,7 +1005,12 @@ lighter on battery.
     "&" → "and") while the typed text stays as written; the greeting itself now says "3 hours".
   - **The whole reply.** The speech engine delivers long replies in chunks, each ending with an
     empty buffer. Speech ends only once the reply's last word has been reached, so a reply is never
-    cut off after its first chunk while the typing carries on.
+    cut off after its first chunk while the typing carries on. The engine also restarts its word
+    timings at zero with each chunk, so each chunk's timings are added to where it starts in the
+    audio; without that, the typing fell further behind the voice with every sentence. Measured on
+    a 22 s, three-sentence reply: every word within 30 ms, the last word typed at 21.4 s.
+  - **Pitch.** The model sings 4 semitones above the speech engine (`OverseerVoice.pitch`), for a
+    brighter voice.
   - **Falls back to typing** when the voice is off, not set up, muted, or not ready within 15 s.
     While it's being prepared, the Overseer shows its heartbeat. A new message stops the voice.
   - **Safe loading.** Model files are Python pickles, so every one is loaded weights-only (anything
