@@ -5,10 +5,11 @@
 //  Ask the Overseer: the chat box at the bottom of the Starchart. It is Sidekick's own composer
 //  over Sidekick's one conversation (the same memory, actions, agents and history as Home and
 //  the notch): only where it's drawn differs. A tab attached above the box opens the whole
-//  conversation (Sidekick's transcript): it bubbles up out of the box and back into it (timings
-//  in `Motion`). The panel stays mounted once shown, so opening it never lays out the transcript
-//  mid-animation. The box is darker glass than Home's, still see-through, and its border glows
-//  when the Overseer replies (softer while it works). The Starchart keeps its own
+//  conversation (Sidekick's transcript): the box and the conversation are one glass shape whose
+//  top grows upward out of the box and sinks back into it (timings in `Motion`). Closed, the
+//  transcript is removed entirely: an AppKit view left over the sky (even a hidden one) would
+//  take the sky's clicks. The box is darker glass than Home's, still see-through, and its border
+//  glows when the Overseer replies (softer while it works). The Starchart keeps its own
 //  SidekickPresentation, so its scroll position never fights Home's.
 //  While the box is on screen in the key window, the notch leaves finished replies to it, as it
 //  does for Home (CommandCoordinator.starchartChatFocused).
@@ -27,55 +28,67 @@ struct OverseerChatBox: View {
     /// The tallest the full chat may grow (a share of the sky).
     var chatHeight: CGFloat
 
-    /// The conversation's bubble, frame by frame.
+    /// The conversation growing out of the box, frame by frame.
     enum Motion {
-        /// Out of the box: 0.36 s, springing just past full size (6 %) and settling.
-        static let open = Animation.spring(response: 0.36, dampingFraction: 0.78)
-        /// Back into it: 0.24 s, easing in so it speeds up as it's drawn down.
-        static let close = Animation.timingCurve(0.55, 0, 0.75, 0.25, duration: 0.24)
-        /// Where it starts and ends: 8 % of its height and 94 % of its width, from the box's top edge.
-        static let collapsedHeight: CGFloat = 0.08, collapsedWidth: CGFloat = 0.94
-        /// Reduce Motion: a plain 0.14 s fade.
+        /// Up out of the box: 0.38 s, the top edge rising and settling with a slight (5 %) spring.
+        static let open = Animation.spring(response: 0.38, dampingFraction: 0.8)
+        /// Back down into it: 0.26 s, easing in so it speeds up as it sinks.
+        static let close = Animation.timingCurve(0.5, 0, 0.75, 0.3, duration: 0.26)
+        /// The conversation's text fades in over the last 0.2 s of the rise and out over the first 0.12 s of the fall.
+        static let textIn = Animation.easeOut(duration: 0.2).delay(0.14), textOut = Animation.easeIn(duration: 0.12)
+        /// Reduce Motion: no rise, a plain 0.14 s fade.
         static let reduced = Animation.easeOut(duration: 0.14)
         /// The reply glow: in over 0.3 s, held 2.6 s after a reply lands, out over 1.2 s.
         static let glowIn = Animation.easeOut(duration: 0.3), glowOut = Animation.easeInOut(duration: 1.2)
         static let glowHold: Duration = .milliseconds(2600)
+        static let radius: CGFloat = 18
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduced
-    /// Mounted on the first open and kept, so later opens animate an already laid-out panel.
-    @State private var panelMounted = false
+    /// The transcript is in the view tree (opening, open or closing).
+    @State private var mounted = false
+    /// How far the shape has grown: 0 is the box alone, 1 the whole conversation.
+    @State private var grown = false
+    @State private var textShown = false
     @State private var replyGlow = false
     @State private var glowToken = 0
+    @State private var motionToken = 0
     private var conversation: SidekickConversation { coordinator.run.conversation }
     /// Full when a reply lands; softer while the Overseer works.
     private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning ? 0.45 : 0) }
 
     var body: some View {
         VStack(spacing: 0) {
-            if panelMounted { panel }
             HStack { Spacer(); tab; Spacer() }
-            SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
-                             onAccepted: { setChat(true) },
-                             focusRequest: focusRequest,
-                             placeholder: "Ask the Overseer…", autoFocus: false,
-                             glassTint: .black.opacity(0.55))
-                .overlay { OverseerReplyGlow(strength: glow, animating: glow > 0 && !reduced) }
-                .animation(glow > 0 ? Motion.glowIn : Motion.glowOut, value: glow)
+            VStack(spacing: 0) {
+                if mounted { conversationArea }
+                SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
+                                 onAccepted: { setChat(true) },
+                                 focusRequest: focusRequest,
+                                 placeholder: "Ask the Overseer…", autoFocus: false, bare: true)
+            }
+            .sidekickGlass(radius: Motion.radius, prominent: true, tint: .black.opacity(0.55))
+            .shadow(color: .black.opacity(0.13), radius: 18, y: 12)
+            .overlay { OverseerReplyGlow(strength: glow, animating: glow > 0 && !reduced) }
+            .animation(glow > 0 ? Motion.glowIn : Motion.glowOut, value: glow)
         }
         .frame(maxWidth: 640)
+        // A zero-size probe: an AppKit view as big as the box would take clicks meant for the sky.
         .background(SidekickWindowPresence(requiresKeyWindow: true) { active in
             presentation.windowActive = active
             updateFocus()
-        })
+        }.frame(width: 0, height: 0))
         .onAppear {
             presentation.visit(conversation: conversation, running: coordinator.run.isRunning,
                                pending: coordinator.run.recovery.isPending)
-            if chatOpen { panelMounted = true }
+            if chatOpen { mounted = true; grown = true; textShown = true }
+            updateFocus()
+        }
+        .onChange(of: chatOpen) { _, open in
+            if open != grown { animate(open) }
             updateFocus()
         }
         .onChange(of: isPresented) { _, _ in updateFocus() }
-        .onChange(of: chatOpen) { _, _ in updateFocus() }
         .onDisappear {
             coordinator.starchartChatFocused = false
             if chatOpen { conversation.isVisible = false }
@@ -99,32 +112,44 @@ struct OverseerChatBox: View {
         }
     }
 
-    /// The whole conversation, bubbling out of the box's top edge.
-    private var panel: some View {
-        SidekickTranscript(conversation: conversation, coordinator: coordinator, presentation: presentation,
-                           active: isPresented && presentation.windowActive && chatOpen)
-            .frame(height: chatHeight)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.Ink.cardBG.opacity(0.9)))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .geometryGroup()
-            .scaleEffect(x: chatOpen || reduced ? 1 : Motion.collapsedWidth,
-                         y: chatOpen || reduced ? 1 : Motion.collapsedHeight, anchor: .bottom)
-            .opacity(chatOpen ? 1 : 0)
-            .padding(.bottom, 6)
-            // Its space is kept while closed (no layout animates), and passes clicks to the sky.
-            .allowsHitTesting(chatOpen)
-            .accessibilityHidden(!chatOpen)
-            .animation(reduced ? Motion.reduced : (chatOpen ? Motion.open : Motion.close), value: chatOpen)
+    /// The conversation inside the shape, above the field. The transcript keeps its full height
+    /// and is revealed by the growing frame, so it's never laid out again mid-animation.
+    private var conversationArea: some View {
+        VStack(spacing: 0) {
+            SidekickTranscript(conversation: conversation, coordinator: coordinator, presentation: presentation,
+                               active: isPresented && presentation.windowActive && chatOpen)
+                .frame(height: chatHeight)
+                .opacity(textShown ? 1 : 0)
+            Rectangle().fill(Theme.stroke).frame(height: 1).padding(.horizontal, 16)
+                .opacity(textShown ? 1 : 0)
+        }
+        .frame(height: grown ? chatHeight + 1 : 0, alignment: .bottom)
+        .clipped()
+        .allowsHitTesting(chatOpen)
+        .accessibilityHidden(!chatOpen)
     }
 
     private func setChat(_ open: Bool) {
-        if open && !panelMounted {
-            // Lay the panel out collapsed first, then open it on the next frame.
-            panelMounted = true
-            Task { @MainActor in chatOpen = true }
+        if chatOpen != open { chatOpen = open }
+    }
+
+    private func animate(_ open: Bool) {
+        motionToken &+= 1
+        let token = motionToken
+        if open {
+            mounted = true
+            // Mounted closed this frame, risen from the next, so the rise starts from the box.
+            Task { @MainActor in
+                guard motionToken == token else { return }
+                withAnimation(reduced ? Motion.reduced : Motion.open) { grown = true }
+                withAnimation(reduced ? Motion.reduced : Motion.textIn) { textShown = true }
+            }
         } else {
-            chatOpen = open
+            withAnimation(reduced ? Motion.reduced : Motion.textOut) { textShown = false }
+            withAnimation(reduced ? Motion.reduced : Motion.close) { grown = false } completion: {
+                // Gone from the tree once closed: nothing of it is left over the sky.
+                if motionToken == token && !chatOpen { mounted = false }
+            }
         }
     }
 
@@ -170,7 +195,7 @@ private struct OverseerReplyGlow: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animating)) { context in
             let angle = Angle.degrees(animating ? (context.date.timeIntervalSinceReferenceDate * 40).truncatingRemainder(dividingBy: 360) : 0)
-            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: OverseerChatBox.Motion.radius, style: .continuous)
             let gradient = AngularGradient(colors: GlowHalo.stops, center: .center, angle: angle)
             ZStack {
                 shape.strokeBorder(gradient, lineWidth: 6).blur(radius: 9).opacity(0.55)

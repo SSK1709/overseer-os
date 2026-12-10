@@ -12,6 +12,9 @@ struct SidekickComposer: View {
     var placeholder = "What can I take over?"
     var autoFocus = true
     var glassTint: Color? = nil
+    /// No glass of its own: the Starchart's box draws one shape around the composer and the
+    /// conversation growing out of it.
+    var bare = false
     @Environment(\.accessibilityReduceMotion) private var systemReduced
     @Environment(\.sidekickReduceMotionOverride) private var motionOverride
     private var reduced: Bool { motionOverride ?? systemReduced }
@@ -181,9 +184,7 @@ struct SidekickComposer: View {
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .onTapGesture { focusComposer() }
             }
-            .sidekickGlass(radius: 18, prominent: true, tint: glassTint)
-            .shadow(color: .white.opacity(focused ? 0.035 : 0), radius: 22, y: 2)
-            .shadow(color: .black.opacity(0.13), radius: 18, y: 12)
+            .modifier(ComposerChrome(bare: bare, tint: glassTint, focused: focused))
         }
         .disabled(coordinator.run.isClearingChat)
         .onChange(of: coordinator.run.isClearingChat) { _, clearing in
@@ -323,5 +324,23 @@ struct SidekickComposer: View {
         presentation.sendPulse &+= 1
         presentation.surface = .conversation
         conversation.requestNavigation()
+    }
+}
+
+
+/// The composer's glass and shadows, or nothing when its container draws them (Overseer OS).
+private struct ComposerChrome: ViewModifier {
+    var bare: Bool
+    var tint: Color?
+    var focused: Bool
+    func body(content: Content) -> some View {
+        if bare {
+            content
+        } else {
+            content
+                .sidekickGlass(radius: 18, prominent: true, tint: tint)
+                .shadow(color: .white.opacity(focused ? 0.035 : 0), radius: 22, y: 2)
+                .shadow(color: .black.opacity(0.13), radius: 18, y: 12)
+        }
     }
 }
