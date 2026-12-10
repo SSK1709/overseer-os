@@ -131,6 +131,7 @@ folder (or in the vault, where noted). None of it is synced. Factory Reset erase
 | Proposed fixes from Insights | Application Support | Until applied or dismissed, at most 14 days | Dismiss in Review, or Factory Reset |
 | Agent approvals, runs and desktop cards | Application Support | Until deleted | Delete the agent, or Factory Reset |
 | Agents, their reports, Quick Notes, projects | The vault (Markdown files) | Until deleted | Delete the files |
+| The Overseer's voice: its environment, models and your voice model; the last two minutes of spoken audio | Application Support → Voice | Until deleted (audio: 2 minutes) | Delete the Voice folder |
 
 **What goes to your AI (Claude or ChatGPT).** The fork sends these, on top of what Sentient OS
 already sends:
@@ -143,6 +144,10 @@ already sends:
 - quick replies from the Starchart's box (change 19): your message, the recent conversation,
   Sidekick's memory and the first 6,000 characters of the vault's README. That's less than
   Sidekick's full path sends, and no screenshot. It can be turned off in Settings.
+
+The Overseer's voice (change 19) sends nothing anywhere: the speech engine and the voice model both
+run on your Mac, offline. Its setup downloads software and models once (PyPI, Hugging Face,
+GitHub); the voice model is yours and never leaves the Mac.
 
 **Safeguards already in place.**
 - **Content is data, not commands.** Every prompt that carries notes, emails, web pages or agent
@@ -838,6 +843,8 @@ until it builds and passes the tests.
 - **Widgets in the box.** Just above the text field: **Welcome back** ("Welcome back · away 3 h ·
   2 things changed") and Sentient OS's **proactive cards**, side by side. They fold away while you
   type. When you come back after a while, the Overseer also greets you under it.
+- **A voice.** The Overseer says its replies aloud in a voice model you supply (an RVC v2 model;
+  none ships with the fork), in step with the typing and its flashes. It all runs on your Mac.
 - **Dark in the background too.** The box keeps its dark glass when Sentient isn't the focused
   window.
 - Home is still there, as the **classic view**, one button away.
@@ -867,6 +874,11 @@ lighter on battery.
   it would send, then do it, **Edit in classic view**, or **Not now**. The **×** dismisses a card.
   When there are more widgets than fit, a small arrow appears at that edge; click it to scroll.
   Dismissing here dismisses it on Home too.
+- **The voice:** set it up once with your model:
+  `Scripts/overseer_voice/setup.sh path/to/your-model.zip` (about 700 MB of downloads, kept in
+  Application Support). Replies are then spoken at the Starchart's volume; the speaker slider at
+  the top right sets it, and muting it leaves replies typed only. Turn it off in Settings → Sidekick
+  → Ask the Overseer → **Speak replies**.
 - **Quick replies:** on by default. Turn them off in Settings → Sidekick → Ask the Overseer →
   **Quick replies** to send everything through Sidekick's full path.
 
@@ -975,15 +987,32 @@ lighter on battery.
 - **Dark when the window isn't focused.** In an inactive window, the system draws liquid glass
   lighter and drops its tint, so the box turned grey. Now a dark layer sits under the box's
   contents while the window is inactive, keeping it the same shade. Home's glass is unchanged.
-- **Ready for a voice.** The word timings are worked out once per reply, so a voice can later supply
-  its own and the Overseer and the typing will follow it.
+- **The voice.** A reply's plain text (the same text that's typed) is spoken by macOS's speech
+  engine with a male English voice (Daniel), written to a file along with the engine's word
+  markers. A local helper (`Scripts/overseer_voice/overseer_voice.py`, kept running so its models
+  stay loaded) converts it into your voice model: ContentVec reads the speech, RMVPE tracks its
+  pitch, the model's own features are blended in from its index, and RVC's synthesizer renders the
+  new voice on the Mac's GPU. Conversion keeps timing, so each word's marker still says when it's
+  spoken. The words are matched to the markers by position in the text, and the typing and the
+  Overseer's flashes are retimed to them; the line starts the moment the audio does.
+  - **Measured:** a 2.3 s reply ready 0.6 s after the text arrived, an 8.5 s one after 2.2 s. The
+    first reply after launch waits about 5 s while the models load (they load when the Starchart
+    appears). The helper uses about 500 MB and stops after 15 minutes without speaking.
+  - **Falls back to typing** when the voice is off, not set up, muted, or not ready within 15 s.
+    While it's being prepared, the Overseer shows its heartbeat. A new message stops the voice.
+  - **Safe loading.** Model files are Python pickles, so every one is loaded weights-only (anything
+    but tensors and plain values is refused), the index is cached as a plain array, and the helper
+    runs with the network off (`HF_HUB_OFFLINE`).
+  - **Setup.** `setup.sh` builds `~/Library/Application Support/SentientOS/Voice`: a private Python
+    3.12 environment (PyTorch and friends from PyPI), RMVPE and ContentVec from Hugging Face, RVC's
+    inference code (MIT) from its GitHub repository, the helper, and your model.
 - **The glass.** The box is darker than Home's (a black tint inside the glass), and still
   see-through.
 
 **Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`, `OverseerSpeech.swift`,
 `OverseerReplyLine.swift`, `OverseerQuickReply.swift`, `OverseerFastPath.swift`, `OverseerWidgets.swift`,
-`OverseerDock.swift`),
-wired in
+`OverseerDock.swift`, `OverseerVoice.swift`) and `Scripts/overseer_voice/` (the helper and
+`setup.sh`), wired in
 `Views/Knowledge/KnowledgeView.swift`, `Views/RootView.swift`, `App/MainNavigation.swift`,
 `App/HomeWindowOpening.swift`, `Views/MenuBarView.swift`. Small hooks in Sentient OS's own files:
 `SidekickGlass` (an optional liquid-glass identity, so shapes can morph into each other),
@@ -993,7 +1022,8 @@ wired in
 `CommandCoordinator.starchartChatFocused` (the notch), and the setting in `ProactivePane`. The
 light's flash is one line in `NightSkyModel` (added to its heartbeat), and the reply line is placed
 in `NightSkyView`. Tested by `Scripts/test_overseer_ask.py`.
-**Needs.** Starchart (7).
+**Needs.** Starchart (7). The voice also needs Python 3.12 (Homebrew), about 700 MB of downloads
+and your own RVC v2 voice model.
 
 ---
 
@@ -1019,7 +1049,7 @@ without leaving the sky.
     be dismissed.
 - **Heavy work** (agents, commands, the notch's Sidekick) shows the heartbeat from change 10.
 - **Plain conversation** makes the Overseer flash and swell in time with the words.
-- **A voice:** replies can be spoken.
+- ~~**A voice:** replies can be spoken.~~ Built (change 19).
 
 **Why.** To make Sentient feel like a productive companion, not an efficiency maximizer: something
 you talk with, that shows it's listening and thinking, rather than a tool that just processes
@@ -1049,7 +1079,7 @@ removing Home can be decided on what's actually still used there.
    19). The heartbeat for heavy work already came from change 10.
 4. ~~The Welcome back and proactive-card widgets.~~ Built (change 19), with the greeting under the
    Overseer.
-5. The voice.
+5. ~~The voice.~~ Built (change 19): your RVC v2 model, run on your Mac, timed to the typing.
 6. Reduce Motion throughout.
 
 **A note on voices.** The voice is a voice-conversion model (RVC) applied after ordinary

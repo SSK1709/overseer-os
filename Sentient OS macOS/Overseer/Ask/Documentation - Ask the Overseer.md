@@ -6,7 +6,7 @@ Sidekick's `CommandCoordinator` and its one `SidekickConversation`.
 
 Built so far: step 1 (the Starchart opens first), step 2 (the chat box and the full
 conversation) and step 3 (replies under the Overseer, the talking flashes; the heartbeat was already
-there) and step 4 (the widgets). Still to come, in order: the Welcome back and proactive-card widgets in the box; a voice; Reduce Motion throughout. See
+there) and step 4 (the widgets), and step 5 (the voice). Still to come, in order: the Welcome back and proactive-card widgets in the box; a voice; Reduce Motion throughout. See
 `Overseer OS.md`, change 19 and Planned.
 
 ## The front door (`OverseerFrontDoor.swift`)
@@ -183,6 +183,33 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   group. Welcome back and cards size to their content; Workspaces is capped at 380 pt.
   `OverseerCardsPanel` steps through cards and closes itself when none are left.
 
+## The voice (`OverseerVoice.swift`, `Scripts/overseer_voice/`)
+
+- **Entry.** Every caller says a reply through `OverseerVoice.shared.say` (the box's replies, quick
+  replies' fallback, the greeting); a send calls `stop()`. It builds the script and, if the voice
+  can't be used (`enabled`, `installed`, the Starchart's volume above 0), types it at once.
+- **Render.** `AVSpeechSynthesizer.write` (voice `sourceVoice`, Daniel) writes `tmp/tts-N.caf` and
+  collects `.word` markers (UTF-16 location, `byteSampleOffset` ÷ bytes per frame = sample). The
+  helper converts it to `tmp/voice-N.wav`. `OverseerSpeechTiming.wordOnsets` matches markers to
+  words by position (an engine may split "3:30"); `voiced` retimes the script: each word at its
+  onset (missing ones filled between neighbours, never going backwards), letters over 85 % of the
+  time to the next word, duration the audio's.
+- **Play.** The script is said and the `AVAudioPlayer` started together; if the sky's clock is held
+  (still arriving) both wait. `preparing` drives the heartbeat (`OverseerPresence`) and the box's
+  soft glow. Over `timeout` (15 s): typed silently. Log lines start with 🗣️.
+- **Helper.** `overseer_voice.py`, started by `warm()` when the box appears and kept alive; one JSON
+  request per line on stdin, one reply per line on stdout (`{"ready":true}` once loaded). Run as
+  `env/bin/python -I` with `HF_HUB_OFFLINE`/`TRANSFORMERS_OFFLINE`; stderr goes to
+  `Voice/helper.log`. Closing its stdin ends it (after 15 min idle, or when the app quits).
+- **Conversion.** Pads 0.4 s, ContentVec (`HubertModel`, last hidden state) → 50 fps features,
+  blended 60 % with the 8 nearest of the model's index features (1/d² weights), upsampled to
+  100 fps; RMVPE f0 (CPU) → coarse pitch; unpitched frames keep 67 % of the source (protect 0.33);
+  `SynthesizerTrnMs768NSFsid.infer` on MPS; trimmed. faiss reads the index once in a subprocess
+  (its OpenMP clashes with torch's) into `*.index.npy`, loaded with `allow_pickle=False`; every
+  `torch.load` is weights-only.
+- **Setup.** `Scripts/overseer_voice/setup.sh [model.zip|folder]`; rerun after changing the helper
+  (it copies `overseer_voice.py` into the Voice folder).
+
 ## The speech clock's hold
 
 `OverseerSpeech.held` freezes the line's clock (`at(_:)`): while held, nothing is typed and the
@@ -229,6 +256,8 @@ A row inside the box's glass, between the conversation and the field, shown whil
 - `Scripts/test_overseer_ask.py`: the reply timing, the quick path's routing and answer checks,
   plus source checks that nothing of the box or
   the reply line covers the sky's clicks.
+- With the voice set up, send something short: the 🗣️ log line shows "speaking N s, ready in M ms"
+  and the typing follows the voice.
 - Come back after 30 minutes away: the Welcome back chip and greeting appear. Open a card: its
   draft shows before anything is sent; × or Not now removes it on Home too.
 - Send something short from the box: the conversation stays closed, the reply types out under the
