@@ -24,7 +24,15 @@ import time
 import numpy as np
 import soundfile as sf
 
-from piper_tts import PiperVoice
+from piper_tts import PiperVoice, SynthesisConfig
+
+# Smoothing. Piper normalises each sentence to full scale on its own (so short ones jump louder) and
+# leaves only ~120 ms between sentences (less than at a comma): the reply is normalised once instead,
+# sentences get a real pause with soft edges, and sound lengths and timbre vary less.
+SMOOTH = SynthesisConfig(noise_scale=0.5, noise_w_scale=0.5, normalize_audio=False)
+SENTENCE_PAUSE = 0.35  # seconds between sentences
+FADE = 0.008           # seconds faded in and out at each sentence's edges
+PEAK = 0.85            # the whole reply's loudest sample
 
 # Phonemes that aren't the sound of a word: sentence marks, pauses and punctuation.
 BOUNDARY = {" ", "^", "$", "_"}
@@ -83,12 +91,25 @@ def main(model_dir):
         try:
             req = json.loads(line)
             t0 = time.time()
+            sr = voice.config.sample_rate
             audio, sentences, offset = [], [], 0.0
-            for chunk in voice.synthesize(req["text"], include_alignments=True):
+            for chunk in voice.synthesize(req["text"], SMOOTH, include_alignments=True):
+                if audio:
+                    audio.append(np.zeros(int(SENTENCE_PAUSE * sr), dtype=np.float32))
+                    offset += SENTENCE_PAUSE
                 sentences.append(word_starts(chunk, offset))
-                audio.append(chunk.audio_float_array)
-                offset += len(chunk.audio_float_array) / chunk.sample_rate
+                a = chunk.audio_float_array.astype(np.float32).copy()
+                n = min(int(FADE * sr), len(a) // 2)
+                if n > 0:
+                    ramp = np.linspace(0, 1, n, dtype=np.float32)
+                    a[:n] *= ramp
+                    a[-n:] *= ramp[::-1]
+                audio.append(a)
+                offset += len(a) / sr
             out = np.concatenate(audio) if audio else np.zeros(1, dtype=np.float32)
+            peak = float(np.abs(out).max())
+            if peak > 1e-4:
+                out = out * (PEAK / peak)
             sf.write(req["out"], out, voice.config.sample_rate, subtype="PCM_16")
             print(json.dumps({"ok": True, "ms": int((time.time() - t0) * 1000), "seconds": round(offset, 3),
                               "sentences": sentences}), flush=True)

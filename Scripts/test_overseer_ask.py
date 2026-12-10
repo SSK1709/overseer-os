@@ -212,11 +212,15 @@ def sources() -> None:
         "word markers restart with each chunk of speech: they're added to the chunk's start"
     assert 'Self.model?.engine == .piper' in voice and "sentenceMarkers(spoken.text" in voice, \
         "a Piper voice speaks the text itself and the typing follows its word starts"
+    assert "case system" not in voice and "builtIn" not in voice, "Daniel isn't offered as a voice of its own"
+    assert "$0.quality.rawValue < $1.quality.rawValue" in voice, "Daniel at the best quality installed"
     assert "guard process === helperProcess" in voice, "a replaced helper ending late doesn't clear the new one"
     piper = (ROOT / "Scripts/overseer_voice/voice_piper.py").read_text()
     assert "import torch" not in piper and "torch.load" not in piper, "the Piper engine loads only ONNX graphs, no PyTorch pickles"
     assert ".timed.onnx" in piper and "which is left as it is" in piper, \
         "the timed copy of a Piper model sits beside the original, which isn't changed"
+    assert "normalize_audio=False" in piper and "SENTENCE_PAUSE" in piper and "offset += SENTENCE_PAUSE" in piper, \
+        "Piper's reply is normalised once, with real pauses between sentences, and the word starts allow for them"
     setup = (ROOT / "Scripts/overseer_voice/setup.sh").read_text()
     assert "-name '*.ckpt' -delete" in setup, "setup doesn't keep training checkpoints (pickles)"
     assert not any(f.endswith((".onnx", ".ckpt")) for f in tracked.splitlines()), "no Piper model is committed"

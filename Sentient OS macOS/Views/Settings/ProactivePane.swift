@@ -87,7 +87,7 @@ struct ProactivePane: View {
                     SettingToggleLine(title: "Speak replies",
                                       sub: OverseerVoice.shared.installed
                                         ? "The Overseer says its replies aloud in your voice model, at the Starchart's volume. Everything runs on this Mac."
-                                        : "Needs a voice model set up on this Mac: run Scripts/overseer_voice/setup.sh with a Piper or RVC v2 model. Until then replies are typed only.",
+                                        : "Needs a voice on this Mac. Until then replies are typed only.",
                                       isOn: $speakReplies)
                     let voices = OverseerVoice.models
                     if speakReplies && voices.count > 1 {
@@ -96,7 +96,9 @@ struct ProactivePane: View {
                             Picker("Voice", selection: Binding(
                                 get: { OverseerVoice.model?.name ?? "" },
                                 set: { voiceModel = $0 })) {
-                                ForEach(voices, id: \.name) { Text($0.name.capitalized).tag($0.name) }
+                                ForEach(voices, id: \.name) { v in
+                                    Text(v.name.capitalized).tag(v.name)
+                                }
                             }
                             .labelsHidden()
                             .frame(width: 160)

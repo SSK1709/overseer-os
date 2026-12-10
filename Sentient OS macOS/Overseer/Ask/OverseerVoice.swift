@@ -29,6 +29,15 @@ final class OverseerVoice {
         .appendingPathComponent("Library/Application Support/SentientOS/Voice", isDirectory: true)
     /// The speech engine's voice: male, so the pitch suits a male voice model.
     static let sourceVoice = "com.apple.voice.compact.en-GB.Daniel"
+    /// The RVC source voice, Daniel, at the best quality installed (Premium or Enhanced, downloaded
+    /// in System Settings → Accessibility → Spoken Content, are smoother than the compact one).
+    static var daniel: AVSpeechSynthesisVoice? {
+        let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.name.hasPrefix("Daniel") && $0.language == "en-GB" }
+        return all.max { $0.quality.rawValue < $1.quality.rawValue }
+            ?? AVSpeechSynthesisVoice(identifier: sourceVoice)
+            ?? AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix("en") && $0.gender == .male }
+    }
+
     /// Longest wait for the voice before the reply is typed silently instead.
     static let timeout: Duration = .seconds(15)
     /// The helper is stopped after this long without speaking (Piper holds about 200 MB, RVC 500 MB).
@@ -51,9 +60,9 @@ final class OverseerVoice {
 
     /// The environment, the helper and a model are all there.
     var installed: Bool {
+        guard Self.model != nil else { return false }
         let fm = FileManager.default
         return fm.isExecutableFile(atPath: Self.python.path) && fm.fileExists(atPath: Self.helper.path)
-            && Self.model != nil
     }
 
     enum Engine { case piper, rvc }
@@ -208,8 +217,7 @@ final class OverseerVoice {
     /// nothing more arrives for `chunkGap` after one.
     private func synthesize(_ text: String, to url: URL) async -> ([(location: Int, sample: Double)], Double)? {
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(identifier: Self.sourceVoice)
-            ?? AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix("en") && $0.gender == .male }
+        utterance.voice = Self.daniel
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines) as NSString
         let lastWord = trimmed.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards).location
         let lastWordStart = lastWord == NSNotFound ? 0 : lastWord + 1
