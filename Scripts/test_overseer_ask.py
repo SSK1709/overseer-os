@@ -53,6 +53,16 @@ import Foundation
         let essay = T.script(String(repeating: "word ", count: 200))
         check(essay.text.count <= T.maxChars + 1 && essay.text.hasSuffix("…"), "a long reply is cut at a word with an ellipsis")
         check(T.script("   ").words.isEmpty, "nothing to say, nothing typed")
+        // Spoken sentence by sentence: words not spoken yet wait; the last spoken word isn't stretched.
+        let two = T.script("Hello there. How are you?")
+        let waiting = T.voiced(two, onsets: [0.1, 0.4, T.pending, T.pending, T.pending], duration: 1.0, pendingFrom: 2)
+        check(T.typed(waiting, at: 1.5) == two.words[1].end && T.typed(waiting, at: 500) == two.words[1].end,
+              "streamed: the first sentence is typed, the rest waits for its audio")
+        check(T.typed(waiting, at: 0.4 + T.baseWord + T.perChar * 7) >= two.words[1].end - 1,
+              "streamed: the last spoken word is typed at its own pace, not over the wait")
+        let whole = T.voiced(two, onsets: [0.1, 0.4, 1.2, 1.4, 1.6], duration: 2.0, pendingFrom: nil)
+        check(T.typed(whole, at: 1.0) == T.typed(waiting, at: 1.0) && T.typed(whole, at: 2.5) == two.text.count,
+              "streamed: retimed once the next sentence arrives, what was typed stays typed")
         let lines = T.script("First line\nSecond")
         check(lines.words[2].onset - lines.words[1].onset > T.linePause, "a new line pauses")
         typealias Q = OverseerQuickReply
@@ -230,6 +240,12 @@ def sources() -> None:
         "a large MLX voice speaks sentence by sentence and times each sentence's words"
     assert 'ref_audio=ref_audio, ref_text=voice["reference_text"]' in mlx and '"base" if locked else "model"' in mlx, \
         "a designed voice is locked to one reference clip, cloned by the Base model, so every sentence is the same man"
+    assert '"stream": true' in voice and "func sayStreamed" in voice and "OverseerSpeech.shared.retime(script: timed)" in voice, \
+        "a large MLX voice starts talking after its first sentence, and the line is retimed as each arrives"
+    assert "if (try? await Task.sleep(for: Self.timeout)) != nil { feed.finish() }" in voice, \
+        "a streamed reply isn't cut off after its first sentence when the first-part timeout is cancelled"
+    assert 'if stream and lines.pending():' in mlx and '"cancelled": True' in mlx and '["cancel": true]' in voice, \
+        "a streamed reply stops when another line arrives, so the next reply isn't queued behind it"
     assert "case kokoro, mlx, piper, rvc" in voice and '"env-mlx/bin/python"' in voice, \
         "a large MLX voice runs in its own Python environment"
     dispatch = (ROOT / "Scripts/overseer_voice/overseer_voice.py").read_text()

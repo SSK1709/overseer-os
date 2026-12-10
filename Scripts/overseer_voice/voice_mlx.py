@@ -16,6 +16,14 @@ a reference (or base/), the design model speaks from the description alone.
 Request:  {"text": "...", "out": "/path/voice.wav"}
 Answer:   {"ok": true, "ms": 2100, "seconds": 7.4, "sentences": [[0.21, 0.55, ...], ...]}
 
+Streamed ("stream": true): each sentence is written as soon as it's made, so the Overseer starts
+talking after the first one instead of the whole reply:
+    {"part": 0, "of": 3, "out": "/path/voice-0.wav", "seconds": 2.1, "words": [0.02, 0.4, ...]}
+(seconds includes the pause after it; words are from the part's own start), then the answer as
+above (without a whole-reply file). A new line arriving mid-reply (another reply, or
+{"cancel": true}) stops the current one: it answers {"ok": false, "cancelled": true}; a cancel
+line gets no answer of its own.
+
 These models don't report word timings, so each sentence is generated on its own (exact sentence
 starts, and a more natural delivery), and within a sentence the words are spread over the voiced
 span by length, clause by clause: the silent gaps in the audio are matched to its commas.
@@ -41,7 +49,8 @@ GAP = 0.09            # a silence this long inside a sentence is a pause (a comm
 
 
 def split_sentences(text):
-    parts = re.split(r"(?<=[.!?…])\s+", text.strip())
+    # At . ! ? (and a closing quote or bracket after one), as the app splits the typed words.
+    parts = re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"')\]}”’*_])\s+", text.strip())
     return [p for p in parts if p.strip()]
 
 
@@ -130,25 +139,86 @@ def main(model_dir):
 
     speak("Ready.")  # warm up
     print(json.dumps({"ready": True, "engine": "mlx", "locked": bool(locked), "sr": sr}), flush=True)
-    for line in sys.stdin:
+    lines = Lines()
+    while (line := lines.next()) is not None:
         try:
             req = json.loads(line)
+            if req.get("cancel"):
+                continue
             t0 = time.time()
-            audio, sentences, offset = [], [], 0.0
-            for sentence in split_sentences(req["text"]):
+            stream = bool(req.get("stream"))
+            sentences = split_sentences(req["text"])
+            audio, starts, offset, gain, cancelled = [], [], 0.0, None, False
+            for i, sentence in enumerate(sentences):
+                if stream and lines.pending():
+                    cancelled = True
+                    break
+                a = speak(sentence)
+                if stream:
+                    # One gain for the whole reply, from its first sentence (later ones can't be waited for).
+                    if gain is None:
+                        peak = float(np.abs(a).max())
+                        gain = PEAK / peak if peak > 1e-4 else 1.0
+                    part = np.clip(a * gain, -0.98, 0.98)
+                    last = i == len(sentences) - 1
+                    if not last:
+                        part = np.concatenate([part, np.zeros(int(PAUSE * sr), dtype=np.float32)])
+                    stem, ext = os.path.splitext(req["out"])
+                    path = f"{stem}-{i}{ext}"
+                    sf.write(path, part, sr, subtype="PCM_16")
+                    words = word_starts(sentence, a, sr, 0.0)
+                    starts.append([round(offset + w, 3) for w in words])
+                    seconds = len(part) / sr
+                    print(json.dumps({"part": i, "of": len(sentences), "out": path, "seconds": round(seconds, 3),
+                                      "words": words}), flush=True)
+                    offset += seconds
+                    continue
                 if audio:
                     audio.append(np.zeros(int(PAUSE * sr), dtype=np.float32))
                     offset += PAUSE
-                a = speak(sentence)
-                sentences.append(word_starts(sentence, a, sr, offset))
+                starts.append(word_starts(sentence, a, sr, offset))
                 audio.append(a)
                 offset += len(a) / sr
-            out = np.concatenate(audio) if audio else np.zeros(1, dtype=np.float32)
-            peak = float(np.abs(out).max())
-            if peak > 1e-4:
-                out = out * (PEAK / peak)
-            sf.write(req["out"], out, sr, subtype="PCM_16")
+            if cancelled:
+                print(json.dumps({"ok": False, "cancelled": True}), flush=True)
+                continue
+            if not stream:
+                out = np.concatenate(audio) if audio else np.zeros(1, dtype=np.float32)
+                peak = float(np.abs(out).max())
+                if peak > 1e-4:
+                    out = out * (PEAK / peak)
+                sf.write(req["out"], out, sr, subtype="PCM_16")
             print(json.dumps({"ok": True, "ms": int((time.time() - t0) * 1000), "seconds": round(offset, 3),
-                              "sentences": sentences}), flush=True)
+                              "sentences": starts, "parts": len(sentences) if stream else 0}), flush=True)
         except Exception as e:  # one bad request never stops the voice
             print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}), flush=True)
+
+
+class Lines:
+    """Request lines from stdin, unbuffered, so a reply being made can see that another line has
+    arrived (pending) and stop."""
+
+    def __init__(self):
+        self.buffer = b""
+
+    def _fill(self, timeout):
+        import select
+        if select.select([0], [], [], timeout)[0]:
+            chunk = os.read(0, 65536)
+            if not chunk:
+                return False
+            self.buffer += chunk
+        return True
+
+    def pending(self):
+        if b"\n" not in self.buffer:
+            self._fill(0)
+        return b"\n" in self.buffer
+
+    def next(self):
+        while b"\n" not in self.buffer:
+            if not self._fill(None):
+                rest, self.buffer = self.buffer, b""
+                return rest.decode() if rest.strip() else None
+        line, self.buffer = self.buffer.split(b"\n", 1)
+        return line.decode()

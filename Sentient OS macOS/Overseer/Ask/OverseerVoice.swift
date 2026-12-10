@@ -81,6 +81,7 @@ final class OverseerVoice {
         token &+= 1
         preparing = false
         player?.stop()
+        stopStream()
     }
 
     /// The environment, the helper and a model are all there.
@@ -156,6 +157,14 @@ final class OverseerVoice {
     private var outputBuffer = Data()
     private var idleTask: Task<Void, Never>?
     private var serial = 0
+    /// Streamed replies (MLX): sentences play back to back on one node as they arrive.
+    private var streamEngine: AVAudioEngine?
+    private var streamNode: AVAudioPlayerNode?
+    private var streamFormat: AVAudioFormat?
+    private var streaming = false
+    /// Parts of a streamed reply, by the stem of its output files (a cancelled reply's last part may
+    /// still arrive while the next one starts).
+    private var partHandlers: [String: ([String: Any]) -> Void] = [:]
 
     /// Speak a reply (or type it silently when the voice can't). `typed: false` (an answer to the
     /// notch) is only spoken: nothing under the Overseer, and nothing at all if it can't be.
@@ -164,6 +173,7 @@ final class OverseerVoice {
         token &+= 1
         let current = token
         player?.stop()
+        streamNode?.stop()
         let script = OverseerSpeechTiming.script(markdown)
         guard !script.words.isEmpty else { return }
         guard enabled, installed, StarchartSound.storedVolume() > 0 else {
@@ -172,6 +182,10 @@ final class OverseerVoice {
         }
         preparing = true
         let began = Date()
+        if Self.model?.engine == .mlx {
+            sayStreamed(script, typed: typed, current: current, began: began)
+            return
+        }
         Task { @MainActor in
             let voiced = await withTaskGroup(of: (URL, OverseerSpeechTiming.Script)?.self) { group in
                 group.addTask { await self.render(script) }
@@ -203,11 +217,118 @@ final class OverseerVoice {
         }
     }
 
+    /// A large MLX model is slow to make a whole reply, so it's spoken sentence by sentence as it's
+    /// made: the Overseer starts talking once the first sentence is ready. Each part is scheduled
+    /// on one player node right after the last (or, if it arrives late, as soon as it can), and the
+    /// typed line is retimed as each arrives; words not spoken yet wait.
+    private func sayStreamed(_ script: OverseerSpeechTiming.Script, typed: Bool, current: Int, began: Date) {
+        Task { @MainActor in
+            @MainActor func fail(_ why: String) {
+                guard token == current else { return }
+                preparing = false
+                Log("🗣️ voice: \(typed ? "typed silently" : "not spoken") (\(why))")
+                if typed { OverseerSpeech.shared.say(script: script) }
+            }
+            guard await ensureHelper(), token == current else { return fail(lastError ?? "no helper") }
+            try? FileManager.default.createDirectory(at: Self.scratch, withIntermediateDirectories: true)
+            clearScratch()
+            serial &+= 1
+            let stem = Self.scratch.appendingPathComponent("voice-\(serial)").path
+            let text = script.text.hasSuffix("…") ? String(script.text.dropLast()) : script.text
+            let spoken = OverseerSpeechTiming.spoken(text)
+            let (parts, feed) = AsyncStream<[String: Any]>.makeStream()
+            partHandlers[stem] = { feed.yield($0) }
+            streaming = true
+            // Only a real timeout ends the stream (cancelling the sleep, on the first part, must not).
+            let timeout = Task { if (try? await Task.sleep(for: Self.timeout)) != nil { feed.finish() } }
+            Task { @MainActor in
+                _ = await self.request(["text": spoken.text, "out": stem + ".wav", "stream": true])
+                feed.finish()
+            }
+            defer {
+                partHandlers[stem] = nil
+                timeout.cancel()
+            }
+            var known: [Int: [Double]] = [:]
+            var count = 0, end = 0.0, playing = false
+            for await part in parts {
+                timeout.cancel()
+                guard token == current else { break }
+                guard let index = part["part"] as? Int, let path = part["out"] as? String,
+                      let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { continue }
+                count = max(count, part["of"] as? Int ?? 0)
+                guard let node = playing ? streamNode : streamNode(for: file.processingFormat) else { break }
+                let rate = file.processingFormat.sampleRate
+                if !playing {
+                    preparing = false
+                    // The sky is still arriving: the line waits, so the voice does too.
+                    for _ in 0..<100 where typed && OverseerSpeech.shared.held { try? await Task.sleep(for: .milliseconds(100)) }
+                    guard token == current, !(!typed && !notchSpeaks) else { break }
+                }
+                // Right after the last part, or as soon as it can if it's late.
+                var start = end
+                if playing, let now = node.lastRenderTime.flatMap({ node.playerTime(forNodeTime: $0) }) {
+                    start = max(end, Double(now.sampleTime) / now.sampleRate + 0.05)
+                }
+                node.scheduleFile(file, at: playing ? AVAudioTime(sampleTime: AVAudioFramePosition(start * rate), atRate: rate) : nil, completionHandler: nil)
+                end = start + Double(file.length) / rate
+                known[index] = ((part["words"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.map { $0 + start }
+                let sentences = (0..<max(count, index + 1)).map { known[$0] ?? [OverseerSpeechTiming.pending] }
+                let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences)
+                let onsets = OverseerSpeechTiming.wordOnsets(script, markers: markers.map {
+                    (spoken.map[min(max(0, $0.location), spoken.map.count - 1)], $0.seconds)
+                })
+                let waiting = onsets.firstIndex { ($0 ?? 0) >= OverseerSpeechTiming.pending }
+                let timed = OverseerSpeechTiming.voiced(script, onsets: onsets, duration: end, pendingFrom: waiting)
+                if !playing {
+                    node.volume = Float(StarchartSound.storedVolume())
+                    node.play()
+                    playing = true
+                    if typed { OverseerSpeech.shared.say(script: timed) }
+                    Log("🗣️ voice: speaking (sentence by sentence), first ready in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+                } else if typed {
+                    OverseerSpeech.shared.retime(script: timed)
+                }
+            }
+            guard token == current else { return }
+            streaming = false
+            if !playing { return fail(lastError ?? "timed out") }
+            Log("🗣️ voice: spoke \(String(format: "%.1f", end)) s in \(known.count) of \(count) sentences")
+            scheduleIdleStop()
+        }
+    }
+
+    /// One engine and player node for streamed replies, (re)connected for the parts' format; reset
+    /// (nothing queued) for each new reply.
+    private func streamNode(for format: AVAudioFormat) -> AVAudioPlayerNode? {
+        if let node = streamNode, let engine = streamEngine, engine.isRunning, streamFormat == format {
+            node.stop()
+            return node
+        }
+        streamEngine?.stop()
+        let engine = AVAudioEngine(), node = AVAudioPlayerNode()
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+        do { try engine.start() } catch { lastError = "the audio output couldn't start"; return nil }
+        streamEngine = engine; streamNode = node; streamFormat = format
+        return node
+    }
+
+    /// A streamed reply stops: its audio, and the helper (so the next reply isn't queued behind it).
+    private func stopStream() {
+        streamNode?.stop()
+        guard streaming, let input = helperInput, var line = try? JSONSerialization.data(withJSONObject: ["cancel": true]) else { return }
+        streaming = false
+        line.append(0x0A)
+        try? input.write(contentsOf: line)
+    }
+
     /// A new message from the user: the reply's line and voice stop.
     func stop() {
         token &+= 1
         preparing = false
         player?.stop()
+        stopStream()
         OverseerSpeech.shared.clear()
     }
 
@@ -379,7 +500,10 @@ final class OverseerVoice {
             let line = outputBuffer[outputBuffer.startIndex..<newline]
             outputBuffer.removeSubrange(outputBuffer.startIndex...newline)
             guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
-            if json["ready"] as? Bool == true {
+            if json["part"] != nil {
+                let out = json["out"] as? String ?? ""
+                partHandlers.first { out.hasPrefix($0.key) }?.value(json)
+            } else if json["ready"] as? Bool == true {
                 helperReady = true
                 let waiters = readyWaiters; readyWaiters = []
                 waiters.forEach { $0.resume(returning: true) }

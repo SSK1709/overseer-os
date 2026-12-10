@@ -120,8 +120,33 @@ nonisolated enum OverseerSpeechTiming {
     /// The same script, retimed to a voice: each word starts when it's spoken (`onsets`, one per
     /// word; nil where the speech engine gave none, filled in between its neighbours) and its
     /// letters are spread over the time until the next word, so the typing follows the voice.
-    static func voiced(_ s: Script, onsets: [Double?], duration: Double) -> Script {
+    ///
+    /// `pendingFrom`: a reply spoken sentence by sentence as it's made. Words from this index on
+    /// aren't spoken yet, so they wait (typed only once a later retime gives them their times);
+    /// the word before them is typed at its own pace, not stretched over the wait.
+    static let pending: Double = 1_000_000
+
+    static func voiced(_ s: Script, onsets: [Double?], duration: Double, pendingFrom: Int? = nil) -> Script {
         guard onsets.count == s.words.count, !s.words.isEmpty else { return s }
+        if let cut = pendingFrom, cut < onsets.count {
+            let head = voiced(Script(text: s.text, words: Array(s.words.prefix(cut)), letters: s.letters, duration: s.duration),
+                              onsets: Array(onsets.prefix(cut)), duration: duration)
+            guard cut > 0, head.words.count == cut else { return s }
+            let typedUpTo = s.words[cut - 1].end
+            let words = head.words + s.words[cut...].map { Word(end: $0.end, onset: pending, weight: $0.weight) }
+            var letters = Array(head.letters.prefix(typedUpTo))
+            if let last = head.words.last {
+                // The last spoken word isn't stretched over the wait for the next sentence.
+                let begin = s.words.count > 1 && cut > 1 ? s.words[cut - 2].end : 0
+                let count = max(1, typedUpTo - begin)
+                let span = baseWord + perChar * Double(count)
+                for k in begin..<typedUpTo where k < letters.count {
+                    letters[k] = last.onset + span * Double(k - begin) / Double(count)
+                }
+            }
+            while letters.count < s.text.count { letters.append(pending) }
+            return Script(text: s.text, words: words, letters: letters, duration: pending)
+        }
         let known = onsets.enumerated().compactMap { i, t in t.map { (i, max(0, $0)) } }
         guard !known.isEmpty else { return s }
         var times = [Double](repeating: 0, count: onsets.count)
@@ -314,6 +339,13 @@ final class OverseerSpeech {
         startedAt = now.timeIntervalSinceReferenceDate
         // Said while held: it starts when the hold lifts.
         if held { heldAt = startedAt }
+    }
+
+    /// A reply spoken as it's made: the same line, retimed as each sentence arrives. Its clock
+    /// keeps running (no restart), so what's typed stays typed.
+    func retime(script s: OverseerSpeechTiming.Script) {
+        guard script?.text == s.text else { return }
+        script = s
     }
 
     /// A new message from the user: the last reply's line goes.
