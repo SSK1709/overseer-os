@@ -5,7 +5,9 @@
 #
 # The model can be Kokoro (a folder with config.json, kokoro-v1_0.pth and voices/*.pt, from
 # Hugging Face hexgrad/Kokoro-82M, Apache-2.0: natural, several voices), a Piper voice (.onnx +
-# .onnx.json: speaks text itself, light) or an RVC v2
+# .onnx.json: speaks text itself, light), a large MLX model (a folder with model/ from Hugging
+# Face mlx-community, e.g. Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit, plus a voice.json describing the
+# voice; it runs in its own environment, env-mlx, with mlx-audio) or an RVC v2
 # model (.pth + .index: converts macOS's speech into its voice). It's installed as models/<name>
 # (the zip's or folder's name by default) and chosen in Settings -> Sidekick -> Ask the Overseer.
 #
@@ -46,7 +48,13 @@ for f in infer/module/models.py infer/module/attentions.py infer/module/commons.
   [[ -s "$V/rvc/${f:t}" ]] || curl -sSfL -o "$V/rvc/${f:t}" "$B/$f"
 done
 
-cp "$HERE"/{overseer_voice.py,voice_kokoro.py,voice_piper.py,voice_rvc.py} "$V/"
+cp "$HERE"/{overseer_voice.py,voice_kokoro.py,voice_mlx.py,voice_piper.py,voice_rvc.py} "$V/"
+
+# Large MLX models get their own environment, so their packages can't clash with the rest.
+if [[ -n "$(print -l "$V"/models/*/voice.json(N))" || "${1:-}" == *mlx* ]]; then
+  [[ -x "$V/env-mlx/bin/python" ]] || "$PY" -m venv "$V/env-mlx"
+  "$V/env-mlx/bin/pip" install -q mlx-audio soundfile
+fi
 
 # An older setup kept one model in model/: it becomes models/<its folder>.
 if [[ -d "$V/model" ]]; then mv "$V/model" "$V/models/$(ls "$V/model" | head -1 | tr '[:upper:]' '[:lower:]')"; fi

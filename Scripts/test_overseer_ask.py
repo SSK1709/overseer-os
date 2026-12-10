@@ -225,9 +225,14 @@ def sources() -> None:
         "Piper keeps its natural timbre, with a gentle low-pass and a faint room"
     kokoro = (ROOT / "Scripts/overseer_voice/voice_kokoro.py").read_text()
     assert '"weights_only": True' in kokoro and "SENTENCE_END" in kokoro, "Kokoro loads weights-only and reports word starts per sentence"
+    mlx = (ROOT / "Scripts/overseer_voice/voice_mlx.py").read_text()
+    assert "split_sentences(req[\"text\"])" in mlx and "def word_starts(sentence, a, sr, offset)" in mlx, \
+        "a large MLX voice speaks sentence by sentence and times each sentence's words"
+    assert "case kokoro, mlx, piper, rvc" in voice and '"env-mlx/bin/python"' in voice, \
+        "a large MLX voice runs in its own Python environment"
     dispatch = (ROOT / "Scripts/overseer_voice/overseer_voice.py").read_text()
-    assert "import voice_kokoro as engine" in dispatch, "a Kokoro folder runs the Kokoro engine"
-    assert "case kokoro, piper, rvc" in voice and 'body["voice"] = voice' in voice and "Self.parts(model.name).folder" in voice, \
+    assert "import voice_mlx as engine" in dispatch and "import voice_kokoro as engine" in dispatch, "a Kokoro folder runs the Kokoro engine"
+    assert "case kokoro, mlx, piper, rvc" in voice and 'body["voice"] = voice' in voice and "Self.parts(model.name).folder" in voice, \
         "each Kokoro voice is its own choice; the helper runs per folder and is told the voice"
     assert "func noteAsk(fromNotch: Bool)" in voice and "if fromNotch { stop() }" in voice, \
         "a question from the notch stops the Overseer's speaking and typing"

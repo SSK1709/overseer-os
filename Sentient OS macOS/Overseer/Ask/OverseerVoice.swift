@@ -7,6 +7,8 @@
 //  (Scripts/overseer_voice/overseer_voice.py) kept running so the model stays loaded:
 //  - Kokoro (one folder, several voices: models/kokoro/voices/*.pt) or a Piper model speaks the
 //    text itself and reports when each word starts;
+//  - a large MLX model (a folder with voice.json, e.g. Qwen3-TTS VoiceDesign) speaks it in a voice
+//    designed from a description, run by its own Python environment (env-mlx);
 //  - an RVC v2 model converts macOS's speech engine (Daniel, which reports word timings) into its
 //    voice, keeping the timing.
 //  Either way the typing under the Overseer and its talking flashes are retimed to the real audio
@@ -83,12 +85,12 @@ final class OverseerVoice {
 
     /// The environment, the helper and a model are all there.
     var installed: Bool {
-        guard Self.model != nil else { return false }
+        guard let model = Self.model else { return false }
         let fm = FileManager.default
-        return fm.isExecutableFile(atPath: Self.python.path) && fm.fileExists(atPath: Self.helper.path)
+        return fm.isExecutableFile(atPath: Self.python(for: model.engine).path) && fm.fileExists(atPath: Self.helper.path)
     }
 
-    enum Engine { case kokoro, piper, rvc }
+    enum Engine { case kokoro, mlx, piper, rvc }
 
     /// The voices installed: folders in Voice/models holding a Piper (.onnx) or RVC (.pth) model,
     /// and each Kokoro voice ("kokoro/bm_george") in a Kokoro folder.
@@ -100,6 +102,9 @@ final class OverseerVoice {
             if files.contains(where: { $0.lastPathComponent.hasPrefix("kokoro") && $0.pathExtension == "pth" }) {
                 return files.filter { $0.pathExtension == "pt" && $0.deletingLastPathComponent().lastPathComponent == "voices" }
                     .map { (folder.lastPathComponent + "/" + $0.deletingPathExtension().lastPathComponent, .kokoro) }
+            }
+            if files.contains(where: { $0.lastPathComponent == "voice.json" && $0.deletingLastPathComponent() == folder }) {
+                return [(folder.lastPathComponent, .mlx)]
             }
             if files.contains(where: { $0.pathExtension == "onnx" }) { return [(folder.lastPathComponent, .piper)] }
             if files.contains(where: { $0.pathExtension == "pth" }) { return [(folder.lastPathComponent, .rvc)] }
@@ -131,7 +136,10 @@ final class OverseerVoice {
             ?? all.first
     }
 
-    private static var python: URL { folder.appendingPathComponent("env/bin/python") }
+    /// Large MLX models run in their own environment, so their packages can't clash with the rest.
+    private static func python(for engine: Engine) -> URL {
+        folder.appendingPathComponent(engine == .mlx ? "env-mlx/bin/python" : "env/bin/python")
+    }
     private static var helper: URL { folder.appendingPathComponent("overseer_voice.py") }
     private static var scratch: URL { folder.appendingPathComponent("tmp", isDirectory: true) }
 
@@ -219,7 +227,7 @@ final class OverseerVoice {
         let output = Self.scratch.appendingPathComponent("voice-\(serial).wav")
         let typed = script.text.hasSuffix("…") ? String(script.text.dropLast()) : script.text
         let spoken = OverseerSpeechTiming.spoken(typed)
-        if let model = Self.model, model.engine == .piper || model.engine == .kokoro {
+        if let model = Self.model, model.engine == .piper || model.engine == .kokoro || model.engine == .mlx {
             guard await ensureHelper() else { return nil }
             var body: [String: Any] = ["text": spoken.text, "out": output.path]
             if let voice = Self.parts(model.name).voice { body["voice"] = voice }
@@ -331,7 +339,7 @@ final class OverseerVoice {
 
     private func launchHelper() {
         let process = Process()
-        process.executableURL = Self.python
+        process.executableURL = Self.python(for: Self.model?.engine ?? .piper)
         guard let model = Self.model else { lastError = "no voice model installed"; return }
         let folder = Self.parts(model.name).folder
         helperModel = folder
