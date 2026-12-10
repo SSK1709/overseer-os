@@ -106,8 +106,12 @@ and the stars' `Canvas`, so the line sits in the sky: stars and labels draw over
 letters, plus the rest of the current word drawn clear, so a word never jumps lines mid-way) is
 measured with `onGeometryChange`. Past the box, it's offset up by the overflow (`easeOut 0.22`),
 clipped, and masked with a 24 pt fade at the top. The top is `max(24, 0.95 × shadow radius) + 6` pt below the
-Overseer's centre, or the frame sits 220 pt above the bottom when the Overseer is near an edge or a
-system is focused. It's a `TimelineView(.animation(60 fps))` paused when there's no line, with
+Overseer's centre, or the frame sits 220 pt above the bottom when the Overseer is near an edge.
+With a system focused (or still shown while zooming out), the box narrows to `sideWidth` (320 pt)
+and moves to `OverseerReplyPlacement.toward`: along the system → Overseer direction, out to an
+ellipse inside 28 pt margins, clamped below the top bar (`topClear` 96) and above the chat box
+(`bottomClear` 150); blended from the galaxy spot by `systemBlend`, so it glides with the zoom
+(`NightSkyModel.systemOnScreen`). It's a `TimelineView(.animation(60 fps))` paused when there's no line, with
 `allowsHitTesting(false)` and no AppKit views.  `lineHidden` follows `chatOpen`.
 
 Sending from the box calls `requestNavigation()` (Home uses it to scroll). The box sets `ownSend` in
@@ -188,8 +192,14 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
 - **Entry.** Every caller says a reply through `OverseerVoice.shared.say` (the box's replies, quick
   replies' fallback, the greeting); a send calls `stop()`. It builds the script and, if the voice
   can't be used (`enabled`, `installed`, the Starchart's volume above 0), types it at once.
+- **Spoken form.** `OverseerSpeechTiming.spoken` rewrites "3h"/"2 hrs"/"45 min"/"&" into words for
+  the engine and returns a map from each spoken UTF-16 offset back to the typed text, so markers
+  still land on typed words.
 - **Render.** `AVSpeechSynthesizer.write` (voice `sourceVoice`, Daniel) writes `tmp/tts-N.caf` and
   collects `.word` markers (UTF-16 location, `byteSampleOffset` ÷ bytes per frame = sample). The
+  engine sends an empty buffer after every chunk (a long reply has several), so writing ends only
+  when the last word has been marked and an empty buffer follows, or `chunkGap` (0.8 s) passes
+  with nothing new after one. The
   helper converts it to `tmp/voice-N.wav`. `OverseerSpeechTiming.wordOnsets` matches markers to
   words by position (an engine may split "3:30"); `voiced` retimes the script: each word at its
   onset (missing ones filled between neighbours, never going backwards), letters over 85 % of the

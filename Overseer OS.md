@@ -913,7 +913,10 @@ lighter on battery.
 - **Set into the sky.** The line is drawn between deep space and the stars, so stars and their names
   pass in front of it. It's 17 pt serif (the notes' headings), white at 88 % opacity with only a soft
   shadow, and its top sits just under the Overseer's glow. It follows the Overseer as you pan and
-  zoom. When the Overseer is off screen or a solar system is open, it sits just above the box.
+  zoom. Zoomed into a solar system, it glides with the zoom to the side of the screen the Overseer
+  lies toward from that system (in a narrower box, 320 pt, so it keeps clear of the planets): with
+  the Overseer up and to the left of the system, the reply types at the top left. When the Overseer
+  is off screen otherwise, it sits just above the box.
 - **A box it scrolls in.** The reply types inside an invisible box four lines tall (480 × 92 pt).
   When the text reaches the bottom, it slides up a line at a time (0.22 s), and the oldest lines
   fade out behind the box's top edge (a 24 pt fade). A word being typed keeps its place, so it
@@ -998,6 +1001,11 @@ lighter on battery.
   - **Measured:** a 2.3 s reply ready 0.6 s after the text arrived, an 8.5 s one after 2.2 s. The
     first reply after launch waits about 5 s while the models load (they load when the Starchart
     appears). The helper uses about 500 MB and stops after 15 minutes without speaking.
+  - **Said as words.** Short forms are spoken in full ("3h" → "3 hours", "45 min" → "45 minutes",
+    "&" → "and") while the typed text stays as written; the greeting itself now says "3 hours".
+  - **The whole reply.** The speech engine delivers long replies in chunks, each ending with an
+    empty buffer. Speech ends only once the reply's last word has been reached, so a reply is never
+    cut off after its first chunk while the typing carries on.
   - **Falls back to typing** when the voice is off, not set up, muted, or not ready within 15 s.
     While it's being prepared, the Overseer shows its heartbeat. A new message stops the voice.
   - **Safe loading.** Model files are Python pickles, so every one is loaded weights-only (anything
