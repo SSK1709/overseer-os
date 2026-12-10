@@ -21,8 +21,8 @@ nonisolated enum OverseerSpeechTiming {
     /// How long the line stays after its last word, then how long it takes to fade.
     static let hold: Double = 7, fade: Double = 0.8
     /// A word's pace: a base plus a little per letter, and pauses after punctuation.
-    static let baseWord = 0.12, perChar = 0.028
-    static let sentencePause = 0.32, clausePause = 0.16, linePause = 0.3
+    static let baseWord = 0.07, perChar = 0.017
+    static let sentencePause = 0.2, clausePause = 0.1, linePause = 0.18
 
     struct Word: Sendable, Equatable {
         /// Where the word ends in `text` (characters), so the typed prefix is text.prefix(end).
