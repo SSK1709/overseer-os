@@ -96,6 +96,11 @@ struct NightSkyView: View {
                                     .float4(model.waveUniform.x, model.waveUniform.y, model.waveUniform.z, model.waveUniform.w),
                                     .float3(model.waveColor.x, model.waveColor.y, model.waveColor.z),
                                     StarchartNebula.argument, StarchartNebula.rectArgument))
+                            // Ask the Overseer: its reply, set into the sky (behind the stars and their names).
+                            if showsHUD, interactive, isActive && entranceReady {
+                                OverseerReplyLine(model: model, size: geo.size)
+                                    .opacity(model.arriving ? 0 : 1)
+                            }
                             // Rasterized off the main thread: encoding the sky for the GPU on the main
                             // thread was a quarter of its time while zooming.
                             Canvas(rendersAsynchronously: true) { ctx, size in
@@ -130,7 +135,6 @@ struct NightSkyView: View {
                         if showsHUD { hud(graph: graph) }
                         if showsHUD, interactive { muteButton }
                         if showsHUD, let commands, isActive && entranceReady { commandBar(commands) }
-                        if showsHUD, interactive, isActive && entranceReady { OverseerReplyLine(model: model, size: geo.size) }
                     }
                     .opacity(model.arriving ? 0 : 1)
                     .animation(.easeOut(duration: 0.6), value: model.arriving)

@@ -618,7 +618,7 @@ final class NightSkyModel: ObservableObject {
         let p = (workClock / 1.1).truncatingRemainder(dividingBy: 1)
         func thump(_ t: Double) -> Double { t < 0 ? 0 : exp(-t * 9) * (1 - exp(-t * 70)) * 1.25 }
         let heart = min(1, thump(p) + 0.65 * thump(p - 0.24))
-        // Ask the Overseer: the light flashes and swells with each word of a reply (OverseerSpeech).
+        // Ask the Overseer: it flashes and swells with each word of its reply (OverseerSpeech).
         let talk = MainActor.assumeIsolated { OverseerSpeech.shared.talkLevel(at: now) }
         holeBeat = max(waitBeat, workWeight * heart, 0.9 * talk)
 
@@ -995,7 +995,7 @@ final class NightSkyModel: ObservableObject {
     private func hoverPlace(_ i: Int) -> String {
         guard let graph else { return "" }
         let n = graph.nodes[i]
-        if n.isRoot { return "The light · Overview" }
+        if n.isRoot { return "The Overseer · Overview" }
         if n.kind == .obelisk {
             let planets = system(of: i).flatMap { s in orbits?.systems.indices.contains(s) == true ? orbits?.systems[s].planets : nil } ?? []
             let count = planets.filter { graph.nodes[$0].kind == .agent }.count

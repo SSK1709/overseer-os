@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks for Ask the Overseer (Overseer/Ask/): the reply line's timing under the light (words,
-pace, pauses, the 7-second hold and fade, the light's talking flashes, Markdown and long replies),
+"""Checks for Ask the Overseer (Overseer/Ask/): the reply line's timing under the Overseer (letters,
+words, pace, pauses, no emoji, the 7-second hold and fade, the Overseer's talking flashes, Markdown and long replies),
 and source checks that keep the chat box from ever covering the sky's clicks.
 
 Compiles production OverseerSpeech.swift. No model is called.
@@ -31,12 +31,20 @@ import Foundation
         let gapComma = s.words[2].onset - s.words[1].onset, gapPlain = s.words[1].onset - s.words[0].onset
         let gapStop = s.words[3].onset - s.words[2].onset
         check(gapComma > gapPlain && gapStop > gapComma, "a comma pauses, a full stop pauses longer")
-        check(T.typed(s, at: -1) == 0 && T.typed(s, at: 0) == 5 && T.typed(s, at: s.duration) == s.text.count,
-              "typing reveals word by word, all of it by the end")
+        check(s.letters.count == s.text.count && zip(s.letters, s.letters.dropFirst()).allSatisfy { $0 <= $1 },
+              "one onset per letter, in order")
+        check(T.typed(s, at: -1) == 0 && T.typed(s, at: 0) == 1 && T.typed(s, at: s.duration) == s.text.count,
+              "typing starts with one letter and ends with all of them")
+        let counts = stride(from: 0.0, through: s.duration, by: 0.004).map { T.typed(s, at: $0) }
+        check(zip(counts, counts.dropFirst()).allSatisfy { $1 - $0 <= 1 }, "letter by letter: never more than one at a time")
+        check(T.typed(s, at: s.words[1].onset) == s.words[0].end + 1, "each word starts typing at its onset")
+        check(T.plain("Done 🎉 for today 👍🏽 — see you 👨‍👩‍👧 soon ✨") == "Done for today — see you soon",
+              "emoji (with skin tones and joins) are dropped")
+        check(T.plain("#1 © 2026 → next™") == "#1 © 2026 → next™", "text symbols stay")
         check(T.opacity(s, at: s.duration + T.hold - 0.01) == 1, "the line holds for 7 s after the last word")
         check(abs(T.opacity(s, at: s.duration + T.hold + T.fade / 2) - 0.5) < 0.01 && T.opacity(s, at: s.shownFor) == 0,
               "then fades over 0.8 s")
-        check(T.talk(s, at: s.words[1].onset + 0.04) > 0.3, "the light flashes on a word")
+        check(T.talk(s, at: s.words[1].onset + 0.04) > 0.3, "the Overseer flashes on a word")
         check(T.talk(s, at: s.words[1].onset - 0.001) < T.talk(s, at: s.words[1].onset + 0.04), "the flash rises with the word")
         check(T.talk(s, at: s.duration + 1) == 0 && T.talk(s, at: -0.5) == 0, "no flashes before or after")
         let short = T.script("Hi"), long = T.script("Unbelievably")
