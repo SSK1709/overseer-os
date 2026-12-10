@@ -294,6 +294,9 @@ struct NightSkyView: View {
 
     /// The volume (remembered), top-right: hover the speaker for its slider, click it to mute or
     /// unmute; plus the way back out of an open solar system.
+    /// The slider's way out of the speaker and back (0.18 s, slowed 20 %).
+    static let volumeSlide: Double = 0.216
+
     private var speakerSymbol: String {
         switch volume {
         case ...0: "speaker.slash"
@@ -312,6 +315,8 @@ struct NightSkyView: View {
 
     private var muteButton: some View {
         VStack(alignment: .trailing, spacing: 8) {
+            // The slider grows out of the speaker, leftward, its capsule widening with it.
+            // Only in the view tree while open, so the closed button costs nothing.
             HStack(spacing: 8) {
                 if volumeOpen {
                     Slider(value: Binding(get: { volume }, set: { setVolume($0) }), in: 0...1)
@@ -319,7 +324,7 @@ struct NightSkyView: View {
                         .frame(width: 96)
                         .tint(Theme.Ink.statusInk)
                         .accessibilityLabel("Starchart volume")
-                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        .transition(.scale(scale: 0.05, anchor: .trailing).combined(with: .opacity))
                 }
                 Button {
                     if volume > 0 { volumeBeforeMute = volume; setVolume(0) }
@@ -335,7 +340,7 @@ struct NightSkyView: View {
             }
             .padding(.leading, volumeOpen ? 12 : 0)
             .background(Theme.Ink.cardBG.opacity(0.7), in: Capsule())
-            .onHover { inside in withAnimation(.easeOut(duration: 0.18)) { volumeOpen = inside } }
+            .onHover { inside in withAnimation(.easeOut(duration: Self.volumeSlide)) { volumeOpen = inside } }
             if model.focusedSystem != nil {
                 Button { model.leaveSystem() } label: {
                     Label("The Starchart", systemImage: "chevron.backward")

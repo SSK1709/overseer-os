@@ -103,14 +103,14 @@ final class NightSkyModel: ObservableObject {
     private var highlightBlend: Double = 0
 
     // The Overseer spotlight: notes Sidekick asked to show, lit and labelled for ~30 s; notes an
-    // insight's Show on map points at, for 3 s.
+    // insight's Show on map points at, for 5 s.
     private var spotlightURLs: [URL] = []
     private var spotlightUntil: Date?
     private(set) var spotlightSet: Set<Int> = []
     private(set) var spotlightBlend: Double = 0
     static let spotlightHold: TimeInterval = 30
-    /// Show on map: lit for this long, then the 2.6 s fade, about 3 s in all.
-    static let insightSpotlightHold: TimeInterval = 0.4
+    /// Show on map: lit for this long, then the 2.6 s fade, 5 s in all.
+    static let insightSpotlightHold: TimeInterval = 2.4
 
     // Notes that need the user (AI changes waiting for review): they pulse.
     private var attentionURLs: Set<URL> = []
@@ -983,7 +983,7 @@ final class NightSkyModel: ObservableObject {
                                      stale: staleFacts[h],
                                      anchor: toScreen(orbits.pos[h], size: size),
                                      kind: n.kind)
-            if !n.isRoot { sound(.hover) }
+            sound(.hover)                                   // the light too
         } else {
             hoverInfo = nil
         }
