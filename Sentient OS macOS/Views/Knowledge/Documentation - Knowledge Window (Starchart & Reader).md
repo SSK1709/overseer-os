@@ -219,10 +219,11 @@ nextNode chime sounds with each beat while one is on screen.
 | Opening a body | `UIStarchartPlanetTeleportRedux` |
 | Selecting a body (⌘/⇧-click) | `UIStarchartClickNodeRedux` |
 | Deselecting (or clearing the selection) | `UIStarchartPlanetDeselect` |
-| Hovering a planet, star or rogue planet | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
+| Hovering a planet, star, rogue planet or the light | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
 
 The music pauses while Sentient is in the background and resumes when it returns. Hovering the speaker
-button at the top right shows a volume slider for everything (`StarchartSound.volume`, remembered
+button at the top right grows a volume slider out of it (scaling from the icon, 0.216 s; only in
+the view tree while open) for everything (`StarchartSound.volume`, remembered
 in `starchart.volume`: the cues' mixer and the music's share); clicking the speaker mutes, and
 clicking again returns to the level before. A Starchart muted with the old switch
 (`starchart.soundMuted`) starts at 0.

@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 9 December 2026 (Show in the sky fades in 3 s, lit hard; hovered links no longer stick).
+Last updated: 9 December 2026 (5-second highlights, the slider grows out of the speaker, the light chimes on hover).
 
 ---
 
@@ -90,7 +90,8 @@ the light itself. Every `[[wikilink]]` between notes is a thread of light.
 - **Hover** a body for its card: what it is, its system, and a preview.
 - **Back** from a note returns you to the Starchart inside the same system, with the note glowing
   for a moment.
-- **Sound:** hover the speaker button at the top right for a volume slider (remembered); click
+- **Sound:** hover the speaker button at the top right and a volume slider grows out of it
+  (remembered); click
   the speaker to mute, and again to return to the level you had.
 
 ### How it works
@@ -561,7 +562,7 @@ system. It only suggests. Nothing changes unless you press Link.
   - **Possible duplicates**, with **Show both**.
   - **Emerging topics**, with **Show in the sky**.
   - **Show both** and **Show in the sky** light those notes much brighter and dim everything else
-    much further, then fade back in about 3 seconds. Hovering other bodies meanwhile no longer
+    much further, then fade back over 5 seconds. Hovering other bodies meanwhile no longer
     leaves their links lit.
   - **Dismiss** on any suggestion hides it for good; **Refresh** reads your notes again now.
 - **In the sky:** suggested links are faint dashed blue threads; a note with an out-of-date fact
