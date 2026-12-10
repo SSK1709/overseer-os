@@ -827,6 +827,13 @@ until it builds and passes the tests.
   still goes to Sidekick, as before.
 - **Quicker from the sky.** Asked from the box with one screen, no screenshot is sent: it would
   only show the Starchart.
+- **A circle at rest.** The box sits as a small glass circle with a chat bubble, ringed by three
+  smaller nodes: **Workspaces**, **Welcome back** and the **proactive cards**. Point at the circle
+  and it swells into the full bar (or click it, if you prefer). Point at a node and it only names
+  itself; press it and the bar opens with that node's panel bubbling up above it. Open, the bar
+  takes Welcome back and the cards in as its widgets, and Workspaces settles just outside its
+  bottom-left corner. It shrinks back into the circle a moment after the pointer leaves, unless
+  you're typing, reading the conversation or a panel is open.
 - **Widgets in the box.** Just above the text field: **Welcome back** ("Welcome back · away 3 h ·
   2 things changed") and Sentient OS's **proactive cards**, side by side. They fold away while you
   type. When you come back after a while, the Overseer also greets you under it.
@@ -851,6 +858,9 @@ lighter on battery.
 - **Classic view:** the button at the top left opens Home. Knowledge on Home comes back.
 - **Choose what opens first:** Settings → Sidekick → Ask the Overseer → **Open to**: Starchart or
   Classic view.
+- **The circle:** point at it to open the box. To open it with a click instead, turn on
+  Settings → Sidekick → Ask the Overseer → **Click to open the box**. Press a node to go straight
+  to its panel; press it again (or its chip) to close the panel.
 - **Widgets:** click **Welcome back** for where you left off and what changed, with the same
   Open, Review and Reopen buttons as Home (change 15). Click a card to read it, including the draft
   it would send, then do it, **Edit in classic view**, or **Not now**. The **×** dismisses a card.
@@ -926,6 +936,19 @@ lighter on battery.
     box holds new sends.
   - **Measured:** a plain question answered in 3.6 s (2.8 s of it the model), against 5.5 to
     6.5 s for the reply and 9 s in all on the full path.
+- **One glass shape.** The circle and the bar are the same view: its width, height and corner
+  radius spring between the two (open: a 0.44 s spring that overshoots slightly, like a bubble
+  filling out; close: a firmer 0.36 s one), while the bar's contents fade in late and out early.
+  The bar is laid out at full width throughout and the shape only reveals it, so nothing reflows
+  mid-animation. With macOS 26's liquid glass, the circle, nodes and bar share one glass group, so
+  nodes near the circle melt into it, and as the bar opens Welcome back and the cards are removed
+  and their glass merges into the bar's (on earlier macOS they shrink and fade toward the middle).
+- **When it stays open.** A draft, the conversation, a panel, or a question from Sidekick keeps it
+  open; otherwise it closes 0.45 s after the pointer leaves (1.5 s in click mode). At rest only the
+  circle opens it, so hovering a node just shows its name.
+- **Panels** bubble up from the bar (a 0.4 s spring, scaling from its top edge) and sit above the
+  glass group, so the glass never draws over them. They're Home's own Welcome back and Workspaces
+  panels, and the card panel, which steps through several cards.
 - **The widgets share Home's data.** Welcome back is change 15's briefing, and the cards are
   Home's own card model, so the two views always agree. The box loads them itself, because with
   the Starchart as the front door Home may not have opened yet. Only real cards appear (not the
@@ -947,10 +970,12 @@ lighter on battery.
   see-through.
 
 **Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`, `OverseerSpeech.swift`,
-`OverseerReplyLine.swift`, `OverseerQuickReply.swift`, `OverseerFastPath.swift`, `OverseerWidgets.swift`),
+`OverseerReplyLine.swift`, `OverseerQuickReply.swift`, `OverseerFastPath.swift`, `OverseerWidgets.swift`,
+`OverseerDock.swift`),
 wired in
 `Views/Knowledge/KnowledgeView.swift`, `Views/RootView.swift`, `App/MainNavigation.swift`,
 `App/HomeWindowOpening.swift`, `Views/MenuBarView.swift`. Small hooks in Sentient OS's own files:
+`SidekickGlass` (an optional liquid-glass identity, so shapes can morph into each other),
 `SidekickComposer` (placeholder, no automatic focus, a glass tint, a send hook for quick replies),
 `SidekickConversation.contextPreview()` (the context without starting a task),
 `CommandRunModel.capturesScreen`, `OverseerPresence.current()` (thinking during a quick reply), `SidekickGlass` (the tint, and the dark layer when the window is inactive),

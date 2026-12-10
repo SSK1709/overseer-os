@@ -152,6 +152,32 @@ Measured (one display, Claude): a quick reply 3.6 s from send (2.8 s in `claude 
 `controlActiveState` is neither `.key` nor `.active`. Liquid glass in an inactive window is drawn
 lighter and without its tint; the layer keeps the box its usual dark shade.
 
+## The circle and its nodes (`OverseerDock.swift`, `OverseerChatBox.swift`)
+
+- **Shell.** One view, `shell`: a ZStack of the bar (laid out at `barWidth`, the available width
+  up to 640, measured with `onGeometryChange`) and the circle's face, framed to
+  `Dock.circle` (46) or to `barWidth` × the bar's height, clipped and glassed with a radius of 23 or
+  18. `expanded` drives the shape (`Dock.open`/`Dock.close` springs) and `barShown` the contents
+  (`Dock.contentIn`/`contentOut`). `barMounted` puts the bar in the tree a frame before it grows
+  and removes it once it's a circle again.
+- **Open or not.** `wantsBar = holds || engaged`. `holds`: the conversation, a panel, a pending
+  question or a draft. `engaged` follows the pointer through `region(_:_:)`: entering the shell
+  engages in hover mode (or a click on the face in either mode); open, the nodes and panel count
+  too. Leaving everything starts `Dock.hoverGrace` (0.45 s) or `pressGrace` (1.5 s). The setting
+  is `Dock.pressKey`, in Settings → Sidekick → Ask the Overseer.
+- **Nodes.** `DockNode`: a 30 pt glass circle that grows into a capsule with its label on hover
+  (`Dock.label`), toward the side away from the circle. Placed with `place(_:at:growsLeft:)` at
+  `Dock.around(angle)` on a 46 pt orbit: Workspaces 158°, Welcome back 90°, cards 22° (with a count
+  badge). Welcome back and the cards are removed while `expanded` (liquid glass draws children
+  itself, so fading them wouldn't hide them) with the `absorb` transition; Workspaces moves to
+  `Dock.workspacesBeside`, outside the bar's bottom-left corner.
+- **Glass.** The dock is wrapped in `SidekickGlassGroup` (a `GlassEffectContainer` on macOS 26)
+  and each shape has a `morph` identity (`glassEffectID`), so they blend and morph.
+- **Panels.** `OverseerPanel` (`.welcome`, `.cards(id)`, `.workspaces`), opened by `openPanel`
+  (toggles; closes the conversation first) and shown by `panelBubble` in a VStack above the glass
+  group. Welcome back and cards size to their content; Workspaces is capped at 380 pt.
+  `OverseerCardsPanel` steps through cards and closes itself when none are left.
+
 ## Widgets (`OverseerWidgets.swift`)
 
 A row inside the box's glass, between the conversation and the field, shown while
@@ -166,9 +192,9 @@ A row inside the box's glass, between the conversation and the field, shown whil
   one deal. `OverseerWidgets.shown` keeps real cards (`action != nil`) that are dealt, not
   flying and not sealed.
 - **Welcome back.** A chip with `SessionMemory.duration` and `briefing.count`, opening Home's own
-  `WelcomeBackPanel` in a popover.
+  `WelcomeBackPanel` as a panel.
 - **Cards.** A chip with the card's accent and title (a spinner while working, a check when done),
-  and an × (`cards.dismiss`). The popover `CardPanel` shows the kicker, title, body and the draft
+  and an × (`cards.dismiss`). The panel `CardPanel` shows the kicker, title, body and the draft
   (`action.preparedContent`): rendered with `MarkdownView` when it looks like Markdown, monospaced
   for plans, plain otherwise. Its buttons are the card's `offer` (`cards.run`, which submits
   through Sidekick exactly as Home does, disabled while a run is going), Edit in classic view
