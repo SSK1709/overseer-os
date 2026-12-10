@@ -11,7 +11,8 @@ Read it as a menu. Each change stands on its own where it can, and lists what it
 can't.
 
 Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026 (Ask the
-Overseer: replies typed out under the light, which flashes with each word).
+Overseer: replies typed letter by letter just under the Overseer, set into the sky; "the light" is
+now called the Overseer).
 
 ---
 
@@ -41,7 +42,7 @@ Overseer: replies typed out under the light, which flashes with each word).
 7. [The Starchart: your knowledge as a galaxy](#7-the-starchart-your-knowledge-as-a-galaxy)
 8. [Agents, projects and the obelisk in the sky](#8-agents-projects-and-the-obelisk-in-the-sky)
 9. [Working from the sky: select, link, ask](#9-working-from-the-sky-select-link-ask)
-10. [Presence: the light shows what Sidekick is doing](#10-presence-the-light-shows-what-sidekick-is-doing)
+10. [Presence: the Overseer shows what Sidekick is doing](#10-presence-the-overseer-shows-what-sidekick-is-doing)
 11. [The Derelict: deleted notes you can bring back](#11-the-derelict-deleted-notes-you-can-bring-back)
 12. [Quick Notes](#12-quick-notes)
 13. [Knowledge insights](#13-knowledge-insights)
@@ -108,7 +109,7 @@ test script in `Scripts/` (see [How changes are built and checked](#how-changes-
 | **Knowledge update** | Sentient OS's nightly run that rewrites the knowledge base from new data. |
 | **Starchart** | The fork's view of the knowledge base as a galaxy (change 7). |
 | **Solar system** | A top-level folder of the knowledge base, drawn as a star with its notes as planets. |
-| **The light** | The bright point at the Starchart's centre. It stands for Sidekick. |
+| **The Overseer** | The bright point at the Starchart's centre (earlier called "the Overseer"). It stands for Sidekick, and replies appear just under it. |
 | **Chronicle** | The fork's local record of every version of every note (change 2). |
 | **Agent** | A Markdown file with instructions that Sentient runs on a schedule (change 14). |
 | **Obelisk** | The monolith at the centre of the Agents solar system. You click it to manage and create agents. |
@@ -172,7 +173,7 @@ to steer the AI. The labels and limits above reduce that risk but don't remove i
 | 7 | Starchart | Your knowledge base as a living galaxy | none |
 | 8 | Bodies beyond notes | Agents, projects and the obelisk in the sky | 7 |
 | 9 | Working from the sky | Select, link and ask Sidekick from the Starchart | 2, 7 |
-| 10 | Presence | The light shows what Sidekick is doing | 7 |
+| 10 | Presence | The Overseer shows what Sidekick is doing | 7 |
 | 11 | The Derelict | Deleted notes drift to a wreck and can be brought back | 2, 7 |
 | 12 | Quick Notes | A Notes-style list for quick jottings | none |
 | 13 | Knowledge insights | Missing links, duplicates, out-of-date facts, related notes; fixes you approve in Review | none (7 for the sky parts; 2, 3 for fixes) |
@@ -389,7 +390,7 @@ Everything orbits slowly, with sound and music.
 
 **Why it's worth adding.** A knowledge base you never look at is one you don't trust. The Starchart
 makes yours something you want to open. Big notes are bright. New links show up as threads. Things
-the AI is doing show on the light. The fork's plan is to make the Starchart Sentient's main screen
+the AI is doing show on the Overseer. The fork's plan is to make the Starchart Sentient's main screen
 (see [Ask the Overseer](#ask-the-overseer)).
 
 **How to use it.**
@@ -405,7 +406,7 @@ the AI is doing show on the light. The fork's plan is to make the Starchart Sent
 - **Drawing.** Everything is drawn in one SwiftUI Canvas pass per frame. The centre light, its rays
   and the glow come from a Metal shader (`StarchartSpace.metal`). Nebulae are drawn once into a
   texture.
-- **Orbits.** Systems circle the light once every 9 minutes. Planets orbit their stars
+- **Orbits.** Systems circle the Overseer once every 9 minutes. Planets orbit their stars
   Kepler-style. Everything slows to a stop while your pointer rests on a body.
 - **A steady galaxy.** Adding, deleting or moving a note never reshuffles the sky: systems keep
   their place, planets their orbit, and systems their colour.
@@ -475,22 +476,22 @@ Sidekick about these" with three stars selected is quicker than typing their nam
 
 ---
 
-## 10. Presence: the light shows what Sidekick is doing
+## 10. Presence: the Overseer shows what Sidekick is doing
 
-**What it does.** The light at the centre shows Sidekick's state:
+**What it does.** The Overseer at the centre shows Sidekick's state:
 
 | State | What you see |
 |---|---|
 | Resting | A calm light |
 | Listening (field open) | A faint white tint |
-| Thinking or working | The light beats like a heart, flaring and dimming, with a soft chime on each beat; pulses run along the threads |
+| Thinking or working | The Overseer beats like a heart, flaring and dimming, with a soft chime on each beat; pulses run along the threads |
 | Waiting for you | An amber glow and a chime |
 | Done or failed | A green or red ring spreads out |
 | Knowledge update running | A violet glow, with light flowing into the centre |
 
 **Why it's worth adding.** You can tell at a glance whether Sidekick is busy, done or waiting on
 you, without opening anything. It's also the groundwork for [Ask the Overseer](#ask-the-overseer),
-where the light becomes the assistant's face.
+where the light at the centre became the Overseer, the assistant's face.
 
 **How it works.**
 - **Smooth changes.** The state is read each frame and eased over about 0.4 seconds.
@@ -815,10 +816,10 @@ until it builds and passes the tests.
   to hold it, as one shape, and sinks back down when you close it.
 - The box's border **glows** in Sentient's colours when the Overseer replies, and more softly while
   it works.
-- **Replies are spoken under the light.** The Overseer's reply is typed out word by word just below
-  the light at the centre of the sky, and the light flashes and swells a little with each word. The
-  line fades 7 seconds after the last word. While it works, the light beats like a heart (as in
-  change 10).
+- **Replies appear under the Overseer.** Its reply is typed out letter by letter just below it, in
+  the serif of the notes' headings, soft and set into the sky (stars pass in front of it). The
+  Overseer flashes and swells a little with each word. The line fades 7 seconds after the last word.
+  While it works, the Overseer beats like a heart (as in change 10).
 - Home is still there, as the **classic view**, one button away.
 
 **Why it's worth adding.** The aim is to make Sentient feel like a productive companion, not an
@@ -831,8 +832,8 @@ lighter on battery.
 - **Talk:** type in **Ask the Overseer…** and press Return. Dictation works as on Home.
 - **The whole conversation:** click **Conversation** above the box; **Hide conversation** puts it
   back. It opens by itself when a task needs an answer from you. Sending from the box leaves it
-  closed, so the reply appears under the light; long replies are cut there with "…" and are whole
-  in the conversation.
+  closed, so the reply appears under the Overseer; long replies are cut there with "…", and emoji
+  are left out. The conversation has the whole reply.
 - **Ask about stars:** select stars and choose **Ask Sidekick**. Their names go into the box, ready
   for your question.
 - **Classic view:** the button at the top left opens Home. Knowledge on Home comes back.
@@ -861,18 +862,23 @@ lighter on battery.
   step, so solar systems couldn't be clicked.
 - **The glow.** Fades in over 0.3 s when a reply lands, holds 2.6 s, and fades out over 1.2 s. It
   turns slowly at 30 frames a second, and only while it shows.
-- **The reply under the light.** Each word starts after the one before by 0.12 s plus 0.028 s a
-  letter. A comma adds 0.16 s, a full stop 0.32 s, a new line 0.3 s, so it reads at a speaking pace.
-  Every word gives the light a quick flash (rising in about 25 ms, falling over about 0.12 s),
-  stronger for longer words, and the same signal swells the light slightly, as its heartbeat does.
-  The line holds for 7 s after the last word, then fades over 0.8 s, and goes as soon as you send
-  something new. It follows the light as you pan and zoom. When the light is off screen or you're
-  inside a solar system, it sits just above the box. Markdown is shown as plain text, and the line
-  stops at about 280 characters. Only fresh replies are spoken, never ones loaded from history.
-  The word timings are worked out once per reply, so a voice can later supply its own and the light
-  will follow the voice. It never takes clicks, and while the conversation is open the line isn't
-  shown (the light still flashes). Under Reduce Motion the line appears whole and the light doesn't
-  flash.
+- **The reply under the Overseer.** It types letter by letter at a speaking pace: a word takes
+  0.12 s plus 0.028 s a letter, its letters spread evenly over that time, and a comma adds 0.16 s, a
+  full stop 0.32 s, a new line 0.3 s. Every word gives the Overseer a quick flash (rising in about
+  25 ms, falling over about 0.12 s), stronger for longer words, and the same signal swells it
+  slightly, as its heartbeat does. The line holds for 7 s after the last word, then fades over
+  0.8 s, and goes as soon as you send something new.
+- **Set into the sky.** The line is drawn between deep space and the stars, so stars and their names
+  pass in front of it. It's 17 pt serif (the notes' headings), white at 60 % opacity with only a soft
+  shadow, and its top sits just under the Overseer's glow. It follows the Overseer as you pan and
+  zoom. When the Overseer is off screen or a solar system is open, it sits just above the box.
+- **Plain text only.** Markdown is shown as plain text, emoji are left out (text symbols such as ©
+  and → stay), and the line stops at about 280 characters. Only fresh replies appear, never ones
+  loaded from history. It never takes clicks, and while the conversation is open the line isn't
+  shown (the Overseer still flashes). Under Reduce Motion the line appears whole and the Overseer
+  doesn't flash.
+- **Ready for a voice.** The word timings are worked out once per reply, so a voice can later supply
+  its own and the Overseer and the typing will follow it.
 - **The glass.** The box is darker than Home's (a black tint inside the glass), and still
   see-through.
 
@@ -897,19 +903,19 @@ These have been decided by Shayaan and are waiting to be built, in this order.
 ### Ask the Overseer
 **What it will be.** A chat box at the bottom of the Starchart, so you can talk to the assistant
 without leaving the sky.
-- **Short replies:** typed out word by word under the light. They fade after 7 seconds if you don't
+- **Short replies:** typed out under the Overseer. They fade after 7 seconds if you don't
   answer.
 - **A full chat:** a tab opens above the box for the whole conversation.
 - **Widgets inside the box.** Small widgets sit just above the text field, and fold away while you
   type:
   - **Welcome back:** when you return, a widget reads "Welcome back · away 2 h · 3 things changed".
     It opens into where you left off and what changed, with the same Open, Review and Reopen buttons
-    as change 15, while the Overseer greets you under the light.
+    as change 15, while the Overseer greets you, typed just under it.
   - **Proactive cards:** Sentient OS's suggestions (an overdue reply, a renewal, your finals plan)
     appear as compact widgets, each with its own actions. Several scroll side by side, and each can
     be dismissed.
 - **Heavy work** (agents, commands, the notch's Sidekick) shows the heartbeat from change 10.
-- **Plain conversation** makes the light flash and swell in time with the words.
+- **Plain conversation** makes the Overseer flash and swell in time with the words.
 - **A voice:** replies can be spoken.
 
 **Why.** To make Sentient feel like a productive companion, not an efficiency maximizer: something
@@ -936,7 +942,7 @@ removing Home can be decided on what's actually still used there.
 1. ~~The Starchart opens first, with a Home button and the setting.~~ Built (change 19).
 2. ~~The chat box, going through Sidekick, and the full-chat tab.~~ Built (change 19), with the
    reply glow on the box.
-3. ~~Replies under the light, the heartbeat for heavy work, the talking flashes.~~ Built (change
+3. ~~Replies under the Overseer, the heartbeat for heavy work, the talking flashes.~~ Built (change
    19). The heartbeat for heavy work already came from change 10.
 4. The Welcome back and proactive-card widgets.
 5. The voice.

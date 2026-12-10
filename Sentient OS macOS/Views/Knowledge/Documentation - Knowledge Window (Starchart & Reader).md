@@ -4,7 +4,7 @@ The **Knowledge** page in the main window (the home's Knowledge door and onboard
 shows the user their own knowledge base at `~/Sentient OS - Knowledge Base/`. Two faces over
 the same folder:
 
-- **The Starchart, the default face.** The knowledge base as a galaxy round a radiant light (the fork's replacement for Sentient's black hole): a blinding white point in a warm orange glow, fine rays fanning out in every direction and a long horizontal lens streak. Each top-level folder is a **solar system** orbiting the light: its richest note is the star (with diffraction spikes), the rest are planets on their own orbits around it, and the sparsest notes are dwarf planets on small, eccentric orbits. Notes at the top level drift as rogue planets near the light; the root README is the light itself. Every body glows like a star (sized by richness, twinkling on a stable per-note phase) and every resolved `[[wikilink]]` is a thread. Bodies take their solar system's hue from a ten-colour palette. Clicking a solar system zooms into it: the camera follows it round the light, its orbits are drawn, each planet becomes a translucent glowing hexagon that turns slowly, and the star sharpens to a hard white point with fine, crisp spikes. The first entrance unwinds everything out of the light; within a session the Starchart keeps its camera, its clocks and the open system across Home and reader trips.
+- **The Starchart, the default face.** The knowledge base as a galaxy round a radiant light, the Overseer (the fork's replacement for Sentient's black hole): a blinding white point in a warm orange glow, fine rays fanning out in every direction and a long horizontal lens streak. Each top-level folder is a **solar system** orbiting the Overseer: its richest note is the star (with diffraction spikes), the rest are planets on their own orbits around it, and the sparsest notes are dwarf planets on small, eccentric orbits. Notes at the top level drift as rogue planets near the Overseer; the root README is the Overseer itself. Every body glows like a star (sized by richness, twinkling on a stable per-note phase) and every resolved `[[wikilink]]` is a thread. Bodies take their solar system's hue from a ten-colour palette. Clicking a solar system zooms into it: the camera follows it round the Overseer, its orbits are drawn, each planet becomes a translucent glowing hexagon that turns slowly, and the star sharpens to a hard white point with fine, crisp spikes. The first entrance unwinds everything out of the Overseer; within a session the Starchart keeps its camera, its clocks and the open system across Home and reader trips.
 - **The reader:** an Obsidian-style split view: a folder-tree sidebar and rendered markdown, with editing, creation, and deletion.
 
 Native toolbar buttons (`SkyDoor`, wearing a muted moving gradient rim so the other face is
@@ -61,8 +61,8 @@ They are included in Double Tap requests and in the folder if optional MCP shari
 | `Insights/KnowledgeInsightsPanel.swift`, `Insights/RelatedNotesView.swift` | The Starchart's Insights drop-down and the reader's section under a note (may be out of date, suggested links, related notes). Data from `Overseer/Insights/`. |
 | `QuickNotes/QuickNotes.swift`, `QuickNotes/QuickNotesPanel.swift` | Quick Notes: the files in `Quick Notes/` (create, save, pin, list, sections, dates, search) and the Notes-style drop-down on the Starchart. |
 | `Graph/EntitySource.swift` | `SkyEntitySource` and the registry `SkyEntitySources.all` (empty until the agent registry adds the first). Keeps only titled entities of the source's own kind, once each. |
-| `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the light (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
-| `Graph/StarchartSpace.metal` | The backdrop per pixel: deep space, nebulae (sampled from the baked texture), a one-cell-per-pixel starfield, and the light at the centre (`centreLight`: the white point, its hot inner glow, the broad orange glow, the gold aura, two fans of rays from `rayFan` (16 fine, 6 broad, each ray its own angle, length and strength, fading in and out on its own slow cycle) and the horizontal streak; the whole light flares with `beat`), the presence halo and waves (in the notes' tilted plane), and a veil while a system is open. |
+| `Graph/StarchartOrbits.swift` | Where every body is, every frame, deterministically: the solar systems (star = richest note; planets innermost-richest, Kepler-style periods; dwarf planets eccentric), their bands round the Overseer (one, two or three, biggest systems outermost, turning together so they never collide), rogue planets, the entrance spiral, and `StarchartGeometry` (the disk's tilt and foreshortening, shared with the shader). Its two clocks carry across reloads. |
+| `Graph/StarchartSpace.metal` | The backdrop per pixel: deep space, nebulae (sampled from the baked texture), a one-cell-per-pixel starfield, and the Overseer at the centre (`centreLight`: the white point, its hot inner glow, the broad orange glow, the gold aura, two fans of rays from `rayFan` (16 fine, 6 broad, each ray its own angle, length and strength, fading in and out on its own slow cycle) and the horizontal streak; the whole light flares with `beat`), the presence halo and waves (in the notes' tilted plane), and a veil while a system is open. |
 | `Graph/NightSkyModel.swift` | The brain: the graph + orbits + camera, advanced once per frame from the Canvas closure (no per-frame published writes), hit-testing (only the open system's bodies inside one), hover / focus / highlight blends, photon pulses, pan and zoom-at-cursor, entering and leaving a solar system (a 1 s camera flight, then following it), the attention set, the sound hooks, and `load()` (a rebuild keeps the clocks and the open system so re-entering never replays the entrance). |
 | `Graph/SkyRenderer.swift` | All Canvas drawing, painter's order: orbit rings (open or hovered system) → solar-system names → the center breath → threads (resting ones batched; the hovered body's ignite) → photon pulses → bodies (points of light in their system's hue; stars with spikes, which sharpen in an open system, where planets become ethereal hexagons: layered glow, faint fill, a rim lit from the star's side, an inner hexagon, spokes and vertex sparks) → the attention pulse → the command layer → titles (zoom-gated, collision-aware). No per-frame blur filters; every glow is a layered gradient. |
 | `Graph/StarchartNebula.swift` | Bakes the nebula once (StarchartSpace.metal's `starchartNebula`, at 8 points per pixel over −1024…5120 × −1024…3072 pt, stored ×4 for 8-bit precision) and hands it to the shader as a texture. |
@@ -75,7 +75,7 @@ Every body in the sky has a kind, and its identity is a URL whose scheme says wh
 (and `sentient-example:` in the onboarding example), `overseer-agent:` agents, `overseer-project:`
 projects. Notes come from the vault walk; every other kind comes from a `SkyEntitySource`, asked
 once per graph build off the main thread. An entity joins the solar system it names (founding one
-if no note lives there), or drifts near the light; its links thread to notes or other entities by
+if no note lives there), or drifts near the Overseer; its links thread to notes or other entities by
 identity (unknown ones are dropped); and it moves exactly like a note. A system's star is always a
 note while it has one. What differs by kind:
 
@@ -112,7 +112,7 @@ with a tooltip and accessibility label, leaving room for the optional AI connect
 ## The Starchart mechanics
 
 `NightSkyModel.tick(now:size:)` runs inside the Canvas closure every frame: it advances the orbits
-(the systems go round the light once in 9 minutes; the innermost planets go round their star in about
+(the systems go round the Overseer once in 9 minutes; the innermost planets go round their star in about
 26 s), eases both motions to a stop while the pointer rests on a body or a link is being drawn, flies
 and then follows the camera, eases the per-body ignite blends (the hovered body, its neighbors at 0.75,
 the return-from-reader highlight decaying over ~2.6 s), dims the rest while a hover is up, and
@@ -214,12 +214,12 @@ nextNode chime sounds with each beat while one is on screen.
 | Leaving it | `UIStarchartExitRedux`; the music fades out (opening a note leaves quietly: its own sound already played) |
 | Zooming into / out of a solar system | `UIStarchartGalaxyZoomInRedux` / `UIStarchartGalaxyZoomOutRedux` |
 | A note needs you (it pulses) | `UIStarchartNextNodeRedux`, once after the entrance when any note is waiting, and when a new one appears |
-| Sidekick needs you (the light beats) | `UIStarchartNextNodeRedux`, once when it starts waiting |
-| Sidekick thinking or working (the light's heartbeat) | `UIStarchartNextNodeRedux` on every beat (two voices, so they overlap) |
+| Sidekick needs you (the Overseer beats) | `UIStarchartNextNodeRedux`, once when it starts waiting |
+| Sidekick thinking or working (the Overseer's heartbeat) | `UIStarchartNextNodeRedux` on every beat (two voices, so they overlap) |
 | Opening a body | `UIStarchartPlanetTeleportRedux` |
 | Selecting a body (⌘/⇧-click) | `UIStarchartClickNodeRedux` |
 | Deselecting (or clearing the selection) | `UIStarchartPlanetDeselect` |
-| Hovering a planet, star, rogue planet or the light | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
+| Hovering a planet, star, rogue planet or the Overseer | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
 
 The music pauses while Sentient is in the background and resumes when it returns. Hovering the speaker
 button at the top right grows a volume slider out of it (scaling from the icon, 0.216 s; only in
@@ -236,11 +236,11 @@ viewports; hover-card positions are clamped to the viewport. Ambient animation c
 independently of input: pan, zoom, hover and solar systems still work under Reduce Motion (the
 camera moves at once instead of flying).
 
-## Presence (the light shows what Sidekick is doing)
+## Presence (the Overseer shows what Sidekick is doing)
 
-The light and the threads wear the app's presence signal: a coloured glow (none while Sidekick thinks or works: the light beats like a heart instead, `NightSkyModel.starchartLook` and `workWeight`), brightness, a neural relay of light along every thread while Sidekick thinks or works, a heartbeat
+The Overseer and the threads wear the app's presence signal: a coloured glow (none while Sidekick thinks or works: the Overseer beats like a heart instead, `NightSkyModel.starchartLook` and `workWeight`), brightness, a neural relay of light along every thread while Sidekick thinks or works, a heartbeat
 and the "a note needs you" chime while it waits for the user, green or red rings emanating from the
-centre on a finish or failure, and light flowing down the threads into the light while the
+centre on a finish or failure, and light flowing down the threads into the Overseer while the
 knowledge base updates. The HUD names the state. See `Overseer/Documentation - Overseer (Actions).md` (Presence).
 
 ## The command surface (acting from the sky)

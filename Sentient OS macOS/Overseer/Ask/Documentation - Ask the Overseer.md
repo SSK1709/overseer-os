@@ -5,7 +5,7 @@ folder holds its Starchart front end. Nothing here is a second assistant. Everyt
 Sidekick's `CommandCoordinator` and its one `SidekickConversation`.
 
 Built so far: step 1 (the Starchart opens first), step 2 (the chat box and the full
-conversation) and step 3 (replies under the light, the talking flashes; the heartbeat was already
+conversation) and step 3 (replies under the Overseer, the talking flashes; the heartbeat was already
 there). Still to come, in order: the Welcome back and proactive-card widgets in the box; a voice; Reduce Motion throughout. See
 `Overseer OS.md`, change 19 and Planned.
 
@@ -73,7 +73,7 @@ blurred 6 pt one. Strength is 1 when an assistant message lands (`previewMessage
 0.3 s and out over 1.2 s. It turns at 40° a second through a 30 fps `TimelineView`, paused when
 the glow is off or under Reduce Motion.
 
-## Replies under the light (`OverseerSpeech.swift`, `OverseerReplyLine.swift`)
+## Replies under the Overseer (`OverseerSpeech.swift`, `OverseerReplyLine.swift`)
 
 `OverseerChatBox` calls `OverseerSpeech.shared.say(text)` when `previewMessage` becomes an
 `assistantMessage` less than 60 s old while the Starchart is presented, and `clear()` on each send.
@@ -82,28 +82,32 @@ the glow is off or under Reduce Motion.
 
 | | |
 |---|---|
-| Text | Inline Markdown dropped, whitespace folded, cut at a word near 280 characters with "…" |
+| Text | Inline Markdown dropped; emoji dropped (`isEmojiPresentation`, or `isEmoji` at U+2190 and up, plus ZWJ, VS16 and keycaps; ©, ™, digits and # stay); whitespace folded; cut at a word near 280 characters with "…" |
 | Word onset | previous + 0.12 s + 0.028 s × characters, + 0.16 s after `,;:—`, + 0.32 s after `.!?…`, + 0.3 s per new line |
-| Typed | `text.prefix(end of the last word whose onset has passed)` |
-| Hold, fade | 7 s after the last word, then 0.8 s linear |
+| Letters | a word's characters (with the gap before it) spread evenly from its onset over `0.12 + 0.028 × n` s; `letters` has one onset per character |
+| Typed | the number of letter onsets passed (binary search) |
+| Hold, fade | 7 s after the last letter, then 0.8 s linear |
 | Flash | per word `weight × e^(−9x)(1 − e^(−55x)) × 1.2`, summed, capped at 1; weight 0.35 + 0.05 per letter, at most 0.8 |
 
 `NightSkyModel.reactToPresence` sets `holeBeat = max(waitBeat, work heartbeat, 0.9 × talk)`, so the
-flash brightens and swells the light through the channel the heartbeat already uses (no shader
+flash brightens and swells the Overseer through the channel the heartbeat already uses (no shader
 change). `talkLevel` is 0 with no script, so it costs nothing at rest.
 
-`OverseerReplyLine` sits in `NightSkyView`'s HUD layer (`showsHUD && interactive`). It's a
-`TimelineView(.animation(30 fps))` paused when there's no line. It's placed `max(70, 4 × shadow
-radius) + 34` pt below the light, or 230 pt above the bottom when the light is near an edge or a
-system is focused. It has `allowsHitTesting(false)` and no AppKit views. Untyped text is drawn
-clear, so the line's layout never changes while it types. `lineHidden` follows `chatOpen`.
+`OverseerReplyLine` is drawn inside `NightSkyView`'s sky stack, between the `starchartSpace` shader
+and the stars' `Canvas`, so the line sits in the sky: stars and labels draw over it. It's 17 pt
+`.serif` (MarkdownView's heading design), white at 0.6 opacity, shadow `black 0.5, radius 10`, in a
+480 × 150 pt frame aligned to the top. The top is `max(24, 0.95 × shadow radius) + 6` pt below the
+Overseer's centre, or the frame sits 220 pt above the bottom when the Overseer is near an edge or a
+system is focused. It's a `TimelineView(.animation(60 fps))` paused when there's no line, with
+`allowsHitTesting(false)` and no AppKit views. Untyped text is drawn clear, so the line's layout never
+moves while it types. `lineHidden` follows `chatOpen`.
 
 Sending from the box calls `requestNavigation()` (Home uses it to scroll). The box sets `ownSend` in
 `onAccepted`, which runs before SwiftUI delivers that change, and skips that one request, so the
-conversation stays closed and the reply is said under the light.
+conversation stays closed and the reply is said under the Overseer.
 
-When the voice comes (step 5), replace the computed onsets with the speech engine's word
-boundaries. `talk` and `typed` only need `Word.onset`.
+When the voice comes (step 5), replace the computed word onsets with the speech engine's word
+boundaries and build `letters` from them the same way.
 
 ## Verification
 
@@ -115,4 +119,4 @@ boundaries. `talk` and `typed` only need `Word.onset`.
 - `Scripts/test_overseer_ask.py`: the reply timing, plus source checks that nothing of the box or
   the reply line covers the sky's clicks.
 - Send something short from the box: the conversation stays closed, the reply types out under the
-  light as the light flashes, and it fades 7 s after the last word.
+  Overseer letter by letter as it flashes, emoji left out, and it fades 7 s after the last word.
