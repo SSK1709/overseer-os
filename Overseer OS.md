@@ -1017,6 +1017,13 @@ lighter on battery.
   with silent gaps in the audio matched to the commas. Measured on an M5 with 16 GB: about twice
   real time (a 10 s, three-sentence reply in 4.8 s), about 3.2 GB while warm. It speaks once the
   whole reply is ready.
+  - **One man, every sentence.** A voice-design model invents a new speaker on every call, so
+    sentence by sentence it sounded like different people (their typical pitch ranged 79–124 Hz).
+    The voice is now locked: one reference clip (`reference.wav` plus its words in `voice.json`),
+    made once from the description and chosen by ear, is cloned for every sentence by Qwen3-TTS
+    1.7B **Base** (8-bit, 2.9 GB, in `base/`). Pitch across sentences now varies by about 8 Hz.
+    It's a little slower: about 1.5× real time (15 s of speech in 10 s). Without a reference the
+    design model speaks from the description alone.
 - **Three kinds of voice model.** **Kokoro** (Kokoro-82M, Apache-2.0) is the most natural: one
   folder with several voices (British and American, each listed on its own in Settings), word
   starts reported directly, about 0.7 s to speak a 7 s reply. A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:

@@ -233,6 +233,10 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   `word_starts` finds the voiced span (frames above -38 dB of the sentence's peak), matches the
   longest silent gaps (≥ 90 ms) to the clause breaks (words ending `,;:—–`; if the counts differ the
   sentence is one clause), and spreads each clause's words by letters + 1. Whole reply to 0.9 peak.
+  Locked voice: if `base/` exists and `voice.json` names `reference` (default `reference.wav`) and
+  `reference_text`, the Base model is loaded instead and every sentence is generated with
+  `ref_audio` (resampled to the model's rate once, one `mx.array` so its encoding is cached) and
+  `ref_text`. The ready line reports `"locked": true`.
 - **Kokoro.** `voice_kokoro.py`: `KModel` (local `config.json` + `kokoro*.pth`, weights-only),
   `KPipeline` "b" (British) or "a" (American voices), voice style files loaded on first use. Word
   starts are the tokens' `start_ts` (plus earlier chunks' length), split at `.!?` tokens; 6 ms
