@@ -141,6 +141,9 @@ already sends:
 - the obelisk's short description of your agents
 - your words when you ask the obelisk to write an agent
 - the background context Sidekick gets about what you're looking at (change 5)
+- quick replies from the Starchart's box (change 19): your message, the recent conversation,
+  Sidekick's memory and the first 6,000 characters of the vault's README. That's less than
+  Sidekick's full path sends, and no screenshot. It can be turned off in Settings.
 
 **Safeguards already in place.**
 - **Content is data, not commands.** Every prompt that carries notes, emails, web pages or agent
@@ -820,8 +823,13 @@ until it builds and passes the tests.
   the serif of the notes' headings, set into the sky (stars pass in front of it). The Overseer
   flashes and swells a little with each word. The line fades 7 seconds after the last word. While it
   works, the Overseer beats like a heart (as in change 10). The heartbeat stops while it speaks.
+- **Quick replies.** Plain conversation from the box ("wish me luck", "any advice for calc 3?")
+  gets a light, fast answer in about 3.5 seconds instead of 6 to 9. Anything that does something
+  still goes to Sidekick, as before.
 - **Quicker from the sky.** Asked from the box with one screen, no screenshot is sent: it would
   only show the Starchart.
+- **Dark in the background too.** The box keeps its dark glass when Sentient isn't the focused
+  window.
 - Home is still there, as the **classic view**, one button away.
 
 **Why it's worth adding.** The aim is to make Sentient feel like a productive companion, not an
@@ -841,6 +849,8 @@ lighter on battery.
 - **Classic view:** the button at the top left opens Home. Knowledge on Home comes back.
 - **Choose what opens first:** Settings → Sidekick → Ask the Overseer → **Open to**: Starchart or
   Classic view.
+- **Quick replies:** on by default. Turn them off in Settings → Sidekick → Ask the Overseer →
+  **Quick replies** to send everything through Sidekick's full path.
 
 **How it works.**
 - **One assistant, two faces.** The box is Sidekick's own composer over Sidekick's one conversation,
@@ -888,16 +898,38 @@ lighter on battery.
   the window in front and only one display, the screenshot would only show the Starchart, so none is
   taken. That makes the request smaller and a little quicker. With a second display, screenshots are
   still taken.
+- **Quick replies, and when they hand off.** Sidekick's full path is built for doing things on
+  your computer: a prompt of about 55 KB with its tools, your whole note list and its safety rules.
+  Even "hey" takes 5 to 9 seconds. Plain conversation from the box takes a light path instead:
+  - **Obvious actions skip it.** Messages that start with a doing word ("tell", "send", "open",
+    "remind", "search", "check"…, after "please", "can you" or "hey") or that mention your
+    calendar, email, messages, notes, the web or the screen go straight to Sidekick.
+  - **Everything else goes to the light model** (the light tier: Haiku 5.5 on Claude). It gets only
+    the recent conversation, Sidekick's memory and the vault's README (about 20 KB in all), has no
+    tools, and answers in one to three plain sentences.
+  - **It hands off whenever it isn't sure.** If the message needs an action, live information or
+    notes it can't see, it passes it to Sidekick unchanged. A malformed, empty or overlong answer,
+    or one claiming it did something, also hands off. A handoff costs about 2 seconds.
+  - **It's the same assistant.** A quick reply is saved in Sidekick's one conversation, so Home,
+    the notch and later requests see it. While it thinks, the Overseer shows its heartbeat and the
+    box holds new sends.
+  - **Measured:** a plain question answered in 3.6 s (2.8 s of it the model), against 5.5 to
+    6.5 s for the reply and 9 s in all on the full path.
+- **Dark when the window isn't focused.** In an inactive window, the system draws liquid glass
+  lighter and drops its tint, so the box turned grey. Now a dark layer sits under the box's
+  contents while the window is inactive, keeping it the same shade. Home's glass is unchanged.
 - **Ready for a voice.** The word timings are worked out once per reply, so a voice can later supply
   its own and the Overseer and the typing will follow it.
 - **The glass.** The box is darker than Home's (a black tint inside the glass), and still
   see-through.
 
 **Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`, `OverseerSpeech.swift`,
-`OverseerReplyLine.swift`), wired in
+`OverseerReplyLine.swift`, `OverseerQuickReply.swift`, `OverseerFastPath.swift`), wired in
 `Views/Knowledge/KnowledgeView.swift`, `Views/RootView.swift`, `App/MainNavigation.swift`,
 `App/HomeWindowOpening.swift`, `Views/MenuBarView.swift`. Small hooks in Sentient OS's own files:
-`SidekickComposer` (placeholder, no automatic focus, a glass tint), `SidekickGlass` (the tint),
+`SidekickComposer` (placeholder, no automatic focus, a glass tint, a send hook for quick replies),
+`SidekickConversation.contextPreview()` (the context without starting a task),
+`CommandRunModel.capturesScreen`, `OverseerPresence.current()` (thinking during a quick reply), `SidekickGlass` (the tint, and the dark layer when the window is inactive),
 `CommandCoordinator.starchartChatFocused` (the notch), and the setting in `ProactivePane`. The
 light's flash is one line in `NightSkyModel` (added to its heartbeat), and the reply line is placed
 in `NightSkyView`. Tested by `Scripts/test_overseer_ask.py`.

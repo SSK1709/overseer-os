@@ -116,6 +116,41 @@ conversation stays closed and the reply is said under the Overseer.
 When the voice comes (step 5), replace the computed word onsets with the speech engine's word
 boundaries and build `letters` from them the same way.
 
+## Quick replies (`OverseerQuickReply.swift`, `OverseerFastPath.swift`)
+
+`SidekickComposer.intercept` offers each typed message (not recovery answers) to
+`OverseerFastPath.take` first. It declines, and the composer sends as usual, when the setting
+(`overseer.quickReplies`, default on) is off, a quick reply is already thinking, a run or clear is
+going, a question is pending, a reply reference is set, `contextPreview()` is unavailable, or
+`OverseerQuickReply.obviousAction` matches. `obviousAction` strips polite openers ("please",
+"can you", "hey,"…) and matches a leading doing word, or anywhere: calendar, email, inbox,
+messages, schedule, weather, screen, page, URLs, iMessage, WhatsApp, Gmail, Slack, the time, news,
+notes, vault, knowledge base, "what did I write", files.
+
+Taken, it reads `SidekickConversation.contextPreview()` (the same `SidekickContext.build` a task
+gets, without writing), `CustomInstructions.sidekickSnapshot().text` and the README (first 6,000
+characters). It runs `FrontierRun.run` with `.gpt6luna` (Haiku 5.5 on Claude), effort low,
+read-only, tools off, no web, no user config, a 25 s timeout, feature `overseer-quick`, and the
+schema `{handoff: bool, reply: string}`. `OverseerQuickReply.parse` hands off on malformed JSON,
+`handoff: true`, an empty reply, more than 600 characters, or a reply claiming an action
+("I've sent", "I opened", "Done!"…). A reply is recorded with `conversation.begin` →
+`run.message(.answer, completion: .done)` → `conversation.finish(.success)`, so `previewMessage`
+changes and the box says it. If a task started meanwhile, `begin` throws and the reply is only said.
+A handoff calls `coordinator.submit(.computer, .promptBar)`; if that's refused, the words go back
+into the draft.
+
+While `thinking`, `OverseerPresence.current()` reports a starting run (`.thinking`: the
+heartbeat), the box glows at 0.45, and the composer is `held`.
+
+Measured (one display, Claude): a quick reply 3.6 s from send (2.8 s in `claude exec`, prompt
+20 KB); a handoff decided in 2.1 s, then the full path as usual.
+
+## Glass when the window isn't focused
+
+`SidekickGlass` with a tint (only the Starchart's box) adds `black 0.5` under the content when
+`controlActiveState` is neither `.key` nor `.active`. Liquid glass in an inactive window is drawn
+lighter and without its tint; the layer keeps the box its usual dark shade.
+
 ## Verification
 
 - `Scripts/overseer_deploy.sh`, then check that the app opens to the Starchart, Classic view goes
@@ -123,7 +158,8 @@ boundaries and build `letters` from them the same way.
   box. Check clicks with the window in front: the sky's view doesn't take the first click in an
   inactive window, so background clicks (for example from computer use) never zoom.
 - `Scripts/profile_starchart_zooms.sh` with the box on screen.
-- `Scripts/test_overseer_ask.py`: the reply timing, plus source checks that nothing of the box or
+- `Scripts/test_overseer_ask.py`: the reply timing, the quick path's routing and answer checks,
+  plus source checks that nothing of the box or
   the reply line covers the sky's clicks.
 - Send something short from the box: the conversation stays closed, the reply types out under the
   Overseer letter by letter as it flashes, emoji left out, and it fades 7 s after the last word.
