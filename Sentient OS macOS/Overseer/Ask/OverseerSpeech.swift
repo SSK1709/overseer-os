@@ -156,6 +156,42 @@ nonisolated enum OverseerSpeechTiming {
                       duration: max(end, letters.last ?? 0))
     }
 
+    /// The text as it should be said: "3h" → "3 hours", "45 min" → "45 minutes", "&" → "and"
+    /// (an engine reads "3h" as "three aitch"). The typed text is unchanged; `map` takes each
+    /// UTF-16 offset in the spoken text back to the typed text, so the engine's word markers still
+    /// line up with the typed words.
+    static func spoken(_ text: String) -> (text: String, map: [Int]) {
+        let source = text as NSString
+        let pattern = #"\b(\d+)\s?(hrs|hr|h|mins|min)\b|&"#
+        let regex = try! NSRegularExpression(pattern: pattern)
+        var out = ""
+        var map: [Int] = []
+        var cursor = 0
+        func keep(upTo end: Int) {
+            guard end > cursor else { return }
+            out += source.substring(with: NSRange(location: cursor, length: end - cursor))
+            map += Array(cursor..<end)
+            cursor = end
+        }
+        for m in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            keep(upTo: m.range.location)
+            let replacement: String
+            if m.range(at: 1).location == NSNotFound {
+                replacement = "and"
+            } else {
+                let number = source.substring(with: m.range(at: 1))
+                let unit = source.substring(with: m.range(at: 2)).hasPrefix("h") ? "hour" : "minute"
+                replacement = "\(number) \(unit)\(number == "1" ? "" : "s")"
+            }
+            out += replacement
+            map += Array(repeating: m.range.location, count: (replacement as NSString).length)
+            cursor = m.range.location + m.range.length
+        }
+        keep(upTo: source.length)
+        map.append(source.length)
+        return (out, map)
+    }
+
     /// Each word's start in the audio, from a speech engine's word markers (UTF-16 location in
     /// `s.text`, seconds). Matched by where they sit in the text, not by count: an engine may split
     /// "3:30" into several words or say "…" as nothing. Nil for a word with no marker.

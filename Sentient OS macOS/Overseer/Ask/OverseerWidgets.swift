@@ -240,12 +240,22 @@ enum OverseerGreeting {
     @MainActor private static var greeted: Date?
 
     static func text(_ b: SessionMemory.Briefing) -> String {
-        var s = "Welcome back. You were away \(SessionMemory.duration(b.away.away))"
+        var s = "Welcome back. You were away \(spokenDuration(b.away.away))"
         s += b.count > 0 ? ", and \(b.count) \(b.count == 1 ? "thing" : "things") changed while you were gone." : "."
         if let note = b.notes.first {
             s += " You were last in \(((note as NSString).lastPathComponent as NSString).deletingPathExtension)."
         }
         return s
+    }
+
+    /// "3 hours", not "3 h": it's said aloud, and typed as said.
+    static func spokenDuration(_ t: TimeInterval) -> String {
+        func n(_ v: Int, _ unit: String) -> String { "\(v) \(unit)\(v == 1 ? "" : "s")" }
+        let minutes = Int(t / 60)
+        if minutes < 60 { return n(max(minutes, 1), "minute") }
+        let hours = Int((t / 3600).rounded())
+        if hours < 48 { return n(hours, "hour") }
+        return n(Int((t / 86400).rounded()), "day")
     }
 
     @MainActor static func greetIfNew(_ b: SessionMemory.Briefing?) {

@@ -93,6 +93,32 @@ import Foundation
               "the typing reaches a word as the voice does")
         check(timed.duration >= 2.8, "the line lasts as long as the audio")
         check(T.voiced(v, onsets: [nil, nil], duration: 1) == v, "mismatched onsets leave the script as it was")
+        // Zoomed into a system, the reply sits on the Overseer's side of the screen.
+        let screen = CGSize(width: 1100, height: 832), box = CGSize(width: 320, height: 92)
+        let place = { (o: CGPoint, sys: CGPoint) in OverseerReplyPlacement.toward(o, from: sys, size: screen, box: box) }
+        let left = place(CGPoint(x: -300, y: 416), CGPoint(x: 550, y: 416))
+        check(left.x < 300 && abs(left.y - 416) < 1, "Overseer to the left: the reply sits at the left")
+        let right = place(CGPoint(x: 1600, y: 300), CGPoint(x: 550, y: 416))
+        check(right.x > 800, "Overseer to the right: the reply sits at the right")
+        let downLeft = place(CGPoint(x: 200, y: 900), CGPoint(x: 550, y: 416))
+        check(downLeft.x < 550 && downLeft.y > 416, "Overseer below-left: the reply sits below-left")
+        for p in [left, right, downLeft, place(CGPoint(x: 550, y: -900), CGPoint(x: 550, y: 416)), place(CGPoint(x: 550, y: 3000), CGPoint(x: 550, y: 416))] {
+            check(p.x - box.width / 2 >= 0 && p.x + box.width / 2 <= screen.width, "the box stays on screen sideways")
+            check(p.y - box.height / 2 >= OverseerReplyPlacement.topClear - 0.5
+                  && p.y + box.height / 2 <= screen.height - OverseerReplyPlacement.bottomClear + 0.5,
+                  "the box keeps clear of the top bar and the chat box")
+        }
+        // Said as words; the engine's marker positions map back to the typed text.
+        let said = T.spoken("Away 3h & 1 hr, then 45 min.")
+        check(said.text == "Away 3 hours and 1 hour, then 45 minutes.", "units and & are said in full (\(said.text))")
+        check(said.map.count == (said.text as NSString).length + 1 && said.map.last == ("Away 3h & 1 hr, then 45 min." as NSString).length,
+              "one map entry per spoken UTF-16 unit, plus the end")
+        let typedText = "Away 3h & 1 hr, then 45 min." as NSString
+        let thenSpoken = (said.text as NSString).range(of: "then").location
+        check(said.map[thenSpoken] == typedText.range(of: "then").location, "a word after a rewrite maps back to its typed place")
+        check(said.map[(said.text as NSString).range(of: "hours").location] == typedText.range(of: "3h").location,
+              "a rewritten word maps to the start of what was typed")
+        check(T.spoken("1990s and 4h20").text == "1990s and 4h20", "no rewrite inside other words")
         MainActor.assumeIsolated {
             let speech = OverseerSpeech.shared
             speech.held = true
@@ -127,7 +153,7 @@ def sources() -> None:
     renderer = (APP / "Views/Knowledge/Graph/SkyRenderer.swift").read_text()
     assert "else if vis > 0.99" not in renderer and "insideShown(e)" in renderer, \
         "threads inside the open system are chosen by membership; a visibility threshold flashed every thread at the end of a zoom-out"
-    assert "line(script.text, typed: typed)" in line and ".clipped()" in line, "the reply types inside its box and slides up"
+    assert "line(script.text, typed: typed, width: width)" in line and ".clipped()" in line, "the reply types inside its box and slides up"
     print("ok: threads don't flash at the end of a zoom-out; the reply scrolls inside its box")
     widgets = (APP / "Overseer/Ask/OverseerWidgets.swift").read_text()
     assert "appState?.sidekickPresentation.cards" in knowledge, "the box shares Home's cards, so a dismissal is one in both"
@@ -165,6 +191,14 @@ def sources() -> None:
         assert "OverseerSpeech.shared.say(" not in (APP / "Overseer/Ask" / caller).read_text(), f"{caller} speaks through the voice"
     tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True).stdout
     assert not any(f.endswith((".pth", ".index")) for f in tracked.splitlines()), "no voice model is committed"
+    assert "box.lastMarked >= lastWordStart" in voice and "Self.chunkGap" in voice, \
+        "an empty buffer between the engine's chunks doesn't end the speech early"
+    assert "spoken.map[" in voice, "marker positions in the spoken text map back to typed words"
+    widgets_src = (APP / "Overseer/Ask/OverseerWidgets.swift").read_text()
+    assert "spokenDuration(b.away.away)" in widgets_src, "the greeting says hours in full"
+    line_src = (APP / "Overseer/Ask/OverseerReplyLine.swift").read_text()
+    assert "OverseerReplyPlacement.toward(" in line_src and "model.systemBlend" in line_src, \
+        "zoomed into a system, the reply sits toward the Overseer, gliding there with the zoom"
     print("ok: the voice loads safely, runs offline, falls back to typing, and no model is in the repo")
 
 
@@ -176,7 +210,8 @@ def main() -> None:
         binary = directory / "checks"
         subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-parse-as-library",
                         str(APP / "Overseer/Ask/OverseerSpeech.swift"),
-                        str(APP / "Overseer/Ask/OverseerQuickReply.swift"), str(fixture), "-o", str(binary)],
+                        str(APP / "Overseer/Ask/OverseerQuickReply.swift"),
+                        str(APP / "Overseer/Ask/OverseerReplyPlacement.swift"), str(fixture), "-o", str(binary)],
                        check=True, timeout=180)
         subprocess.run([str(binary)], check=True, timeout=30)
 

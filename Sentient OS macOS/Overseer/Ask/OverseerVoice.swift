@@ -31,6 +31,8 @@ final class OverseerVoice {
     static let timeout: Duration = .seconds(15)
     /// The helper is stopped after this long without speaking (it holds about 1 GB).
     static let idleStop: Duration = .seconds(15 * 60)
+    /// Silence after an empty buffer that means the speech engine has really finished.
+    static let chunkGap: TimeInterval = 0.8
 
     /// Being prepared (speech engine, then conversion): the Overseer shows it's thinking.
     private(set) var preparing = false
@@ -131,8 +133,9 @@ final class OverseerVoice {
         serial &+= 1
         let source = Self.scratch.appendingPathComponent("tts-\(serial).caf")
         let output = Self.scratch.appendingPathComponent("voice-\(serial).wav")
-        let spoken = script.text.hasSuffix("…") ? String(script.text.dropLast()) : script.text
-        guard let (markers, frameSeconds) = await synthesize(spoken, to: source) else {
+        let typed = script.text.hasSuffix("…") ? String(script.text.dropLast()) : script.text
+        let spoken = OverseerSpeechTiming.spoken(typed)
+        guard let (markers, frameSeconds) = await synthesize(spoken.text, to: source) else {
             lastError = "the speech engine gave no audio"
             return nil
         }
@@ -143,25 +146,46 @@ final class OverseerVoice {
             return nil
         }
         let seconds = (reply["seconds"] as? Double) ?? 0
-        let onsets = OverseerSpeechTiming.wordOnsets(script, markers: markers.map { ($0.location, $0.sample * frameSeconds) })
+        // Marker locations are in the spoken text: mapped back to the typed text's words.
+        let onsets = OverseerSpeechTiming.wordOnsets(script, markers: markers.map {
+            (spoken.map[min(max(0, $0.location), spoken.map.count - 1)], $0.sample * frameSeconds)
+        })
         return (output, OverseerSpeechTiming.voiced(script, onsets: onsets, duration: seconds))
     }
 
     /// The speech engine into a file, with its word markers (UTF-16 location, sample frame).
+    /// The engine works in chunks and sends an empty buffer after each one, not only at the end:
+    /// it has finished once the last word has been marked and an empty buffer follows, or when
+    /// nothing more arrives for `chunkGap` after one.
     private func synthesize(_ text: String, to url: URL) async -> ([(location: Int, sample: Double)], Double)? {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(identifier: Self.sourceVoice)
             ?? AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix("en") && $0.gender == .male }
-        final class Collect { var file: AVAudioFile?; var markers: [(Int, Double)] = []; var rate = 0.0; var bytesPerFrame = 4.0; var done = false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines) as NSString
+        let lastWord = trimmed.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards).location
+        let lastWordStart = lastWord == NSNotFound ? 0 : lastWord + 1
+        final class Collect {
+            var file: AVAudioFile?; var markers: [(Int, Double)] = []; var rate = 0.0; var bytesPerFrame = 4.0
+            var done = false; var lastMarked = -1; var generation = 0
+        }
         let box = Collect()
         return await withCheckedContinuation { (continuation: CheckedContinuation<([(location: Int, sample: Double)], Double)?, Never>) in
+            func finish() {
+                guard !box.done else { return }
+                box.done = true
+                let ok = box.file != nil && box.rate > 0
+                box.file = nil   // closes it
+                continuation.resume(returning: ok ? (box.markers.map { (location: $0.0, sample: $0.1 / box.bytesPerFrame) }, 1 / box.rate) : nil)
+            }
             synthesizer.write(utterance, toBufferCallback: { buffer in
                 guard !box.done else { return }
+                box.generation &+= 1
                 guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else {
-                    box.done = true
-                    let ok = box.file != nil && box.rate > 0
-                    box.file = nil   // closes it
-                    continuation.resume(returning: ok ? (box.markers.map { (location: $0.0, sample: $0.1 / box.bytesPerFrame) }, 1 / box.rate) : nil)
+                    if box.lastMarked >= lastWordStart { finish(); return }
+                    let generation = box.generation
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.chunkGap) {
+                        if box.generation == generation { finish() }
+                    }
                     return
                 }
                 if box.file == nil {
@@ -172,7 +196,10 @@ final class OverseerVoice {
                 }
                 try? box.file?.write(from: pcm)
             }, toMarkerCallback: { markers in
-                for m in markers where m.mark == .word { box.markers.append((m.textRange.location, Double(m.byteSampleOffset))) }
+                for m in markers where m.mark == .word {
+                    box.markers.append((m.textRange.location, Double(m.byteSampleOffset)))
+                    box.lastMarked = max(box.lastMarked, m.textRange.location)
+                }
             })
         }
     }

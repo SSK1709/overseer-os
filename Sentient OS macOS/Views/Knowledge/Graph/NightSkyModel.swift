@@ -890,6 +890,12 @@ final class NightSkyModel: ObservableObject {
                                  tx: size.width / 2 + camera.pan.x, ty: size.height / 2 + camera.pan.y)
     }
 
+    /// Where a solar system's centre is on screen (Ask the Overseer sets its reply by it).
+    func systemOnScreen(_ s: Int, size: CGSize) -> CGPoint? {
+        guard let orbits else { return nil }
+        return toScreen(orbits.systemCenter(s), size: size)
+    }
+
     func toScreen(_ w: CGPoint, size: CGSize) -> CGPoint {
         let r = StarchartGeometry.project(w)
         return CGPoint(x: size.width / 2 + camera.pan.x + r.x * camera.zoom,
