@@ -93,6 +93,21 @@ import Foundation
               "the typing reaches a word as the voice does")
         check(timed.duration >= 2.8, "the line lasts as long as the audio")
         check(T.voiced(v, onsets: [nil, nil], duration: 1) == v, "mismatched onsets leave the script as it was")
+        // A voice that reports word starts per sentence (Piper): paired with the text's words.
+        let pText = "Welcome back, Operator. It's 3:30 now. Done!" as NSString
+        let pm = T.sentenceMarkers(pText as String, sentences: [[0.1, 0.5, 0.9], [1.5, 1.7, 1.9, 2.2], [3.0]])
+        check(pm.count == 7, "one marker per word (\(pm.count))")
+        check(pm[0].location == 0 && pm[0].seconds == 0.1 && pm[2].location == pText.range(of: "Operator.").location && pm[2].seconds == 0.9,
+              "equal counts pair word by word")
+        check(pm[3].seconds == 1.5 && pm[5].location == pText.range(of: "now.").location && pm[5].seconds >= 1.7,
+              "a sentence spoken with more words than typed takes its starts in proportion")
+        check(pm[6].seconds == 3.0, "each sentence keeps its own starts")
+        let pFlat = T.sentenceMarkers("One two three four.", sentences: [[0.2, 0.4], [0.6, 0.8]])
+        check(pFlat.map(\.seconds) == [0.2, 0.4, 0.6, 0.8], "different sentence counts: paired across the whole reply")
+        check(T.sentenceMarkers("Hi there.", sentences: [[]]).isEmpty, "no timings, no markers")
+        let pScript = T.script("Welcome back, Operator. It's 3:30 now. Done!")
+        let pOn = T.wordOnsets(pScript, markers: pm.map { ($0.location, $0.seconds) })
+        check(pOn.allSatisfy { $0 != nil }, "every typed word gets a start from Piper's sentences")
         // Zoomed into a system, the reply sits on the Overseer's side of the screen.
         let screen = CGSize(width: 1100, height: 832), box = CGSize(width: 320, height: 92)
         let place = { (o: CGPoint, sys: CGPoint) in OverseerReplyPlacement.toward(o, from: sys, size: screen, box: box) }
@@ -181,7 +196,7 @@ def sources() -> None:
     assert "markSeen(next)" in box and "seen: markCardSeen" in box, "badges clear once their panel has been seen"
     print("ok: the box rests as a circle with nodes, opens on hover or click, absorbs its nodes, bubbles panels")
     voice = (APP / "Overseer/Ask/OverseerVoice.swift").read_text()
-    helper = (ROOT / "Scripts/overseer_voice/overseer_voice.py").read_text()
+    helper = (ROOT / "Scripts/overseer_voice/voice_rvc.py").read_text()
     assert "torch.load = functools.partial(torch.load, weights_only=True)" in helper, "model files load weights-only"
     assert "allow_pickle=False" in helper, "the cached index loads without pickles"
     assert '"HF_HUB_OFFLINE": "1"' in voice and '"TRANSFORMERS_OFFLINE": "1"' in voice, "the helper runs offline"
@@ -195,6 +210,16 @@ def sources() -> None:
         "an empty buffer between the engine's chunks doesn't end the speech early"
     assert "box.chunkStart + Double(m.byteSampleOffset)" in voice and "box.chunkStart = box.written" in voice, \
         "word markers restart with each chunk of speech: they're added to the chunk's start"
+    assert 'Self.model?.engine == .piper' in voice and "sentenceMarkers(spoken.text" in voice, \
+        "a Piper voice speaks the text itself and the typing follows its word starts"
+    assert "guard process === helperProcess" in voice, "a replaced helper ending late doesn't clear the new one"
+    piper = (ROOT / "Scripts/overseer_voice/voice_piper.py").read_text()
+    assert "import torch" not in piper and "torch.load" not in piper, "the Piper engine loads only ONNX graphs, no PyTorch pickles"
+    assert ".timed.onnx" in piper and "which is left as it is" in piper, \
+        "the timed copy of a Piper model sits beside the original, which isn't changed"
+    setup = (ROOT / "Scripts/overseer_voice/setup.sh").read_text()
+    assert "-name '*.ckpt' -delete" in setup, "setup doesn't keep training checkpoints (pickles)"
+    assert not any(f.endswith((".onnx", ".ckpt")) for f in tracked.splitlines()), "no Piper model is committed"
     assert '"pitch": Self.pitch' in voice, "the voice is raised by the set pitch"
     assert "spoken.map[" in voice, "marker positions in the spoken text map back to typed words"
     widgets_src = (APP / "Overseer/Ask/OverseerWidgets.swift").read_text()

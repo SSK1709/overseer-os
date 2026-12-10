@@ -2,12 +2,14 @@
 //  OverseerVoice.swift
 //  Sentient OS macOS
 //
-//  Ask the Overseer, step 5: the Overseer speaks its replies. A reply is spoken by macOS's speech
-//  engine (a male English voice, Daniel), which also reports when each word starts; the audio
-//  is then turned into the user's own voice model (RVC v2) by a local helper,
-//  Scripts/overseer_voice/overseer_voice.py, kept running so its models stay loaded. Conversion
-//  keeps timing, so the typing under the Overseer and its talking flashes are retimed to the real
-//  audio (OverseerSpeechTiming.voiced) and start the moment it plays.
+//  Ask the Overseer, step 5: the Overseer speaks its replies, in a voice model the user chooses
+//  (Settings → Sidekick → Ask the Overseer → Voice), run by a local helper
+//  (Scripts/overseer_voice/overseer_voice.py) kept running so the model stays loaded:
+//  - a Piper model speaks the text itself and reports when each word starts;
+//  - an RVC v2 model converts macOS's speech engine (Daniel, which reports word timings) into its
+//    voice, keeping the timing.
+//  Either way the typing under the Overseer and its talking flashes are retimed to the real audio
+//  (OverseerSpeechTiming.voiced) and start the moment it plays.
 //  Everything stays on this Mac: the helper runs offline from
 //  ~/Library/Application Support/SentientOS/Voice (set up by Scripts/overseer_voice/setup.sh).
 //  No voice model ships with the fork. Off, not set up, muted (the Starchart's volume) or too
@@ -29,12 +31,17 @@ final class OverseerVoice {
     static let sourceVoice = "com.apple.voice.compact.en-GB.Daniel"
     /// Longest wait for the voice before the reply is typed silently instead.
     static let timeout: Duration = .seconds(15)
-    /// The helper is stopped after this long without speaking (it holds about 1 GB).
+    /// The helper is stopped after this long without speaking (Piper holds about 200 MB, RVC 500 MB).
     static let idleStop: Duration = .seconds(15 * 60)
     /// Silence after an empty buffer that means the speech engine has really finished.
     static let chunkGap: TimeInterval = 0.8
-    /// Semitones the voice model sings above the speech engine (higher is brighter).
+    /// Semitones an RVC model sings above the speech engine (higher is brighter).
     static let pitch = 4.0
+    /// Settings → Sidekick → Ask the Overseer → Voice: a folder name in Voice/models.
+    static let modelKey = "overseer.voice.model"
+    /// Chosen when nothing is: the first of these that's installed.
+    static let preferredModels = ["jarvis"]
+    static var modelsFolder: URL { folder.appendingPathComponent("models", isDirectory: true) }
 
     /// Being prepared (speech engine, then conversion): the Overseer shows it's thinking.
     private(set) var preparing = false
@@ -45,12 +52,31 @@ final class OverseerVoice {
     /// The environment, the helper and a model are all there.
     var installed: Bool {
         let fm = FileManager.default
-        guard fm.isExecutableFile(atPath: Self.python.path), fm.fileExists(atPath: Self.helper.path) else { return false }
-        let model = Self.folder.appendingPathComponent("model", isDirectory: true)
-        let found = fm.enumerator(at: model, includingPropertiesForKeys: nil)?.contains {
-            ($0 as? URL)?.pathExtension == "pth"
-        }
-        return found ?? false
+        return fm.isExecutableFile(atPath: Self.python.path) && fm.fileExists(atPath: Self.helper.path)
+            && Self.model != nil
+    }
+
+    enum Engine { case piper, rvc }
+
+    /// The voice models installed: folders in Voice/models holding a Piper (.onnx) or RVC (.pth) model.
+    static var models: [(name: String, engine: Engine)] {
+        let fm = FileManager.default
+        let folders = (try? fm.contentsOfDirectory(at: modelsFolder, includingPropertiesForKeys: nil)) ?? []
+        return folders.compactMap { folder in
+            let files = fm.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+            if files.contains(where: { $0.pathExtension == "onnx" }) { return (folder.lastPathComponent, .piper) }
+            if files.contains(where: { $0.pathExtension == "pth" }) { return (folder.lastPathComponent, .rvc) }
+            return nil
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The chosen model, or the preferred one, or the first.
+    static var model: (name: String, engine: Engine)? {
+        let all = models
+        let chosen = UserDefaults.standard.string(forKey: modelKey)
+        return all.first { $0.name == chosen }
+            ?? preferredModels.lazy.compactMap { p in all.first { $0.name == p } }.first
+            ?? all.first
     }
 
     private static var python: URL { folder.appendingPathComponent("env/bin/python") }
@@ -61,6 +87,8 @@ final class OverseerVoice {
     private var player: AVAudioPlayer?
     private let synthesizer = AVSpeechSynthesizer()
     private var helperProcess: Process?
+    /// The model the running helper loaded; a different choice restarts it.
+    private var helperModel: String?
     private var helperInput: FileHandle?
     private var helperReady = false
     private var readyWaiters: [CheckedContinuation<Bool, Never>] = []
@@ -137,6 +165,25 @@ final class OverseerVoice {
         let output = Self.scratch.appendingPathComponent("voice-\(serial).wav")
         let typed = script.text.hasSuffix("…") ? String(script.text.dropLast()) : script.text
         let spoken = OverseerSpeechTiming.spoken(typed)
+        if Self.model?.engine == .piper {
+            guard await ensureHelper() else { return nil }
+            guard let reply = await request(["text": spoken.text, "out": output.path]), reply["ok"] as? Bool == true else {
+                lastError = "the voice model couldn't speak the reply"
+                return nil
+            }
+            let seconds = (reply["seconds"] as? Double) ?? 0
+            let sentences = (reply["sentences"] as? [[Any]])?.map { $0.compactMap { ($0 as? NSNumber)?.doubleValue } } ?? []
+            let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences)
+            guard !markers.isEmpty else {
+                // No word timings: the reply's own pace, stretched to the audio.
+                let scale = script.duration > 0 ? seconds / script.duration : 1
+                return (output, OverseerSpeechTiming.voiced(script, onsets: script.words.map { $0.onset * scale }, duration: seconds))
+            }
+            let onsets = OverseerSpeechTiming.wordOnsets(script, markers: markers.map {
+                (spoken.map[min(max(0, $0.location), spoken.map.count - 1)], $0.seconds)
+            })
+            return (output, OverseerSpeechTiming.voiced(script, onsets: onsets, duration: seconds))
+        }
         guard let (markers, frameSeconds) = await synthesize(spoken.text, to: source) else {
             lastError = "the speech engine gave no audio"
             return nil
@@ -220,6 +267,7 @@ final class OverseerVoice {
     // MARK: The helper
 
     private func ensureHelper() async -> Bool {
+        if let running = helperModel, running != Self.model?.name { stopHelper() }
         if helperReady, helperProcess?.isRunning == true { return true }
         if helperProcess == nil || helperProcess?.isRunning != true { launchHelper() }
         guard helperProcess != nil else { return false }
@@ -229,7 +277,9 @@ final class OverseerVoice {
     private func launchHelper() {
         let process = Process()
         process.executableURL = Self.python
-        process.arguments = ["-I", Self.helper.path, Self.folder.appendingPathComponent("model").path]
+        guard let model = Self.model else { lastError = "no voice model installed"; return }
+        helperModel = model.name
+        process.arguments = ["-I", Self.helper.path, Self.modelsFolder.appendingPathComponent(model.name).path]
         // Offline: the helper never reaches the network.
         process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin",
                                "PYTORCH_ENABLE_MPS_FALLBACK": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
@@ -244,8 +294,8 @@ final class OverseerVoice {
             let data = handle.availableData
             Task { @MainActor in OverseerVoice.shared.received(data) }
         }
-        process.terminationHandler = { _ in
-            Task { @MainActor in OverseerVoice.shared.helperEnded() }
+        process.terminationHandler = { ended in
+            Task { @MainActor in OverseerVoice.shared.helperEnded(ended) }
         }
         do {
             try process.run()
@@ -275,8 +325,11 @@ final class OverseerVoice {
         }
     }
 
-    private func helperEnded() {
+    /// Only the current helper's end counts (a replaced one may end later).
+    private func helperEnded(_ process: Process?) {
+        guard process === helperProcess else { return }
         helperProcess = nil
+        helperModel = nil
         helperInput = nil
         helperReady = false
         let ready = readyWaiters; readyWaiters = []
@@ -294,6 +347,13 @@ final class OverseerVoice {
                 if !replyWaiters.isEmpty { replyWaiters.removeLast().resume(returning: nil) }
             }
         }
+    }
+
+    /// Another model was chosen: the running helper ends, and the next reply starts the new one.
+    private func stopHelper() {
+        helperInput?.closeFile()
+        helperProcess?.terminate()
+        helperEnded(helperProcess)
     }
 
     private func scheduleIdleStop() {

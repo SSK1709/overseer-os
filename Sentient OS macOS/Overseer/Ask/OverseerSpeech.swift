@@ -192,6 +192,39 @@ nonisolated enum OverseerSpeechTiming {
         return (out, map)
     }
 
+    /// Word markers from a voice that reports each sentence's word starts (Piper) rather than
+    /// positions in the text: the text's words (runs of non-space, UTF-16 locations) are split into
+    /// sentences at . ! ? and paired with the voice's sentences. Where a sentence's word counts
+    /// differ ("3:30" may be two spoken words), its words take the voice's starts in proportion;
+    /// where the sentence counts differ, the whole reply does.
+    static func sentenceMarkers(_ text: String, sentences: [[Double]]) -> [(location: Int, seconds: Double)] {
+        let ns = text as NSString
+        var words: [(location: Int, endsSentence: Bool)] = []
+        let regex = try! NSRegularExpression(pattern: #"\S+"#)
+        for m in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let word = ns.substring(with: m.range).trimmingCharacters(in: CharacterSet(charactersIn: "\"')]}”’*_"))
+            words.append((m.range.location, word.hasSuffix(".") || word.hasSuffix("!") || word.hasSuffix("?")))
+        }
+        var groups: [[Int]] = [[]]
+        for w in words {
+            groups[groups.count - 1].append(w.location)
+            if w.endsSentence { groups.append([]) }
+        }
+        groups.removeAll { $0.isEmpty }
+        let spoken = sentences.filter { !$0.isEmpty }
+        func pair(_ locations: [Int], _ starts: [Double]) -> [(location: Int, seconds: Double)] {
+            guard !locations.isEmpty, !starts.isEmpty else { return [] }
+            return locations.enumerated().map { i, location in
+                let k = locations.count == starts.count ? i : min(starts.count - 1, i * starts.count / locations.count)
+                return (location, starts[k])
+            }
+        }
+        if groups.count == spoken.count {
+            return zip(groups, spoken).flatMap { pair($0, $1) }
+        }
+        return pair(groups.flatMap { $0 }, spoken.flatMap { $0 })
+    }
+
     /// Each word's start in the audio, from a speech engine's word markers (UTF-16 location in
     /// `s.text`, seconds). Matched by where they sit in the text, not by count: an engine may split
     /// "3:30" into several words or say "…" as nothing. Nil for a word with no marker.

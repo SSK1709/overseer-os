@@ -1,29 +1,33 @@
 #!/bin/zsh
 # Overseer OS: set up the Overseer's voice (Ask the Overseer, step 5).
 #
-#   Scripts/overseer_voice/setup.sh path/to/your-rvc-v2-model.zip   (or a folder with .pth/.index)
+#   Scripts/overseer_voice/setup.sh path/to/model.zip-or-folder [name]
+#
+# The model can be a Piper voice (.onnx + .onnx.json: speaks text itself, light) or an RVC v2
+# model (.pth + .index: converts macOS's speech into its voice). It's installed as models/<name>
+# (the zip's or folder's name by default) and chosen in Settings -> Sidekick -> Ask the Overseer.
 #
 # Builds ~/Library/Application Support/SentientOS/Voice:
 #   env/      a private Python 3.12 environment (torch, transformers, numpy, scipy, soundfile,
-#             librosa, faiss-cpu) from PyPI
+#             librosa, faiss-cpu, piper-tts, onnx) from PyPI
 #   weights/  rmvpe.pt (Hugging Face lj1995/VoiceConversionWebUI) and ContentVec
 #             (Hugging Face lengyue233/content-vec-best)
 #   rvc/      RVC's inference code (MIT, github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)
-#   model/    your voice model, copied here. None ships with Overseer OS: bring your own.
-#   overseer_voice.py, the helper the app runs (offline).
+#   models/   your voice models, one folder each. None ships with Overseer OS: bring your own.
+#   overseer_voice.py (+ voice_piper.py, voice_rvc.py), the helper the app runs (offline).
 # About 700 MB. Run it again to update the helper or swap the model.
 set -euo pipefail
 V="$HOME/Library/Application Support/SentientOS/Voice"
 HERE="${0:A:h}"
 PY="$(command -v python3.12 || true)"
 [[ -n "$PY" ]] || { echo "Needs python3.12 (brew install python@3.12)"; exit 1; }
-mkdir -p "$V/weights" "$V/rvc" "$V/model"
+mkdir -p "$V/weights" "$V/rvc" "$V/models"
 
 if [[ ! -x "$V/env/bin/python" ]]; then
   "$PY" -m venv "$V/env"
   "$V/env/bin/pip" install -q --upgrade pip
 fi
-"$V/env/bin/pip" install -q torch transformers numpy scipy soundfile librosa faiss-cpu
+"$V/env/bin/pip" install -q torch transformers numpy scipy soundfile librosa faiss-cpu piper-tts onnx
 
 [[ -s "$V/weights/rmvpe.pt" ]] || curl -sSfL -o "$V/weights/rmvpe.pt" \
   https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt
@@ -37,12 +41,18 @@ for f in infer/module/models.py infer/module/attentions.py infer/module/commons.
   [[ -s "$V/rvc/${f:t}" ]] || curl -sSfL -o "$V/rvc/${f:t}" "$B/$f"
 done
 
-cp "$HERE/overseer_voice.py" "$V/overseer_voice.py"
+cp "$HERE"/{overseer_voice.py,voice_piper.py,voice_rvc.py} "$V/"
+
+# An older setup kept one model in model/: it becomes models/<its folder>.
+if [[ -d "$V/model" ]]; then mv "$V/model" "$V/models/$(ls "$V/model" | head -1 | tr '[:upper:]' '[:lower:]')"; fi
 
 if [[ $# -ge 1 ]]; then
-  rm -rf "$V/model"; mkdir -p "$V/model"
-  if [[ -d "$1" ]]; then cp -R "$1"/. "$V/model/"; else unzip -q -o "$1" -d "$V/model"; fi
+  NAME="${2:-${${1:t}:r}}"; NAME="${NAME:l}"
+  rm -rf "$V/models/$NAME"; mkdir -p "$V/models/$NAME"
+  if [[ -d "$1" ]]; then cp -R "$1"/. "$V/models/$NAME/"; else unzip -q -o "$1" -d "$V/models/$NAME"; fi
+  # Training checkpoints aren't needed to speak, and are pickles: not kept.
+  find "$V/models/$NAME" -name '*.ckpt' -delete
 fi
-ls "$V"/model/**/*.pth(N) >/dev/null 2>&1 && [[ -n "$(ls "$V"/model/**/*.pth(N))" ]] \
-  || echo "No .pth model yet: run again with your RVC v2 model (zip or folder)."
+[[ -n "$(print -l "$V"/models/*/**/*.(onnx|pth)(N))" ]] \
+  || echo "No voice model yet: run again with a Piper (.onnx) or RVC v2 (.pth) model, zip or folder."
 echo "Voice ready in $V"
