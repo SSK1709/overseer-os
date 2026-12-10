@@ -3,7 +3,8 @@
 //  Sentient OS macOS
 //
 //  Settings → System → Sentient OS updates (Overseer): where bringing in new Sentient OS releases
-//  stands, the automatic switch, and Check now / Install now / Try again / Open in Claude Code.
+//  stands, the automatic switch, Check now / Install now / Try again / Open in Claude Code, and
+//  rolling back to the build installed before this one.
 //  Data: SentientUpdater. Doc: Overseer/Updates/Documentation - Sentient Updates.md
 //
 
@@ -11,6 +12,7 @@ import SwiftUI
 
 struct SentientUpdatesGroup: View {
     private var updater: SentientUpdater { .shared }
+    @State private var confirmRollback = false
 
     var body: some View {
         @Bindable var updater = updater
@@ -44,6 +46,19 @@ struct SentientUpdatesGroup: View {
                 }
                 .buttonStyle(.link).font(.system(size: 12))
                 .padding(.horizontal, 20).padding(.bottom, 14)
+            }
+            if let previous = updater.previous {
+                SettingsHairline(opacity: 0.10)
+                SettingsRow(title: "Previous build", subtitle: SentientUpdates.describe(previous)) {
+                    SettingsPillButton(title: "Roll back") { confirmRollback = true }
+                        .disabled(updater.isWorking || !updater.isAvailable)
+                }
+                .alert("Roll back to the previous build?", isPresented: $confirmRollback) {
+                    Button("Roll Back") { updater.rollBack() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Overseer quits and reopens as \(SentientUpdates.describe(previous)). The build you have now becomes the previous one, so you can switch back. Your notes and settings aren't touched. Your next build or update replaces it.")
+                }
             }
             SettingsHairline(opacity: 0.10)
             SettingToggleLine(title: "Update automatically",

@@ -23,7 +23,7 @@ nonisolated enum SentientUpdates {
     static let defaultClaudeSession = "14d1231b-482e-45e9-ade4-2f75a831dce8"
 
     enum State: String, Codable, Sendable {
-        case checking, available, merging, building, testing, ready, installing, updated, upToDate, postponed, problem, offline
+        case checking, available, merging, building, testing, ready, installing, updated, upToDate, postponed, problem, offline, rolledBack
     }
 
     struct Status: Codable, Sendable, Equatable {
@@ -44,6 +44,32 @@ nonisolated enum SentientUpdates {
     }
 
     static func decode(_ data: Data) -> Status? { try? JSONDecoder().decode(Status.self, from: data) }
+
+    /// A build Scripts/overseer_deploy.sh installed or set aside (Updates/installed.json, and
+    /// Updates/Previous/build.json for the one a rollback would put back).
+    struct Build: Codable, Sendable, Equatable {
+        var version: String?
+        var build: String?
+        var commit: String?
+        /// When it was installed (seconds since 1970).
+        var installed: Double?
+    }
+
+    static func decodeBuild(_ data: Data) -> Build? { try? JSONDecoder().decode(Build.self, from: data) }
+
+    /// The build a rollback would put back, if one was kept.
+    static func previousURL(in updates: URL) -> URL { updates.appendingPathComponent("Previous/build.json") }
+    static func previousAppURL(in updates: URL) -> URL { updates.appendingPathComponent("Previous/Sentient OS.app") }
+
+    /// "Overseer 3.2.4 (build 31) · a1b2c3d · installed 9 Dec 2026 at 22:10"
+    static func describe(_ build: Build) -> String {
+        var parts = ["Overseer " + (build.version ?? "?") + (build.build.map { " (build \($0))" } ?? "")]
+        if let commit = build.commit, !commit.isEmpty { parts.append(commit) }
+        if let installed = build.installed {
+            parts.append("installed " + Date(timeIntervalSince1970: installed).formatted(date: .abbreviated, time: .shortened))
+        }
+        return parts.joined(separator: " · ")
+    }
 
     static func url(in updates: URL) -> URL { updates.appendingPathComponent("status.json") }
 
@@ -88,6 +114,7 @@ nonisolated enum SentientUpdates {
         case .updated: return ("Overseer is up to date", "Merged \(version), installed and checked.")
         case .problem: return ("A Sentient OS update needs a fix", status.summary + " Opened in Claude Code.")
         case .ready: return ("\(version) is ready", "Merged, built and tested. Install it from Settings → System, or leave the Mac for a while.")
+        case .rolledBack: return ("Overseer rolled back", status.summary)
         default: return nil
         }
     }

@@ -7,6 +7,8 @@
 #   overseer_update.sh install   move `custom` up to the ready merge, install the app and check it
 #                                (the app quits and relaunches); ends "updated" or "problem"
 #   overseer_update.sh handoff   open Claude Code on the current problem
+#   overseer_update.sh rollback  put back the build installed before the current one (the app quits
+#                                and relaunches; rolling back again returns); ends "rolledBack"
 #
 # Your checkout is never touched until install, and install only fast-forwards `custom` when it's
 # checked out with nothing uncommitted. A problem (a conflict, a failed build, a failing test, a
@@ -119,8 +121,10 @@ problem() {   # problem STEP SUMMARY DETAILS
         echo "$summary"
         echo
         echo "- When: $(date)"
-        echo "- Merging: $REMOTE/$UPSTREAM_BRANCH ${S_UPSTREAM:-} (Sentient OS ${S_VERSION:-?}) into $FORK"
-        echo "- Update branch: ${S_BRANCH:-none}, worktree: $WORKTREE"
+        if [ "$step" != rollback ]; then
+            echo "- Merging: $REMOTE/$UPSTREAM_BRANCH ${S_UPSTREAM:-} (Sentient OS ${S_VERSION:-?}) into $FORK"
+            echo "- Update branch: ${S_BRANCH:-none}, worktree: $WORKTREE"
+        fi
         echo "- Your checkout ($REPO) and the installed app were left as they were."
         echo "- Full log: $LOG"
         echo
@@ -274,10 +278,34 @@ cmd_install() {
     S_BRANCH="" S_CHECKED=1 status updated done "Updated to Sentient OS $S_VERSION. Everything checked out."
 }
 
+cmd_rollback() {
+    local prev="$UPDATES/Previous" what out code
+    [ -d "$prev/Sentient OS.app" ] || { status upToDate rollback "There's no previous build to roll back to."; return 0; }
+    what="$(python3 - "$prev/build.json" <<'EOF'
+import json, sys
+try: b = json.load(open(sys.argv[1]))
+except Exception: b = {}
+s = "Overseer " + (b.get("version") or "?") + (" (build %s)" % b["build"] if b.get("build") else "")
+print(s + (", commit " + b["commit"] if b.get("commit") else ""))
+EOF
+)"
+    status installing rollback "Rolling back to ${what}…"
+    if [ -n "${OVERSEER_ROLLBACK_CMD:-}" ]; then out="$(eval "$OVERSEER_ROLLBACK_CMD" 2>&1)"
+    else out="$("$REPO/Scripts/overseer_deploy.sh" --rollback 2>&1)"; fi
+    code=$?
+    echo "$out"
+    if [ $code != 0 ]; then
+        problem rollback "Rolling back to $what didn't pass its checks." "$out"
+        return 1
+    fi
+    status rolledBack rollback "Rolled back to $what. Roll back again to return; your next build or update replaces it."
+}
+
 case "$MODE" in
     check) cmd_check ;;
     run) cmd_run "$@" ;;
     install) cmd_install ;;
     handoff) handoff ;;
-    *) echo "usage: $0 check|run|install|handoff"; exit 2 ;;
+    rollback) cmd_rollback ;;
+    *) echo "usage: $0 check|run|install|handoff|rollback"; exit 2 ;;
 esac

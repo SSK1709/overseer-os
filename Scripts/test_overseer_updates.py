@@ -205,6 +205,23 @@ def script_checks(d: Path) -> Path:
     i = Fixture(d / "e")
     i.run("run", OVERSEER_REMOTE="nowhere")
     check(i.status()["state"] == "offline" and not i.handed(), "can't reach GitHub: offline, not handed to Claude Code")
+
+    # Rolling back.
+    i.run("rollback", OVERSEER_ROLLBACK_CMD=f"echo rolled >> {i.d}/rolled")
+    check(i.status()["state"] == "upToDate" and "no previous build" in i.status()["summary"] and not (i.d / "rolled").exists(),
+          "rollback with nothing kept: says so, does nothing")
+    prev = i.updates / "Previous"
+    (prev / "Sentient OS.app").mkdir(parents=True)
+    (prev / "build.json").write_text('{"version": "3.2.4", "build": "31", "commit": "a1b2c3d", "installed": 1}')
+    i.run("rollback", OVERSEER_ROLLBACK_CMD=f"echo rolled >> {i.d}/rolled")
+    s = i.status()
+    check(s["state"] == "rolledBack" and "Overseer 3.2.4 (build 31), commit a1b2c3d" in s["summary"]
+          and (i.d / "rolled").read_text() == "rolled\n", "rollback runs the deploy's rollback and names the build")
+    i.run("rollback", OVERSEER_ROLLBACK_CMD="echo 'FAILED: wake helper running'; false")
+    s = i.status()
+    report = (i.updates / "problem.md").read_text()
+    check(s["state"] == "problem" and s["step"] == "rollback" and "wake helper" in report and "Merging:" not in report
+          and i.handed(), "a rollback that fails its checks is a problem for Claude Code")
     return f.updates / "status.json"
 
 
@@ -242,6 +259,14 @@ import Foundation
         check(U.notice(up)!.1.contains("Sentient OS 3.2.6") && U.notice(s(.testing)) == nil && U.notice(s(.upToDate)) == nil, "only outcomes are announced")
         check(U.noticeKey(s(.ready)) != U.noticeKey(s(.ready, updated: 5)), "each new outcome is announced once")
         check(U.defaultClaudeSession.count == 36, "a Claude chat to hand problems to")
+        let b = U.decodeBuild(#"{"version": "3.2.4", "build": "31", "commit": "a1b2c3d", "installed": 1}"#.data(using: .utf8)!)
+        check(b?.version == "3.2.4" && U.describe(b!).hasPrefix("Overseer 3.2.4 (build 31) · a1b2c3d · installed "), "describes a kept build")
+        check(U.describe(U.Build()) == "Overseer ?" && U.decodeBuild(Data("{}".utf8)) != nil, "a build with nothing known")
+        check(U.decode(#"{"state":"rolledBack","step":"rollback","summary":"Rolled back.","updated":1}"#.data(using: .utf8)!)?.state == .rolledBack,
+              "decodes a rollback")
+        var rb = s(.rolledBack); rb.summary = "Rolled back to Overseer 3.2.4."
+        check(U.notice(rb)?.1 == "Rolled back to Overseer 3.2.4." && !U.isWorking(rb, now: now) && !U.shouldInstall(rb, auto: true, idle: 3600, busy: false),
+              "a rollback is announced and installs nothing")
         print("PASS: \(n) Sentient Updates decisions")
     }
 }
@@ -259,6 +284,14 @@ def source_checks() -> None:
     for item in ["code signature", "designated requirement", "Team ID", "wake helper running", "wake helper armed", "3:00 wake scheduled", "login item enabled"]:
         check(item in deploy, f"deploy checks: {item}")
     check("exit 1" in deploy, "a failed check fails the deploy")
+    check("2UT5YJ255C" not in deploy and "WUZF9VTQZ6" not in deploy and "Signing.local.xcconfig" in deploy
+          and "PRODUCT_BUNDLE_IDENTIFIER" in deploy, "signing and bundle ID come from the project's config, not one Mac")
+    check('mv "build/Sentient OS.app" "$PREV/Sentient OS.app"' in deploy and "--rollback" in deploy
+          and '"$UPDATES/installed.json"' in deploy, "every install keeps the build it replaces; --rollback puts it back")
+    check("the one you had is back" in deploy, "a failed copy puts the old build back")
+    check("rollback) cmd_rollback" in script, "the update script can roll back")
+    group = (APP / "Views/Settings/SentientUpdatesGroup.swift").read_text()
+    check('"Roll back"' in group and "confirmRollback" in group and "updater.rollBack()" in group, "Settings has Roll back, with a confirmation")
     updater = (APP / "Overseer/Updates/SentientUpdater.swift").read_text()
     check('nohup \\"$0\\" \\"$@\\"' in updater, "the script runs detached, so it outlives the relaunch")
     check("SENTIENT_SELFTEST" in updater, "never in self-tests")

@@ -28,6 +28,8 @@ final class SentientUpdater {
     nonisolated private static let noticeKey = "updates.lastNotice"
 
     private(set) var status: SentientUpdates.Status?
+    /// The build a rollback would put back, if one was kept.
+    private(set) var previous: SentientUpdates.Build?
     /// Whether Sentient is in the middle of something an install would interrupt; set by AppState.
     var isBusy: () -> Bool = { false }
 
@@ -83,6 +85,8 @@ final class SentientUpdater {
     func tryAgain() { launch("run", "--force") }
     func installNow() { launch("install") }
     func openInClaudeCode() { launch("handoff") }
+    /// Puts back the build installed before this one; the app quits and relaunches.
+    func rollBack() { launch("rollback") }
     func showLog() {
         if let log = status?.log { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: log)]) }
     }
@@ -103,6 +107,7 @@ final class SentientUpdater {
     }
 
     func read() {
+        readPrevious()
         let url = SentientUpdates.url(in: Self.updatesFolder)
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         guard modified != lastRead || status == nil else { return }
@@ -110,6 +115,17 @@ final class SentientUpdater {
         guard let data = try? Data(contentsOf: url), let next = SentientUpdates.decode(data) else { return }
         if next != status { status = next }
         announce(next)
+    }
+
+    private var lastPreviousRead: Date?
+    private func readPrevious() {
+        let url = SentientUpdates.previousURL(in: Self.updatesFolder)
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard modified != lastPreviousRead else { return }
+        lastPreviousRead = modified
+        let kept = FileManager.default.fileExists(atPath: SentientUpdates.previousAppURL(in: Self.updatesFolder).path)
+        let next = kept ? (try? Data(contentsOf: url)).flatMap(SentientUpdates.decodeBuild) : nil
+        if next != previous { previous = next }
     }
 
     private func announce(_ status: SentientUpdates.Status) {
