@@ -881,6 +881,8 @@ lighter on battery.
   it in Settings → Sidekick → Ask the Overseer → **Voice**. Replies are spoken at the Starchart's
   volume; the speaker slider at the top right sets it, and muting it leaves replies typed only.
   Turn it off in Settings → Sidekick → Ask the Overseer → **Speak replies**.
+- **Asking from the notch:** the answer is spoken (not typed in the Starchart). The speaker button
+  beside the notch's microphone turns that off, stopping an answer mid-sentence.
 - **Quick replies:** on by default. Turn them off in Settings → Sidekick → Ask the Overseer →
   **Quick replies** to send everything through Sidekick's full path.
 
@@ -992,15 +994,25 @@ lighter on battery.
 - **Dark when the window isn't focused.** In an inactive window, the system draws liquid glass
   lighter and drops its tint, so the box turned grey. Now a dark layer sits under the box's
   contents while the window is inactive, keeping it the same shade. Home's glass is unchanged.
-- **Two kinds of voice model.** A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:
+- **Asked from the notch.** A question asked from the notch (typed or spoken) stops whatever the
+  Overseer is saying or typing in the Starchart. Its answer is spoken only, when the notch shows
+  it, and never typed under the Overseer, so the Starchart doesn't type behind the app you're
+  working in. A speaker button in the notch's reply row (beside the microphone) turns spoken
+  answers off and back on, and turning it off stops the one being spoken.
+- **Three kinds of voice model.** **Kokoro** (Kokoro-82M, Apache-2.0) is the most natural: one
+  folder with several voices (British and American, each listed on its own in Settings), word
+  starts reported directly, about 0.7 s to speak a 7 s reply. A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:
   no macOS speech step, lighter (no PyTorch, about 500 MB while warm), and it reports how long each
   speech sound lasts, so the typing follows each word exactly. Many Piper models compute those
   lengths without outputting them; the helper then saves a copy of the model that does
   (`*.timed.onnx`, beside the original, which isn't changed). Piper's own output sounds choppy
   over several sentences: it brings each sentence to full volume separately (short ones jump
   louder) and leaves less pause between sentences than at a comma. So the helper normalises the
-  whole reply once (to 85 % peak), puts 350 ms between sentences with 8 ms fades at their edges,
-  and asks for steadier sound lengths and timbre. Measured with a Jarvis voice: a
+  whole reply once (to 85 % peak), puts 350 ms between sentences (420 ms after a question, 400 ms
+  after an exclamation) with 8 ms fades at their edges, and lets the rhythm vary a little less.
+  Flattening the timbre as well made it sound robotic, so that keeps Piper's natural variation;
+  instead a gentle low-pass (7.8 kHz) takes off the vocoder's metallic edge and a faint small-room
+  tail (7 %) takes away the dry, synthetic closeness. Measured with a Jarvis voice: a
   24 s reply ready 4.3 s after the text arrived, last word typed at 23.6 s. An **RVC v2** model
   (`.pth`) converts macOS's speech instead, as below.
 - **The voice (RVC).** A reply's plain text (the same text that's typed) is spoken by macOS's speech
@@ -1112,7 +1124,7 @@ removing Home can be decided on what's actually still used there.
 5. ~~The voice.~~ Built (change 19): your Piper or RVC v2 model, run on your Mac, timed to the typing.
 6. Reduce Motion throughout.
 
-**A note on voices.** The voice is either a text-to-speech model (Piper) or a voice-conversion
+**A note on voices.** The voice is either a text-to-speech model (Kokoro, Piper) or a voice-conversion
 model (RVC) applied after ordinary text-to-speech. A character's voice is a real actor's voice:
 fine for personal use, but no voice model is bundled with the fork, for rights reasons. You supply
 your own.

@@ -192,12 +192,19 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
 - **Entry.** Every caller says a reply through `OverseerVoice.shared.say` (the box's replies, quick
   replies' fallback, the greeting); a send calls `stop()`. It builds the script and, if the voice
   can't be used (`enabled`, `installed`, the Starchart's volume above 0), types it at once.
+- **The notch.** `CommandCoordinator.submit` calls `noteAsk(fromNotch:)` for every accepted
+  question (`.voice`/`.notchTyped` are the notch; the box's `onAccepted` also says not); from the
+  notch it calls `stop()`. The box's reply hook skips answers while `askedFromNotch`; the
+  coordinator's `.present` (the notch showing a fresh assistant message) calls `say(text, typed:
+  false)`: audio only, no `OverseerSpeech` line, no typed fallback, nothing if `notchSpeaks` is
+  off (`notchKey`, the speaker button in `SidekickNotchMessageView`, which also `stopAudio()`s).
 - **Spoken form.** `OverseerSpeechTiming.spoken` rewrites "3h"/"2 hrs"/"45 min"/"&" into words for
   the engine and returns a map from each spoken UTF-16 offset back to the typed text, so markers
   still land on typed words.
 - **Models.** `OverseerVoice.models` lists `Voice/models/<name>` folders holding a `.onnx` (Piper) or
-  `.pth` (RVC); `model` is the Settings choice (`modelKey`), else `preferredModels`, else the
-  first. The helper is started with that folder; a different choice stops it (`stopHelper`) and
+  `.pth` (RVC), and each `voices/*.pt` of a Kokoro folder as `kokoro/<voice>` (`parts` splits it;
+  `label` shows "George (British, Kokoro)"); `model` is the Settings choice (`modelKey`), else `preferredModels`, else the
+  first. The helper is started with that folder (Kokoro requests carry `voice`); a different folder stops it (`stopHelper`) and
   the next reply starts the new one. `helperEnded` ignores a replaced process ending late.
 - **Piper.** `{"text", "out"}` → `voice_piper.py` writes the WAV and returns `sentences`: per
   spoken chunk, each word's start (the first sounding phoneme after a space or `^`, from
@@ -206,9 +213,16 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   the sentence counts differ), then `spoken.map` → `wordOnsets` → `voiced`. No timings: the
   script's own onsets, scaled to the audio. Alignments need the model's duration output; if the
   graph lacks it, the helper adds the single `Ceil` node's output to a `*.timed.onnx` copy (needs
-  the `onnx` package; without it, no timings). Smoothing (`SMOOTH` and friends): `noise_scale` 0.5,
-  `noise_w_scale` 0.5, `normalize_audio=False`, then the whole reply peak-normalised to 0.85,
-  `SENTENCE_PAUSE` 0.35 s between chunks (word starts include it), `FADE` 8 ms at chunk edges.
+  the `onnx` package; without it, no timings). Smoothing (`SMOOTH` and friends): `noise_scale` 0.667,
+  `noise_w_scale` 0.7, `normalize_audio=False`; 0.35 s between chunks (`PAUSES`: 0.42 after `?`,
+  0.4 after `!`, read from the chunk's phonemes; word starts include it), `FADE` 8 ms at chunk
+  edges; then `humanize`: a 2nd-order 7.8 kHz low-pass and a seeded 0.15 s noise-tail room at 7 %;
+  then the whole reply peak-normalised to 0.85.
+- **Kokoro.** `voice_kokoro.py`: `KModel` (local `config.json` + `kokoro*.pth`, weights-only),
+  `KPipeline` "b" (British) or "a" (American voices), voice style files loaded on first use. Word
+  starts are the tokens' `start_ts` (plus earlier chunks' length), split at `.!?` tokens; 6 ms
+  edge fades, whole reply to 0.9 peak, 24 kHz. Its pronunciation needs spaCy's `en_core_web_sm`,
+  installed by setup (misaki otherwise pip-installs it on first use).
 - **Render (RVC).** `AVSpeechSynthesizer.write` (voice `sourceVoice`, Daniel) writes `tmp/tts-N.caf` and
   collects `.word` markers (UTF-16 location, `byteSampleOffset` ÷ bytes per frame = sample). The
   engine sends an empty buffer after every chunk (a long reply has several), so writing ends only
