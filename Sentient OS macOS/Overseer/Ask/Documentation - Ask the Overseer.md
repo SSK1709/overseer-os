@@ -4,9 +4,9 @@ The Overseer is Sidekick, drawn in the sky instead of the notch: one assistant, 
 folder holds its Starchart front end. Nothing here is a second assistant. Everything goes through
 Sidekick's `CommandCoordinator` and its one `SidekickConversation`.
 
-Built so far: step 1 (the Starchart opens first) and step 2 (the chat box and the full
-conversation). The plan, in order: replies under the light, the heartbeat and talking flashes;
-the Welcome back and proactive-card widgets in the box; a voice; Reduce Motion throughout. See
+Built so far: step 1 (the Starchart opens first), step 2 (the chat box and the full
+conversation) and step 3 (replies under the light, the talking flashes; the heartbeat was already
+there). Still to come, in order: the Welcome back and proactive-card widgets in the box; a voice; Reduce Motion throughout. See
 `Overseer OS.md`, change 19 and Planned.
 
 ## The front door (`OverseerFrontDoor.swift`)
@@ -73,6 +73,38 @@ blurred 6 pt one. Strength is 1 when an assistant message lands (`previewMessage
 0.3 s and out over 1.2 s. It turns at 40° a second through a 30 fps `TimelineView`, paused when
 the glow is off or under Reduce Motion.
 
+## Replies under the light (`OverseerSpeech.swift`, `OverseerReplyLine.swift`)
+
+`OverseerChatBox` calls `OverseerSpeech.shared.say(text)` when `previewMessage` becomes an
+`assistantMessage` less than 60 s old while the Starchart is presented, and `clear()` on each send.
+
+`OverseerSpeechTiming` is pure and tested:
+
+| | |
+|---|---|
+| Text | Inline Markdown dropped, whitespace folded, cut at a word near 280 characters with "…" |
+| Word onset | previous + 0.12 s + 0.028 s × characters, + 0.16 s after `,;:—`, + 0.32 s after `.!?…`, + 0.3 s per new line |
+| Typed | `text.prefix(end of the last word whose onset has passed)` |
+| Hold, fade | 7 s after the last word, then 0.8 s linear |
+| Flash | per word `weight × e^(−9x)(1 − e^(−55x)) × 1.2`, summed, capped at 1; weight 0.35 + 0.05 per letter, at most 0.8 |
+
+`NightSkyModel.reactToPresence` sets `holeBeat = max(waitBeat, work heartbeat, 0.9 × talk)`, so the
+flash brightens and swells the light through the channel the heartbeat already uses (no shader
+change). `talkLevel` is 0 with no script, so it costs nothing at rest.
+
+`OverseerReplyLine` sits in `NightSkyView`'s HUD layer (`showsHUD && interactive`). It's a
+`TimelineView(.animation(30 fps))` paused when there's no line. It's placed `max(70, 4 × shadow
+radius) + 34` pt below the light, or 230 pt above the bottom when the light is near an edge or a
+system is focused. It has `allowsHitTesting(false)` and no AppKit views. Untyped text is drawn
+clear, so the line's layout never changes while it types. `lineHidden` follows `chatOpen`.
+
+Sending from the box calls `requestNavigation()` (Home uses it to scroll). The box sets `ownSend` in
+`onAccepted`, which runs before SwiftUI delivers that change, and skips that one request, so the
+conversation stays closed and the reply is said under the light.
+
+When the voice comes (step 5), replace the computed onsets with the speech engine's word
+boundaries. `talk` and `typed` only need `Word.onset`.
+
 ## Verification
 
 - `Scripts/overseer_deploy.sh`, then check that the app opens to the Starchart, Classic view goes
@@ -80,3 +112,7 @@ the glow is off or under Reduce Motion.
   box. Check clicks with the window in front: the sky's view doesn't take the first click in an
   inactive window, so background clicks (for example from computer use) never zoom.
 - `Scripts/profile_starchart_zooms.sh` with the box on screen.
+- `Scripts/test_overseer_ask.py`: the reply timing, plus source checks that nothing of the box or
+  the reply line covers the sky's clicks.
+- Send something short from the box: the conversation stays closed, the reply types out under the
+  light as the light flashes, and it fades 7 s after the last word.

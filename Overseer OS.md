@@ -11,7 +11,7 @@ Read it as a menu. Each change stands on its own where it can, and lists what it
 can't.
 
 Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026 (Ask the
-Overseer begins: the Starchart opens first, with a chat box).
+Overseer: replies typed out under the light, which flashes with each word).
 
 ---
 
@@ -806,7 +806,7 @@ until it builds and passes the tests.
 
 ## 19. Ask the Overseer: the Starchart as the front door
 
-*Being built in steps. Steps 1 and 2 are done; the rest are in [Planned](#ask-the-overseer).*
+*Being built in steps. Steps 1 to 3 are done; the rest are in [Planned](#ask-the-overseer).*
 
 **What it does.**
 - Sentient opens to the **Starchart** instead of Home.
@@ -815,6 +815,10 @@ until it builds and passes the tests.
   to hold it, as one shape, and sinks back down when you close it.
 - The box's border **glows** in Sentient's colours when the Overseer replies, and more softly while
   it works.
+- **Replies are spoken under the light.** The Overseer's reply is typed out word by word just below
+  the light at the centre of the sky, and the light flashes and swells a little with each word. The
+  line fades 7 seconds after the last word. While it works, the light beats like a heart (as in
+  change 10).
 - Home is still there, as the **classic view**, one button away.
 
 **Why it's worth adding.** The aim is to make Sentient feel like a productive companion, not an
@@ -826,7 +830,9 @@ lighter on battery.
 **How to use it.**
 - **Talk:** type in **Ask the Overseer…** and press Return. Dictation works as on Home.
 - **The whole conversation:** click **Conversation** above the box; **Hide conversation** puts it
-  back. It opens by itself when you send something or when a task needs an answer from you.
+  back. It opens by itself when a task needs an answer from you. Sending from the box leaves it
+  closed, so the reply appears under the light; long replies are cut there with "…" and are whole
+  in the conversation.
 - **Ask about stars:** select stars and choose **Ask Sidekick**. Their names go into the box, ready
   for your question.
 - **Classic view:** the button at the top left opens Home. Knowledge on Home comes back.
@@ -855,14 +861,29 @@ lighter on battery.
   step, so solar systems couldn't be clicked.
 - **The glow.** Fades in over 0.3 s when a reply lands, holds 2.6 s, and fades out over 1.2 s. It
   turns slowly at 30 frames a second, and only while it shows.
+- **The reply under the light.** Each word starts after the one before by 0.12 s plus 0.028 s a
+  letter. A comma adds 0.16 s, a full stop 0.32 s, a new line 0.3 s, so it reads at a speaking pace.
+  Every word gives the light a quick flash (rising in about 25 ms, falling over about 0.12 s),
+  stronger for longer words, and the same signal swells the light slightly, as its heartbeat does.
+  The line holds for 7 s after the last word, then fades over 0.8 s, and goes as soon as you send
+  something new. It follows the light as you pan and zoom. When the light is off screen or you're
+  inside a solar system, it sits just above the box. Markdown is shown as plain text, and the line
+  stops at about 280 characters. Only fresh replies are spoken, never ones loaded from history.
+  The word timings are worked out once per reply, so a voice can later supply its own and the light
+  will follow the voice. It never takes clicks, and while the conversation is open the line isn't
+  shown (the light still flashes). Under Reduce Motion the line appears whole and the light doesn't
+  flash.
 - **The glass.** The box is darker than Home's (a black tint inside the glass), and still
   see-through.
 
-**Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`), wired in
+**Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`, `OverseerSpeech.swift`,
+`OverseerReplyLine.swift`), wired in
 `Views/Knowledge/KnowledgeView.swift`, `Views/RootView.swift`, `App/MainNavigation.swift`,
 `App/HomeWindowOpening.swift`, `Views/MenuBarView.swift`. Small hooks in Sentient OS's own files:
 `SidekickComposer` (placeholder, no automatic focus, a glass tint), `SidekickGlass` (the tint),
-`CommandCoordinator.starchartChatFocused` (the notch), and the setting in `ProactivePane`.
+`CommandCoordinator.starchartChatFocused` (the notch), and the setting in `ProactivePane`. The
+light's flash is one line in `NightSkyModel` (added to its heartbeat), and the reply line is placed
+in `NightSkyView`. Tested by `Scripts/test_overseer_ask.py`.
 **Needs.** Starchart (7).
 
 ---
@@ -915,7 +936,8 @@ removing Home can be decided on what's actually still used there.
 1. ~~The Starchart opens first, with a Home button and the setting.~~ Built (change 19).
 2. ~~The chat box, going through Sidekick, and the full-chat tab.~~ Built (change 19), with the
    reply glow on the box.
-3. Replies under the light, the heartbeat for heavy work, the talking flashes.
+3. ~~Replies under the light, the heartbeat for heavy work, the talking flashes.~~ Built (change
+   19). The heartbeat for heavy work already came from change 10.
 4. The Welcome back and proactive-card widgets.
 5. The voice.
 6. Reduce Motion throughout.
