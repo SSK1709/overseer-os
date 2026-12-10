@@ -109,6 +109,15 @@ def sources() -> None:
     assert "if more.left { arrow(-1) }" in widgets and "if more.right { arrow(1) }" in widgets, \
         "arrows appear only when there are widgets out of view that way"
     print("ok: widgets share Home's data, fold while typing, show the draft before acting, greet once")
+    dock = (APP / "Overseer/Ask/OverseerDock.swift").read_text()
+    assert "private var holds: Bool" in box and "chatOpen || panel != nil" in box, \
+        "the box stays open while there's a draft, the conversation, a panel or a question"
+    assert "id == \"shell\" && !pressToExpand" in box, "at rest only the circle opens the box, and only on hover in hover mode"
+    assert "recorder.briefing != nil && !expanded" in box and "cardCount > 0 && !expanded" in box, \
+        "Welcome back and the cards leave the tree as the bar opens (liquid glass ignores opacity)"
+    assert "panelBubble\n            SidekickGlassGroup" in box, "panels sit above the glass group, not inside it"
+    assert "static let pressKey" in dock and "Dock.pressKey" in (APP / "Views/Settings/ProactivePane.swift").read_text()
+    print("ok: the box rests as a circle with nodes, opens on hover or click, absorbs its nodes, bubbles panels")
 
 
 def main() -> None:

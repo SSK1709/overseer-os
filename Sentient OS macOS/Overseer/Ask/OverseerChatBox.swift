@@ -13,6 +13,10 @@
 //  SidekickPresentation, so its scroll position never fights Home's.
 //  While the box is on screen in the key window, the notch leaves finished replies to it, as it
 //  does for Home (CommandCoordinator.starchartChatFocused).
+//  At rest the box is a small glass circle with three nodes around it (OverseerDock.swift). It
+//  swells into the bar on hover (or on a click, with "Press to open the box" on), and stays open
+//  while there's anything in it: a draft, the conversation, a panel, a question from Sidekick.
+//  Once the pointer has been away a moment it shrinks back into the circle.
 //  Doc: Overseer/Ask/Documentation - Ask the Overseer.md
 //
 
@@ -72,35 +76,54 @@ struct OverseerChatBox: View {
     /// Full when a reply lands; softer while the Overseer works.
     private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning || OverseerFastPath.shared.thinking ? 0.45 : 0) }
 
+    @AppStorage(Dock.pressKey) private var pressToExpand = false
+    @Namespace private var glassSpace
+    /// The bar is in the tree (opening, open or closing back into the circle).
+    @State private var barMounted = false
+    /// The shell's shape: the circle (false) or the bar (true).
+    @State private var expanded = false
+    @State private var barShown = false
+    @State private var barToken = 0
+    /// The pointer is over the box (or, open, over a node or panel), or was a moment ago.
+    @State private var engaged = false
+    @State private var hovered: Set<String> = []
+    @State private var leaveToken = 0
+    @State private var panel: OverseerPanel?
+    @State private var barWidth: CGFloat = 640
+    @State private var localFocus = 0
+    /// Past the first frame on screen (before that the box takes its state without animating).
+    @State private var settled = false
+    /// Anything that keeps the bar open whatever the pointer does.
+    private var holds: Bool {
+        chatOpen || panel != nil || coordinator.run.recovery.isPending
+            || !conversation.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private var wantsBar: Bool { holds || engaged }
+    private var cardCount: Int { OverseerWidgets.shown(cards).count }
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack { Spacer(); tab; Spacer() }
-            VStack(spacing: 0) {
-                if mounted { conversationArea }
-                // Welcome back and the proactive cards, folded away while you type.
-                if showsWidgets {
-                    OverseerWidgets(coordinator: coordinator, cards: cards)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        // The panel sits above the glass group, not in it: inside, liquid glass would draw over it.
+        VStack(spacing: 12) {
+            panelBubble
+            SidekickGlassGroup {
+                VStack(spacing: 0) {
+                    if barMounted {
+                        HStack { Spacer(); tab; Spacer() }
+                            .opacity(barShown ? 1 : 0)
+                            .allowsHitTesting(barShown)
+                    }
+                    shell
                 }
-                SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
-                                 onAccepted: { OverseerSpeech.shared.clear(); ownSend = true },
-                                 focusRequest: focusRequest,
-                                 placeholder: "Ask the Overseer…", autoFocus: false, bare: true,
-                                 intercept: { OverseerFastPath.shared.take($0, coordinator: coordinator) },
-                                 held: OverseerFastPath.shared.thinking)
             }
-            .animation(reduced ? nil : Motion.widgets, value: showsWidgets)
-            .sidekickGlass(radius: Motion.radius, prominent: true, tint: .black.opacity(0.55))
-            .shadow(color: .black.opacity(0.13), radius: 18, y: 12)
-            .overlay { OverseerReplyGlow(strength: glow, animating: glow > 0 && !reduced) }
-            .animation(glow > 0 ? Motion.glowIn : Motion.glowOut, value: glow)
         }
-        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = min(640, $0) }
         // A zero-size probe: an AppKit view as big as the box would take clicks meant for the sky.
         .background(SidekickWindowPresence(requiresKeyWindow: true) { active in
             presentation.windowActive = active
             updateFocus()
         }.frame(width: 0, height: 0))
+        .onChange(of: wantsBar, initial: true) { _, want in setBar(want) }
         .onAppear {
             presentation.visit(conversation: conversation, running: coordinator.run.isRunning,
                                pending: coordinator.run.recovery.isPending)
@@ -117,10 +140,12 @@ struct OverseerChatBox: View {
                 !(coordinator?.starchartChatFocused ?? false) || NSScreen.screens.count > 1
             }
             updateFocus()
+            Task { @MainActor in settled = true }
         }
         .onChange(of: chatOpen, initial: true) { _, open in
             OverseerSpeech.shared.lineHidden = open
             if open != grown { animate(open) }
+            if open && panel != nil { closePanel() }
             updateFocus()
         }
         .onChange(of: isPresented) { _, _ in updateFocus(); greet() }
@@ -148,6 +173,202 @@ struct OverseerChatBox: View {
             Task {
                 try? await Task.sleep(for: Motion.glowHold)
                 if glowToken == token { replyGlow = false }
+            }
+        }
+    }
+
+    /// One glass shape that is the circle at rest and the bar open. The bar is laid out at its full
+    /// width throughout and the shape reveals it as it grows, so nothing reflows mid-animation.
+    private var shell: some View {
+        let radius = expanded ? Motion.radius : Dock.circle / 2
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return ZStack(alignment: .bottom) {
+            if barMounted {
+                bar.frame(width: barWidth)
+                    .opacity(barShown ? 1 : 0)
+                    .allowsHitTesting(expanded)
+            }
+            if !expanded { circleFace.transition(.opacity) }
+        }
+        .frame(width: expanded ? barWidth : Dock.circle, height: expanded ? nil : Dock.circle, alignment: .bottom)
+        .clipShape(shape)
+        .sidekickGlass(radius: radius, prominent: true, tint: .black.opacity(0.55), morph: ("shell", glassSpace))
+        .shadow(color: .black.opacity(0.13), radius: 18, y: 12)
+        .overlay { OverseerReplyGlow(strength: glow, animating: glow > 0 && !reduced, radius: radius) }
+        .animation(glow > 0 ? Motion.glowIn : Motion.glowOut, value: glow)
+        .onHover { region("shell", $0) }
+        .overlay { absorbedNodes }
+        .overlay(alignment: .bottomLeading) { workspacesNode }
+    }
+
+    /// The bar: the conversation (when open), the widgets, the field.
+    private var bar: some View {
+        VStack(spacing: 0) {
+            if mounted { conversationArea }
+            // Welcome back and the proactive cards, folded away while you type.
+            if showsWidgets {
+                OverseerWidgets(coordinator: coordinator, cards: cards, open: openPanel)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
+                             onAccepted: { OverseerSpeech.shared.clear(); ownSend = true },
+                             focusRequest: focusRequest &+ localFocus,
+                             placeholder: "Ask the Overseer…", autoFocus: false, bare: true,
+                             intercept: { OverseerFastPath.shared.take($0, coordinator: coordinator) },
+                             held: OverseerFastPath.shared.thinking)
+        }
+        .animation(reduced ? nil : Motion.widgets, value: showsWidgets)
+    }
+
+    /// The circle at rest: a chat bubble, and a dot when there's something unread.
+    private var circleFace: some View {
+        Button { engaged = true } label: {
+            Image(systemName: "bubble.left.fill").font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.Ink.statusInk)
+                .frame(width: Dock.circle, height: Dock.circle)
+                .overlay(alignment: .topTrailing) {
+                    if conversation.unreadCount > 0 {
+                        Circle().fill(SidekickStyle.accent).frame(width: 7, height: 7).offset(x: -10, y: 10)
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(pressToExpand ? "Ask the Overseer (click to open)" : "Ask the Overseer")
+        .accessibilityLabel("Ask the Overseer")
+    }
+
+    /// Welcome back and the cards around the circle; taken into the bar (they become its widgets)
+    /// as it opens.
+    private var absorbedNodes: some View {
+        ZStack {
+            // Removed (not faded) as the bar opens: liquid glass draws its children itself, so a
+            // faded node would still show; removed, its glass melts into the bar's.
+            if recorder.briefing != nil && !expanded {
+                place(DockNode(icon: "sunrise", label: "Welcome back", morph: ("welcome", glassSpace),
+                               action: { openPanel(.welcome) }, hoverChanged: { region("welcome", $0) }),
+                      at: Dock.around(Dock.welcomeAngle), growsLeft: false)
+                    .transition(absorb(Dock.around(Dock.welcomeAngle)))
+            }
+            if cardCount > 0 && !expanded {
+                place(DockNode(icon: "sparkles", label: "Proactive cards", badge: cardCount,
+                               morph: ("cards", glassSpace),
+                               action: { openPanel(.cards(nil)) }, hoverChanged: { region("cards", $0) }),
+                      at: Dock.around(Dock.cardsAngle), growsLeft: false)
+                    .transition(absorb(Dock.around(Dock.cardsAngle)))
+            }
+        }
+        .frame(width: 0, height: 0)
+    }
+
+    /// Workspaces: on the arc at rest; just outside the bar's bottom-left corner when it's open.
+    private var workspacesNode: some View {
+        let rest = Dock.around(Dock.workspacesAngle)
+        let at = expanded ? Dock.workspacesBeside
+            : CGSize(width: Dock.circle / 2 + rest.width, height: -Dock.circle / 2 + rest.height)
+        return place(DockNode(icon: WorkspaceManager.shared.busy != nil ? "arrow.triangle.2.circlepath" : "square.stack.3d.up",
+                              label: "Workspaces", growsLeft: true, morph: ("workspaces", glassSpace),
+                              action: { openPanel(.workspaces) }, hoverChanged: { region("workspaces", $0) }),
+                     at: at, growsLeft: true)
+            .frame(width: 0, height: 0)
+    }
+
+    /// A node sinking into the bar (or back out of it): toward the middle, shrinking.
+    private func absorb(_ from: CGSize) -> AnyTransition {
+        reduced ? .opacity : .scale(scale: 0.3).combined(with: .opacity)
+            .combined(with: .offset(x: -from.width * 0.8, y: -from.height * 0.8))
+    }
+
+    /// Puts a node's icon at a point, so its label grows away from the circle.
+    private func place(_ node: DockNode, at point: CGSize, growsLeft: Bool) -> some View {
+        node.frame(width: 0, height: 0, alignment: growsLeft ? .trailing : .leading)
+            .offset(x: point.width + (growsLeft ? Dock.node / 2 : -Dock.node / 2), y: point.height)
+    }
+
+    /// The open panel, bubbling up out of the box.
+    @ViewBuilder private var panelBubble: some View {
+        if let panel {
+            panelContent(panel)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+                .onHover { region("panel", $0) }
+                .environment(\.colorScheme, .dark)
+                .transition(reduced ? .opacity : .scale(scale: 0.35, anchor: .bottom).combined(with: .opacity))
+                .id(panel)
+        }
+    }
+
+    @ViewBuilder private func panelContent(_ panel: OverseerPanel) -> some View {
+        switch panel {
+        case .welcome:
+            if let briefing = recorder.briefing {
+                WelcomeBackPanel(briefing: briefing) { closePanel() }.fixedSize(horizontal: false, vertical: true)
+            }
+        case .cards(let id):
+            OverseerCardsPanel(cards: cards, coordinator: coordinator,
+                               current: id ?? OverseerWidgets.shown(cards).first?.id, close: closePanel)
+                .frame(width: 380).fixedSize(horizontal: false, vertical: true)
+        case .workspaces:
+            WorkspacesPanel { closePanel() }
+                .frame(width: 380).frame(maxHeight: 380)
+                .background(Theme.Ink.cardBG)
+        }
+    }
+
+    private func openPanel(_ next: OverseerPanel) {
+        if chatOpen { setChat(false) }
+        withAnimation(reduced ? Motion.reduced : Dock.panel) { panel = panel == next ? nil : next }
+    }
+
+    private func closePanel() {
+        hovered.remove("panel")
+        withAnimation(reduced ? Motion.reduced : Dock.panel) { panel = nil }
+    }
+
+    /// The pointer entering or leaving part of the box. At rest only the circle itself opens it
+    /// (and only in hover mode); open, the nodes and panel count as part of it too.
+    private func region(_ id: String, _ inside: Bool) {
+        if inside {
+            hovered.insert(id)
+            leaveToken &+= 1
+            if expanded || (id == "shell" && !pressToExpand) { engaged = true }
+        } else {
+            hovered.remove(id)
+            guard hovered.isEmpty else { return }
+            leaveToken &+= 1
+            let token = leaveToken
+            Task { @MainActor in
+                try? await Task.sleep(for: pressToExpand ? Dock.pressGrace : Dock.hoverGrace)
+                if leaveToken == token && hovered.isEmpty { engaged = false }
+            }
+        }
+    }
+
+    /// The circle swelling into the bar, or shrinking back.
+    private func setBar(_ open: Bool) {
+        barToken &+= 1
+        let token = barToken
+        if open {
+            if expanded && barMounted {
+                withAnimation(reduced ? Motion.reduced : Dock.contentIn) { barShown = true }
+                return
+            }
+            // Coming back to the Starchart with the conversation open: already open, no swell.
+            if !settled { barMounted = true; expanded = true; barShown = true; return }
+            barMounted = true
+            // Mounted at rest this frame, grown from the next, so the swell starts from the circle.
+            Task { @MainActor in
+                guard barToken == token else { return }
+                withAnimation(reduced ? Motion.reduced : Dock.open) { expanded = true }
+                withAnimation(reduced ? Motion.reduced : Dock.contentIn) { barShown = true }
+                localFocus &+= 1
+            }
+        } else {
+            withAnimation(reduced ? Motion.reduced : Dock.contentOut) { barShown = false }
+            withAnimation(reduced ? Motion.reduced : Dock.close) { expanded = false } completion: {
+                // Gone from the tree once it's a circle again.
+                if barToken == token && !expanded { barMounted = false }
             }
         }
     }
@@ -237,11 +458,12 @@ struct OverseerChatBox: View {
 private struct OverseerReplyGlow: View {
     var strength: Double
     var animating: Bool
+    var radius: CGFloat = OverseerChatBox.Motion.radius
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animating)) { context in
             let angle = Angle.degrees(animating ? (context.date.timeIntervalSinceReferenceDate * 40).truncatingRemainder(dividingBy: 360) : 0)
-            let shape = RoundedRectangle(cornerRadius: OverseerChatBox.Motion.radius, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             let gradient = AngularGradient(colors: GlowHalo.stops, center: .center, angle: angle)
             ZStack {
                 shape.strokeBorder(gradient, lineWidth: 6).blur(radius: 9).opacity(0.55)

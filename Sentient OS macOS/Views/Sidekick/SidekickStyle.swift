@@ -37,6 +37,9 @@ struct SidekickGlass: ViewModifier {
     var prominent = false
     /// Overseer OS: a tint laid into the glass (the Starchart's darker, still see-through box).
     var tint: Color? = nil
+    /// Overseer OS: an identity for liquid glass, so shapes in one SidekickGlassGroup morph into
+    /// each other (the Starchart's circle into its bar, its nodes into the bar).
+    var morph: (id: String, space: Namespace.ID)? = nil
     @Environment(\.accessibilityReduceTransparency) private var systemOpaque
     @Environment(\.sidekickReduceTransparencyOverride) private var opacityOverride
     @Environment(\.colorSchemeContrast) private var contrast
@@ -54,6 +57,7 @@ struct SidekickGlass: ViewModifier {
                 content
                     .background(shape.fill(.black.opacity(inactiveShade)))
                     .glassEffect(tint.map { .regular.tint($0).interactive() } ?? .regular.interactive(), in: shape)
+                    .modifier(GlassMorph(morph: morph))
                     .overlay {
                         if contrast == .increased { shape.strokeBorder(.white.opacity(0.5), lineWidth: 1) }
                     }
@@ -69,8 +73,17 @@ struct SidekickGlass: ViewModifier {
 }
 
 extension View {
-    func sidekickGlass(radius: CGFloat = 18, prominent: Bool = false, tint: Color? = nil) -> some View {
-        modifier(SidekickGlass(radius: radius, prominent: prominent, tint: tint))
+    func sidekickGlass(radius: CGFloat = 18, prominent: Bool = false, tint: Color? = nil,
+                       morph: (id: String, space: Namespace.ID)? = nil) -> some View {
+        modifier(SidekickGlass(radius: radius, prominent: prominent, tint: tint, morph: morph))
+    }
+}
+
+@available(macOS 26.0, *)
+private struct GlassMorph: ViewModifier {
+    var morph: (id: String, space: Namespace.ID)?
+    func body(content: Content) -> some View {
+        if let morph { content.glassEffectID(morph.id, in: morph.space) } else { content }
     }
 }
 
