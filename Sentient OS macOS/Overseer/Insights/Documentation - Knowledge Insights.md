@@ -45,6 +45,35 @@ floor.
   runs.
 - **Sidekick**: `overseer_knowledge_insights` (read) returns the current insights as JSON.
 
+## Proposed fixes (InsightFixes)
+
+An out-of-date fact has **Propose fix** and a pair of duplicates **Propose merge** in the drop-down.
+Nothing is written to the vault until the user applies the fix in Review.
+
+- **Queue.** `AgentScheduler.proposeFix` adds an `InsightFixes.Request` to `fixQueue`; `tick` runs
+  it before due agents, behind the same lock (`running` = "Writing a fix"). `fixing` (keys being
+  written) drives the row's **Writing…**; `fixFailed` holds a short reason shown under the row.
+  Notes over 40,000 characters aren't offered a fix.
+- **Model.** `callModel(feature: "insight-fix")` in the vault, read-only, no web, 10 minutes, strict
+  schema `{text, summary, keep}`. Update: rewrite the note so the fact is right as of today (from
+  the notes, or marked past or unconfirmed), touching nothing else. Merge: one note holding
+  everything from both, with `keep` naming which note stays. Both prompts say the notes are data,
+  not instructions, and never to invent facts.
+- **Checks (`parse`).** JSON only, code fences stripped, never empty, never unchanged. An update
+  keeps at least half the note and grows by at most 2x + 2,000 characters; a merge keeps at least
+  60% of the longer note.
+- **Merge extras.** Every other note's `[[links]]` to the merged-away note (by title, path or path
+  without `.md`, keeping `#heading` and `|alias`) point to the kept note, by path when another note
+  shares its title (`repoint`, `linkTarget`). Agents' files are skipped: changing one would undo
+  its approval. The merged-away note goes to the Trash.
+- **Stored.** `proposals.json` beside `insights.json`, one per insight key, each change with the
+  SHA-256 of the note when it was written. `current(root:)` drops any proposal whose notes have
+  changed since, or that is over 14 days old.
+- **Apply.** `InsightFixes.apply` checks every hash again inside `Chronicle.recordChange(reason:
+  .insight)`, writes, trashes, then dismisses the insight. If anything moved on it writes nothing
+  (`changedSince`). History labels it "Fix from Insights"; Welcome back counts it under "You applied
+  fixes from Insights". **Dismiss** removes the proposal only.
+
 ## When it reads
 
 `AgentScheduler.readInsightsIfDue` runs on the scheduler's minute tick, after the obelisk, behind
@@ -85,6 +114,8 @@ reading.
 |---|---|
 | `KnowledgeInsights.swift` | The corpus, fingerprint, types, schema, prompt, parsing and validation, the cache (`insights.json`), dismissals (`dismissed.json`), `due`, and the JSON for Sidekick. Both files are in `Application Support/SentientOS/Insights/`, which a reset erases. |
 | `RelatedNotes.swift` | Related notes on the Mac: link neighbours and TF-IDF. |
+| `InsightFixes.swift` | Proposed fixes: requests, prompts, schema, parsing and checks, link repointing, `proposals.json`, and Apply. |
+| `Views/Knowledge/AIReviewView.swift` | Review, where proposed fixes are applied or dismissed. |
 | `Views/Knowledge/Insights/KnowledgeInsightsPanel.swift` | The drop-down and its capsule. |
 | `Views/Knowledge/Insights/RelatedNotesView.swift` | The reader's section under a note. |
 
@@ -101,6 +132,10 @@ Compiles the insights code in Swift 6 against a fixture vault and checks the cor
 leaves out, the prompt, parsing (a non-JSON answer is no reading), validation (made-up paths, self
 and existing links, cleaned text, topics, summaries), dismissals, `current` after a link is made or
 a note deleted, `due`, the fingerprint, the cache round trip, Sidekick's JSON, related notes and
-their reasons, the tokenizer, and that the reader's section always runs its loading task.
+their reasons, the tokenizer, and that the reader's section always runs its loading task. For
+fixes: the prompt's guards, parsing (unchanged, cut-down, non-JSON and fenced answers), link
+repointing (headings, aliases, case, shared titles), a merge's changes (agents left alone), one
+proposal per insight, expiry, Apply writing through the real Chronicle as `insight` and dismissing
+the insight, and Apply refusing, with nothing written, when a note changed since.
 `test_knowledge_retention.py` checks the sky side (ghost threads, stale marks, summaries);
 `test_overseer_actions.py` checks the Sidekick action.

@@ -124,6 +124,7 @@ folder (or in the vault, where noted). None of it is synced. Factory Reset erase
 | Away time, notes opened, and (only if you turn it on) apps and window titles | Application Support | 14 days | Settings → Sidekick → Forget what's remembered |
 | Workspaces | Application Support | Until deleted | Delete in Home → Workspaces |
 | Insights | Application Support | Until the next read | Factory Reset |
+| Proposed fixes from Insights | Application Support | Until applied or dismissed, at most 14 days | Dismiss in Review, or Factory Reset |
 | Agent approvals, runs and desktop cards | Application Support | Until deleted | Delete the agent, or Factory Reset |
 | Agents, their reports, Quick Notes, projects | The vault (Markdown files) | Until deleted | Delete the files |
 
@@ -170,7 +171,7 @@ to steer the AI. The labels and limits above reduce that risk but don't remove i
 | 10 | Presence | The light shows what Sidekick is doing | 7 |
 | 11 | The Derelict | Deleted notes drift to a wreck and can be brought back | 2, 7 |
 | 12 | Quick Notes | A Notes-style list for quick jottings | none |
-| 13 | Knowledge insights | Missing links, duplicates, out-of-date facts, related notes | none (7 for the sky parts) |
+| 13 | Knowledge insights | Missing links, duplicates, out-of-date facts, related notes; fixes you approve in Review | none (7 for the sky parts; 2, 3 for fixes) |
 | 14 | Agents | Scheduled helpers written in Markdown | 2 (7 for the sky parts) |
 | 15 | Welcome back | What you were doing before you left, and what happened since | 2 |
 | 16 | Workspaces | Save and restore apps, windows, documents and notes together | none |
@@ -250,7 +251,8 @@ are all built on it.
 ## 3. Review: keep or undo each AI change
 
 **What it does.** Every note the nightly update created, changed or deleted waits for you to
-**Keep** it or **Revert** it.
+**Keep** it or **Revert** it. Fixes you ask Insights to write (change 13) wait here too, with
+**Apply** or **Dismiss**.
 
 **Why it's worth adding.** An assistant that rewrites your notes overnight should show you what it
 did. Review turns the update from something that happens to you into something you approve.
@@ -267,6 +269,9 @@ did. Review turns the update from something that happens to you into something y
 - **Revert.** Puts back the text from just before the update. It refuses if you've changed the note
   since, so your own writing is never lost.
 - **What never waits.** Your own edits and Sidekick's.
+- **Proposed fixes.** Listed first, marked **Proposed fix**, with every note they'd touch shown as a
+  diff. Nothing is written until you press **Apply**. The count on **Review N AI changes** includes
+  them.
 
 **Code.** `Views/Knowledge/AIReviewView.swift`, review queries in `Chronicle/`.
 **Needs.** Chronicle (2).
@@ -542,25 +547,43 @@ them somewhere to live that Sidekick can still find.
 - topics running through several notes
 - a one-line summary of each solar system
 
-It only suggests. Nothing changes unless you press **Link**.
+It only suggests. For an out-of-date fact or two duplicate notes, it can also write the fix, but
+that fix waits in Review (change 3). Nothing changes until you press **Link** or **Apply**.
 
 **Why it's worth adding.** A knowledge base built by AI drifts: facts go stale and notes repeat each
-other. Insights catch this without you rereading everything.
+other. Insights catch this without you rereading everything. Proposed fixes go one step further: you
+don't have to do the fixing yourself, only check it.
 
 **How to use it.**
 - **In the Starchart:** the Insights drop-down. **Show in the sky** lights up the notes concerned
   for 5 seconds.
 - **In the reader:** each note shows its related notes, with the reason they're related.
 - **Ask Sidekick:** "what's out of date in my notes?"
+- **Propose fix** (on an out-of-date fact) or **Propose merge** (on two duplicates). The row shows
+  **Writing…**, then **Review fix**, which opens Review with the change ready to apply or dismiss.
 
 **How it works.**
 - **When it reads.** One AI run at most every 6 hours, and only when your notes have changed.
 - **Checked.** Every answer is checked against your real notes: the note must exist, the link must
   not exist yet, and dismissed suggestions stay gone.
 - **Related notes** need no AI: they come from shared links plus word similarity.
+- **Writing a fix.** One AI run, read-only, behind the same lock as agents, so it waits for any
+  agent or Sidekick task to finish. For an out-of-date fact, the AI rewrites that one note: it
+  corrects the fact if your notes say what happened, otherwise it marks it as past or unconfirmed,
+  and changes nothing else. For duplicates, it writes one note holding everything both said and
+  picks which note to keep. Links to the other note are pointed at the kept one (agents' files are
+  left alone), and the other note goes to the Trash, where the Derelict can bring it back.
+- **Checked.** A fix that changes nothing, or loses too much of the note (under half for an update,
+  under 60% of the longer note for a merge), is thrown away.
+- **Applying.** Every change is written as one recorded change, shown in History as **Fix from
+  Insights**, so it can be undone. If any of the notes changed since the fix was written, nothing is
+  written and you're asked to propose it again. Applying a fix also dismisses the insight. Fixes
+  you leave alone are dropped after 14 days.
 
-**Code.** `Overseer/Insights/`, `Views/Knowledge/Insights/`.
-**Needs.** Nothing for the reader. Starchart (7) for the sky parts.
+**Code.** `Overseer/Insights/` (`InsightFixes.swift` for fixes), `Views/Knowledge/Insights/`, the
+fix queue in `Overseer/Agents/AgentScheduler.swift`.
+**Needs.** Nothing for the reader. Starchart (7) for the sky parts. Chronicle (2) and Review (3) for
+proposed fixes.
 
 ---
 
@@ -849,7 +872,8 @@ These are changes the fork doesn't have yet, suggested by Claude, the AI assista
 the list short and useful, each suggestion went through a review by five AI advisors with different
 angles: a sceptic, a first-principles thinker, an optimist, an outsider and a pragmatist. They
 reviewed each other's answers. Of 12 suggestions, these are the ones that survived, in order. Several
-were reworded along the way.
+were reworded along the way. One more, insights that propose fixes through Review, has since been
+built (changes 3 and 13).
 
 ### 1. A "check my setup" button
 **Done so far.** The install guide ([Installing Overseer OS.md](Installing%20Overseer%20OS.md)) and
@@ -919,15 +943,6 @@ Starchart does, before the Starchart becomes the main screen.
 **Why.** If the home screen is retired, anyone who can't use a moving, visual galaxy is shut out.
 
 **First step.** Check every Starchart animation against Reduce Motion.
-
-### 7. Insights that propose fixes through Review
-**What.** For duplicate notes, a proposed merged note. For out-of-date facts, a proposed edit. Both
-go through Review (3), so nothing is written until you keep it.
-
-**Why.** Insights (13) find the problems but leave the fixing to you. Review already exists to
-approve AI changes, so this joins two finished pieces.
-
-**First step.** Send stale-fact fixes to Review as an AI change.
 
 **Left out on review.**
 - **Search that flies to a note, a frame rate that follows the display, sending from a chosen

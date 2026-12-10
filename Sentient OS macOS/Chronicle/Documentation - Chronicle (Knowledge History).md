@@ -15,7 +15,8 @@ optional MCP mirror, and is erased by Factory Reset and Uninstall.
   baseline and produces no events; history honestly starts there.
 - **A reason** per snapshot: `ai` (a knowledge base build or nightly update), `editor` (the Knowledge
   editor), `outside` (found changed when Sentient looked: another editor, Finder, sync), `restore`, `agent`
-  (Sidekick, through an Overseer action).
+  (Sidekick, through an Overseer action), `insight` (a fix proposed by Knowledge insights that the
+  user applied in Review).
 
 ## When it records
 
@@ -27,6 +28,7 @@ optional MCP mirror, and is erased by Factory Reset and Uninstall.
 | Opening a note's History | `NoteHistoryView` | `outside` |
 | Restore | `Chronicle.restore` | `outside` (the replaced text), then `restore` |
 | Overseer actions that write | `Chronicle.recordChange` (Overseer/) | `outside`, then `agent` |
+| Applying a fix proposed from Insights | `InsightFixes.apply` → `Chronicle.recordChange` | `outside`, then `insight` |
 
 Recording runs off the main thread, never throws to its caller and never blocks a swap. Failures are
 logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`).
@@ -46,7 +48,7 @@ logged to the unified log (subsystem `com.overseeros.app`, category `Chronicle`)
 ## Where it shows
 
 - **Reader → History** (clock icon, reading mode): every recorded version of the open note, newest
-  first, labelled by reason ("Changed by Sidekick" for `agent`); the lines added and removed in the selected version; **Restore this
+  first, labelled by reason ("Changed by Sidekick" for `agent`, "Fix from Insights" for `insight`); the lines added and removed in the selected version; **Restore this
   version**, which first records the current text so a restore can itself be undone.
 - **Starchart "changed recently" shimmer:** `SkyGraph.build` marks notes with created/edited
   events in the last 36 hours. Before the earliest snapshot, the file date still fills the gap, so the
@@ -74,6 +76,11 @@ deleted note), plus **Keep All**.
 - Edits by the user, Sidekick or other apps never enter the queue.
 - Sidekick sees the waiting count (`ai_changes_awaiting_review` in its SENTIENT STATE context) and
   can open the sheet with `overseer_open_review`; it never keeps or reverts for the user.
+- **Proposed fixes** from Knowledge insights (`Overseer/Insights/InsightFixes.swift`) are listed
+  above the nightly changes, marked "Proposed fix", with a diff per note they touch and **Apply** /
+  **Dismiss**. They aren't Chronicle changes until applied: they live in `proposals.json` and are
+  written only by Apply, as one `insight` change. The header count, the notch palette, Welcome back
+  and `overseer_open_review` (`proposed_fixes`) all include them. See the Insights doc.
 
 ## Retention
 
