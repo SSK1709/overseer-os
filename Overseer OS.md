@@ -828,9 +828,10 @@ until it builds and passes the tests.
 - **Quicker from the sky.** Asked from the box with one screen, no screenshot is sent: it would
   only show the Starchart.
 - **A circle at rest.** The box sits as a small glass circle with a chat bubble, ringed by three
-  smaller nodes: **Workspaces**, **Welcome back** and the **proactive cards**. Point at the circle
-  and it swells into the full bar (or click it, if you prefer). Point at a node and it only names
-  itself; press it and the bar opens with that node's panel bubbling up above it. Open, the bar
+  smaller nodes, set apart from it: **Workspaces**, **Welcome back** and the **proactive cards**.
+  Each shows a badge when there's something new, which clears once you've looked. Point at the
+  circle and it swells into the full bar (or click it, if you prefer). Point at a node and its name
+  bubbles up above it; press it and the bar opens with that node's panel bubbling up above it. Open, the bar
   takes Welcome back and the cards in as its widgets, and Workspaces settles just outside its
   bottom-left corner. It shrinks back into the circle a moment after the pointer leaves, unless
   you're typing, reading the conversation or a panel is open.
@@ -943,6 +944,14 @@ lighter on battery.
   mid-animation. With macOS 26's liquid glass, the circle, nodes and bar share one glass group, so
   nodes near the circle melt into it, and as the bar opens Welcome back and the cards are removed
   and their glass merges into the bar's (on earlier macOS they shrink and fade toward the middle).
+- **Nodes apart, names above.** The nodes sit 58 pt from the circle's centre and the glass only
+  blends shapes within 6 pt, so they never join the circle or each other. A node's name is a small
+  dark capsule that rises above it (not glass, so it can't merge), and the names and badges are
+  drawn above the glass group, so nothing dims them.
+- **Badges.** Welcome back counts what changed while you were away, until you open its panel for
+  that return. The cards count the ones you haven't viewed yet; each card stops counting once it's
+  been shown in the panel (remembered across launches). Workspaces shows 1 when the latest restore
+  had trouble (a window not placed, an app or document missing), until you open Workspaces.
 - **When it stays open.** A draft, the conversation, a panel, or a question from Sidekick keeps it
   open; otherwise it closes 0.45 s after the pointer leaves (1.5 s in click mode). At rest only the
   circle opens it, so hovering a node just shows its name.

@@ -165,10 +165,15 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   engages in hover mode (or a click on the face in either mode); open, the nodes and panel count
   too. Leaving everything starts `Dock.hoverGrace` (0.45 s) or `pressGrace` (1.5 s). The setting
   is `Dock.pressKey`, in Settings → Sidekick → Ask the Overseer.
-- **Nodes.** `DockNode`: a 30 pt glass circle that grows into a capsule with its label on hover
-  (`Dock.label`), toward the side away from the circle. Placed with `place(_:at:growsLeft:)` at
-  `Dock.around(angle)` on a 46 pt orbit: Workspaces 158°, Welcome back 90°, cards 22° (with a count
-  badge). Welcome back and the cards are removed while `expanded` (liquid glass draws children
+- **Nodes.** `DockNode`: a plain 30 pt glass circle, offset to `Dock.around(angle)` on a 58 pt
+  orbit: Workspaces 158°, Welcome back 90°, cards 22°. The group blends at `Dock.blend` (6 pt),
+  under the gaps, so nodes stay apart from the circle and each other.
+- **Names and badges** are drawn by `decorations`, an overlay on the glass group (so glass never
+  covers or blends them), at `nodeCenter(id)`. The hovered node's `DockLabel` rises above it
+  (`Dock.label`); `DockBadge` sits on its top-right edge. Counts come from `badge(id)`: the
+  briefing's count until `overseer.dock.seenWelcome` matches its `away.from`; cards not in
+  `overseer.dock.seenCards` (marked as `OverseerCardsPanel` shows each); Workspaces 1 for an
+  unseen restore with trouble (`WorkspaceManager.lastReport`). `markSeen` runs on `openPanel`. Welcome back and the cards are removed while `expanded` (liquid glass draws children
   itself, so fading them wouldn't hide them) with the `absorb` transition; Workspaces moves to
   `Dock.workspacesBeside`, outside the bar's bottom-left corner.
 - **Glass.** The dock is wrapped in `SidekickGlassGroup` (a `GlassEffectContainer` on macOS 26)
