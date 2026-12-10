@@ -17,7 +17,7 @@ import Observation
 /// Pure timing: which words, when each starts, how strongly the light answers it.
 nonisolated enum OverseerSpeechTiming {
     /// The most of a reply typed under the Overseer; the rest is in the conversation.
-    static let maxChars = 280
+    static let maxChars = 600
     /// How long the line stays after its last word, then how long it takes to fade.
     static let hold: Double = 7, fade: Double = 0.8
     /// A word's pace: a base plus a little per letter, and pauses after punctuation.

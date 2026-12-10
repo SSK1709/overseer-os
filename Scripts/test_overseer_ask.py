@@ -93,6 +93,11 @@ def sources() -> None:
     assert ".allowsHitTesting(false)" in line and "NSViewRepresentable" not in line, \
         "the reply line is pure SwiftUI and never hit-tests"
     print("ok: nothing of the chat box or the reply line covers the sky's clicks")
+    renderer = (APP / "Views/Knowledge/Graph/SkyRenderer.swift").read_text()
+    assert "else if vis > 0.99" not in renderer and "insideShown(e)" in renderer, \
+        "threads inside the open system are chosen by membership; a visibility threshold flashed every thread at the end of a zoom-out"
+    assert "line(script.text, typed: typed)" in line and ".clipped()" in line, "the reply types inside its box and slides up"
+    print("ok: threads don't flash at the end of a zoom-out; the reply scrolls inside its box")
 
 
 def main() -> None:

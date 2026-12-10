@@ -5,7 +5,9 @@
 //  The Overseer's reply, typed out letter by letter just under the Overseer (OverseerSpeech), in
 //  the serif of the notes' headings. It's set into the sky rather than over it: NightSkyView draws
 //  it between deep space and the stars, so stars and their names pass in front of it, and it's
-//  soft (88 % opacity, no hard shadow). It follows the Overseer as the camera moves; when the
+//  soft (88 % opacity, no hard shadow). It types inside an invisible four-line box: once the text
+//  reaches the bottom, it slides up a line at a time and the oldest lines fade out behind the box's
+//  top edge. It follows the Overseer as the camera moves; when the
 //  Overseer is off screen or a solar system is open, it sits just above the chat box instead. Pure
 //  SwiftUI with no hit testing: nothing here may take the sky's clicks. Its timeline runs only
 //  while there's a line to show.
@@ -18,10 +20,16 @@ struct OverseerReplyLine: View {
     let model: NightSkyModel
     var size: CGSize
     @State private var speech = OverseerSpeech.shared
+    /// The typed text's height, measured; past the box it pushes the text up.
+    @State private var contentHeight: CGFloat = 0
 
-    /// How see-through the line is, and the most space it takes.
+    /// How see-through the line is, and its invisible box: four lines of 17 pt serif.
     static let opacity = 0.88
-    static let width: CGFloat = 480, height: CGFloat = 150
+    static let width: CGFloat = 480, height: CGFloat = 92
+    /// How far the box's top edge fades, as the text slides under it.
+    static let fade: CGFloat = 24
+    /// The slide up when a new line starts.
+    static let slide = Animation.easeOut(duration: 0.22)
 
     var body: some View {
         let live = speech.script != nil && !speech.lineHidden
@@ -30,14 +38,23 @@ struct OverseerReplyLine: View {
             if live, let script = speech.script, speech.showing(at: t) {
                 let elapsed = speech.elapsed(at: t)
                 let typed = speech.still ? script.text.count : OverseerSpeechTiming.typed(script, at: elapsed)
-                // Untyped text is drawn clear, so the line's layout never moves while it types.
-                (Text(script.text.prefix(typed)).foregroundStyle(.white)
-                 + Text(script.text.dropFirst(typed)).foregroundStyle(.clear))
-                    .font(.system(size: 17, design: .serif))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2)
-                    .shadow(color: .black.opacity(0.5), radius: 10)
-                    .frame(width: Self.width, height: Self.height, alignment: .top)
+                let overflow = max(0, contentHeight - Self.height)
+                Color.clear
+                    .frame(width: Self.width, height: Self.height)
+                    .overlay(alignment: .top) {
+                        line(script.text, typed: typed)
+                            .offset(y: -overflow)
+                            .animation(speech.still ? nil : Self.slide, value: overflow)
+                    }
+                    .clipped()
+                    .mask {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                .frame(height: overflow > 0 ? Self.fade : 0)
+                            Rectangle()
+                        }
+                        .animation(Self.slide, value: overflow > 0)
+                    }
                     .opacity(Self.opacity * OverseerSpeechTiming.opacity(script, at: elapsed))
                     .position(anchor())
             }
@@ -45,10 +62,26 @@ struct OverseerReplyLine: View {
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(speech.script.map { "The Overseer: " + $0.text } ?? "")
+        .onChange(of: speech.script?.text) { _, _ in contentHeight = 0 }
     }
 
-    /// The centre of the line's frame: its top just under the Overseer's glow, or above the box
-    /// when the Overseer isn't where the eye is.
+    /// The typed letters, plus the rest of the word being typed drawn clear, so a word never jumps
+    /// to the next line halfway through. Its height grows a line at a time as it types.
+    private func line(_ text: String, typed: Int) -> some View {
+        let shown = text.prefix(typed)
+        let rest = text.dropFirst(typed).prefix(while: { $0 != " " && $0 != "\n" })
+        return (Text(shown).foregroundStyle(.white) + Text(rest).foregroundStyle(.clear))
+            .font(.system(size: 17, design: .serif))
+            .multilineTextAlignment(.center)
+            .lineSpacing(2)
+            .shadow(color: .black.opacity(0.5), radius: 10)
+            .frame(width: Self.width)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+    }
+
+    /// The centre of the box: its top just under the Overseer's glow, or above the chat box when
+    /// the Overseer isn't where the eye is.
     private func anchor() -> CGPoint {
         let hole = model.singularity(size: size)
         let top = hole.center.y + max(24, hole.radius * 0.95) + 6
