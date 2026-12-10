@@ -7,7 +7,9 @@
 //  Home (SessionRecorder.briefing, and Home's own ForYouModel), so the two always agree: dismissing
 //  a card in one dismisses it in both. Each opens a small panel: Welcome back opens Home's own
 //  Welcome back panel; a card shows its draft before anything is sent, with the card's action,
-//  "Edit in classic view" and "Not now". Several scroll side by side. They fold away while you type.
+//  "Edit in classic view" and "Not now". Several scroll side by side; when they don't all fit, a
+//  small arrow at either edge (shown only when there's more that way) scrolls by a page. They fold
+//  away while you type.
 //  Doc: Overseer/Ask/Documentation - Ask the Overseer.md
 //
 
@@ -17,6 +19,15 @@ struct OverseerWidgets: View {
     let coordinator: CommandCoordinator
     let cards: ForYouModel
     private var recorder: SessionRecorder { .shared }
+    @State private var position = ScrollPosition(edge: .leading)
+    /// What's out of view on each side, from the scroll geometry.
+    @State private var more = Overflow()
+
+    struct Overflow: Equatable {
+        var offset: CGFloat = 0, content: CGFloat = 0, visible: CGFloat = 0
+        var left: Bool { offset > 1 }
+        var right: Bool { offset + visible < content - 1 }
+    }
 
     /// The cards a widget shows: real, dealt and not flying off (demo decks and the gift stay on Home).
     static func shown(_ cards: ForYouModel) -> [ForYouModel.Entry] {
@@ -39,7 +50,41 @@ struct OverseerWidgets: View {
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 2)
             .animation(.spring(response: 0.4, dampingFraction: 0.82), value: Self.shown(cards).map(\.id))
         }
-        .scrollClipDisabled(false)
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: Overflow.self) { g in
+            Overflow(offset: g.contentOffset.x, content: g.contentSize.width, visible: g.containerSize.width)
+        } action: { _, now in more = now }
+        .overlay(alignment: .leading) { if more.left { arrow(-1) } }
+        .overlay(alignment: .trailing) { if more.right { arrow(1) } }
+        .animation(.easeOut(duration: 0.15), value: more.left)
+        .animation(.easeOut(duration: 0.15), value: more.right)
+    }
+
+    /// Scroll a page (most of the visible width) that way; the widgets under it fade into the edge.
+    private func arrow(_ direction: CGFloat) -> some View {
+        Button {
+            let page = max(80, more.visible * 0.8)
+            let target = min(max(0, more.offset + direction * page), max(0, more.content - more.visible))
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.9)) { position.scrollTo(x: target) }
+        } label: {
+            Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(Theme.Ink.body)
+                .frame(width: 20, height: 20)
+                .background(.black.opacity(0.55), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.75))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 6).padding(.top, 8)
+        .frame(width: 44, alignment: direction < 0 ? .leading : .trailing)
+        .frame(maxHeight: .infinity)
+        .background(LinearGradient(colors: [.black.opacity(0.5), .clear],
+                                   startPoint: direction < 0 ? .leading : .trailing,
+                                   endPoint: direction < 0 ? .trailing : .leading))
+        .help(direction < 0 ? "Earlier widgets" : "More widgets")
+        .accessibilityLabel(direction < 0 ? "Scroll widgets left" : "Scroll widgets right")
+        .transition(.opacity)
     }
 }
 

@@ -106,6 +106,8 @@ def sources() -> None:
     assert "cards.run(entry.id)" in widgets and "CardPanel" in widgets.split("cards.run(entry.id)")[0], \
         "a card is fired only from its panel, where the draft is shown first"
     assert "OverseerGreeting.greetIfNew" in box and "greeted != b.away.from" in widgets, "the greeting is said once per return"
+    assert "if more.left { arrow(-1) }" in widgets and "if more.right { arrow(1) }" in widgets, \
+        "arrows appear only when there are widgets out of view that way"
     print("ok: widgets share Home's data, fold while typing, show the draft before acting, greet once")
 
 
