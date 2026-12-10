@@ -1,6 +1,6 @@
 # Overseer OS
 
-*Modifications for Sentient OS, by Shayaan Khan.*
+*Modifications for Sentient OS, by Shayaan Khan. Co-authored with Claude Code.*
 
 Overseer OS is a fork of [Sentient OS](https://sentient-os.ai), the open-source macOS assistant. This
 document lists every change the fork makes. For each one it covers what it does, why it's worth
@@ -10,7 +10,7 @@ Sentient OS.
 Read it as a menu. Each change stands on its own where it can, and lists what it needs when it
 can't.
 
-Created by **Shayaan Khan**, built with Claude Code. Last updated: 10 December 2026.
+Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026.
 
 ---
 
