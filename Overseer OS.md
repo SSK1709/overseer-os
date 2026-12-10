@@ -11,8 +11,7 @@ Read it as a menu. Each change stands on its own where it can, and lists what it
 can't.
 
 Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026 (Ask the
-Overseer: replies typed letter by letter just under the Overseer, set into the sky; "the light" is
-now called the Overseer).
+Overseer: Welcome back and proactive-card widgets in the box).
 
 ---
 
@@ -810,7 +809,7 @@ until it builds and passes the tests.
 
 ## 19. Ask the Overseer: the Starchart as the front door
 
-*Being built in steps. Steps 1 to 3 are done; the rest are in [Planned](#ask-the-overseer).*
+*Being built in steps. Steps 1 to 4 are done; the rest are in [Planned](#ask-the-overseer).*
 
 **What it does.**
 - Sentient opens to the **Starchart** instead of Home.
@@ -828,6 +827,9 @@ until it builds and passes the tests.
   still goes to Sidekick, as before.
 - **Quicker from the sky.** Asked from the box with one screen, no screenshot is sent: it would
   only show the Starchart.
+- **Widgets in the box.** Just above the text field: **Welcome back** ("Welcome back · away 3 h ·
+  2 things changed") and Sentient OS's **proactive cards**, side by side. They fold away while you
+  type. When you come back after a while, the Overseer also greets you under it.
 - **Dark in the background too.** The box keeps its dark glass when Sentient isn't the focused
   window.
 - Home is still there, as the **classic view**, one button away.
@@ -849,6 +851,10 @@ lighter on battery.
 - **Classic view:** the button at the top left opens Home. Knowledge on Home comes back.
 - **Choose what opens first:** Settings → Sidekick → Ask the Overseer → **Open to**: Starchart or
   Classic view.
+- **Widgets:** click **Welcome back** for where you left off and what changed, with the same
+  Open, Review and Reopen buttons as Home (change 15). Click a card to read it, including the draft
+  it would send, then do it, **Edit in classic view**, or **Not now**. The **×** dismisses a card.
+  Dismissing here dismisses it on Home too.
 - **Quick replies:** on by default. Turn them off in Settings → Sidekick → Ask the Overseer →
   **Quick replies** to send everything through Sidekick's full path.
 
@@ -919,6 +925,18 @@ lighter on battery.
     box holds new sends.
   - **Measured:** a plain question answered in 3.6 s (2.8 s of it the model), against 5.5 to
     6.5 s for the reply and 9 s in all on the full path.
+- **The widgets share Home's data.** Welcome back is change 15's briefing, and the cards are
+  Home's own card model, so the two views always agree. The box loads them itself, because with
+  the Starchart as the front door Home may not have opened yet. Only real cards appear (not the
+  demo decks or the welcome gift).
+- **Nothing is sent from a chip.** A card acts only from its panel, after you've seen the draft.
+  It then runs in the conversation, exactly as from Home, and the conversation opens to show it.
+  Research briefs are rendered like notes. Message drafts are shown exactly as they'd be sent.
+- **Folding.** The widgets fold away (a 0.3 s spring) as soon as the field has text, and while
+  Sidekick is asking you something. They come back when the field is empty.
+- **The greeting.** Once per return, when the sky is in front of you and nothing is running, the
+  Overseer types "Welcome back. You were away 3 hours, and 2 things changed while you were gone.
+  You were last in …" under itself. It's built from the briefing, with no model call.
 - **Dark when the window isn't focused.** In an inactive window, the system draws liquid glass
   lighter and drops its tint, so the box turned grey. Now a dark layer sits under the box's
   contents while the window is inactive, keeping it the same shade. Home's glass is unchanged.
@@ -928,7 +946,8 @@ lighter on battery.
   see-through.
 
 **Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`, `OverseerSpeech.swift`,
-`OverseerReplyLine.swift`, `OverseerQuickReply.swift`, `OverseerFastPath.swift`), wired in
+`OverseerReplyLine.swift`, `OverseerQuickReply.swift`, `OverseerFastPath.swift`, `OverseerWidgets.swift`),
+wired in
 `Views/Knowledge/KnowledgeView.swift`, `Views/RootView.swift`, `App/MainNavigation.swift`,
 `App/HomeWindowOpening.swift`, `Views/MenuBarView.swift`. Small hooks in Sentient OS's own files:
 `SidekickComposer` (placeholder, no automatic focus, a glass tint, a send hook for quick replies),
@@ -991,7 +1010,8 @@ removing Home can be decided on what's actually still used there.
    reply glow on the box.
 3. ~~Replies under the Overseer, the heartbeat for heavy work, the talking flashes.~~ Built (change
    19). The heartbeat for heavy work already came from change 10.
-4. The Welcome back and proactive-card widgets.
+4. ~~The Welcome back and proactive-card widgets.~~ Built (change 19), with the greeting under the
+   Overseer.
 5. The voice.
 6. Reduce Motion throughout.
 

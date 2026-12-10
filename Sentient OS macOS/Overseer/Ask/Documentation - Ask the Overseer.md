@@ -6,7 +6,7 @@ Sidekick's `CommandCoordinator` and its one `SidekickConversation`.
 
 Built so far: step 1 (the Starchart opens first), step 2 (the chat box and the full
 conversation) and step 3 (replies under the Overseer, the talking flashes; the heartbeat was already
-there). Still to come, in order: the Welcome back and proactive-card widgets in the box; a voice; Reduce Motion throughout. See
+there) and step 4 (the widgets). Still to come, in order: the Welcome back and proactive-card widgets in the box; a voice; Reduce Motion throughout. See
 `Overseer OS.md`, change 19 and Planned.
 
 ## The front door (`OverseerFrontDoor.swift`)
@@ -152,6 +152,31 @@ Measured (one display, Claude): a quick reply 3.6 s from send (2.8 s in `claude 
 `controlActiveState` is neither `.key` nor `.active`. Liquid glass in an inactive window is drawn
 lighter and without its tint; the layer keeps the box its usual dark shade.
 
+## Widgets (`OverseerWidgets.swift`)
+
+A row inside the box's glass, between the conversation and the field, shown while
+`showsWidgets` (the draft is empty, no recovery question is pending, and
+`OverseerWidgets.hasAny`). It's removed, not hidden, when folded (`Motion.widgets`, a spring of
+0.3 s), since its `ScrollView` is an AppKit view.
+
+- **Data.** `SessionRecorder.shared.briefing` and Home's `ForYouModel`
+  (`appState.sidekickPresentation.cards`, passed in by KnowledgeView). The box's `onAppear` sets
+  `cards.coordinator`, `run.proactiveCards` and calls `cards.ensureVisit(deck:)` with the
+  `BriefingDeck.key` setting, as HomeView does; both are idempotent, so Home and the box share
+  one deal. `OverseerWidgets.shown` keeps real cards (`action != nil`) that are dealt, not
+  flying and not sealed.
+- **Welcome back.** A chip with `SessionMemory.duration` and `briefing.count`, opening Home's own
+  `WelcomeBackPanel` in a popover.
+- **Cards.** A chip with the card's accent and title (a spinner while working, a check when done),
+  and an × (`cards.dismiss`). The popover `CardPanel` shows the kicker, title, body and the draft
+  (`action.preparedContent`): rendered with `MarkdownView` when it looks like Markdown, monospaced
+  for plans, plain otherwise. Its buttons are the card's `offer` (`cards.run`, which submits
+  through Sidekick exactly as Home does, disabled while a run is going), Edit in classic view
+  (`MainNavigation.show(.home)`) and Not now.
+- **Greeting.** `OverseerGreeting.greetIfNew` says a templated line once per `briefing.away.from`,
+  when the box is presented in the key window, the conversation is closed and nothing is running.
+  It's called on appear, on a new briefing, and when the window becomes active.
+
 ## Verification
 
 - `Scripts/overseer_deploy.sh`, then check that the app opens to the Starchart, Classic view goes
@@ -162,5 +187,7 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
 - `Scripts/test_overseer_ask.py`: the reply timing, the quick path's routing and answer checks,
   plus source checks that nothing of the box or
   the reply line covers the sky's clicks.
+- Come back after 30 minutes away: the Welcome back chip and greeting appear. Open a card: its
+  draft shows before anything is sent; × or Not now removes it on Home too.
 - Send something short from the box: the conversation stays closed, the reply types out under the
   Overseer letter by letter as it flashes, emoji left out, and it fades 7 s after the last word.
