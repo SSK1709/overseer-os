@@ -24,6 +24,7 @@ struct ProactivePane: View {
     @State private var forgotten = false
     @AppStorage(OverseerFrontDoor.key) private var frontDoor = OverseerFrontDoor.starchart.rawValue
     @AppStorage(Dock.pressKey) private var pressToExpand = false
+    @AppStorage(OverseerVoice.enabledKey) private var speakReplies = true
     @AppStorage(OverseerQuickReply.key) private var quickReplies = true
 
     private var backend: ModelBackend { ModelBackend(rawValue: backendRaw) ?? .chatgpt }
@@ -82,6 +83,11 @@ struct ProactivePane: View {
                     SettingToggleLine(title: "Click to open the box",
                                       sub: "At rest the Starchart's box is a small circle. Off, it opens when you point at it; on, it opens when you click it.",
                                       isOn: $pressToExpand)
+                    SettingToggleLine(title: "Speak replies",
+                                      sub: OverseerVoice.shared.installed
+                                        ? "The Overseer says its replies aloud in your voice model, at the Starchart's volume. Everything runs on this Mac."
+                                        : "Needs a voice model set up on this Mac: run Scripts/overseer_voice/setup.sh with your RVC v2 model. Until then replies are typed only.",
+                                      isOn: $speakReplies)
                     SettingToggleLine(title: "Quick replies",
                                       sub: "Plain conversation in the Starchart's box gets a fast, light answer in about two seconds. Anything that does something still goes to Sidekick as usual.",
                                       isOn: $quickReplies)

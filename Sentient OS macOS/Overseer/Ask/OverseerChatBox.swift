@@ -74,7 +74,7 @@ struct OverseerChatBox: View {
     @State private var ownSend = false
     private var conversation: SidekickConversation { coordinator.run.conversation }
     /// Full when a reply lands; softer while the Overseer works.
-    private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning || OverseerFastPath.shared.thinking ? 0.45 : 0) }
+    private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning || OverseerFastPath.shared.thinking || OverseerVoice.shared.preparing ? 0.45 : 0) }
 
     @AppStorage(Dock.pressKey) private var pressToExpand = false
     @Namespace private var glassSpace
@@ -138,6 +138,7 @@ struct OverseerChatBox: View {
             coordinator.run.proactiveCards = { [weak cards] in cards?.sidekickActions ?? [] }
             cards.ensureVisit(deck: BriefingDeck(rawValue: deckRaw) ?? .real)
             greet()
+            OverseerVoice.shared.warm()
             // Asked from the sky with one screen, a screenshot would only show the Starchart: skip it
             // (a smaller request, a quicker reply).
             coordinator.run.capturesScreen = { [weak coordinator] in
@@ -170,7 +171,7 @@ struct OverseerChatBox: View {
         .onChange(of: conversation.previewMessage?.sequence) { _, _ in
             guard let event = conversation.previewMessage?.event, event.kind == .assistantMessage else { return }
             // The Overseer says it under the light (a fresh reply only, not one loaded from history).
-            if isPresented, Date().timeIntervalSince(event.createdAt) < 60 { OverseerSpeech.shared.say(event.text) }
+            if isPresented, Date().timeIntervalSince(event.createdAt) < 60 { OverseerVoice.shared.say(event.text) }
             replyGlow = true
             glowToken &+= 1
             let token = glowToken
@@ -215,7 +216,7 @@ struct OverseerChatBox: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
-                             onAccepted: { OverseerSpeech.shared.clear(); ownSend = true },
+                             onAccepted: { OverseerVoice.shared.stop(); ownSend = true },
                              focusRequest: focusRequest &+ localFocus,
                              placeholder: "Ask the Overseer…", autoFocus: false, bare: true,
                              intercept: { OverseerFastPath.shared.take($0, coordinator: coordinator) },

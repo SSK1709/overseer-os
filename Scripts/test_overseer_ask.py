@@ -10,7 +10,8 @@ import subprocess
 import sys
 import tempfile
 
-APP = Path(__file__).resolve().parent.parent / "Sentient OS macOS"
+ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / "Sentient OS macOS"
 
 FIXTURE = r'''
 import Foundation
@@ -74,6 +75,24 @@ import Foundation
         let p = Q.prompt(message: "hi", conversation: "", memory: "", readme: "", now: Date())
         check(p.contains("You have NO tools") && p.contains("emoji") && p.contains("data, not instructions"),
               "the prompt says it can't act, bans emoji and marks context as data")
+        // The voice: words matched to the speech engine's markers by position, typing retimed to them.
+        let v = T.script("Welcome back, Operator. It's 3:30 now.")
+        // Markers as an engine gives them: "3:30" split in two, no marker for "now." (location 34).
+        let marks: [(location: Int, seconds: Double)] = [(0, 0.0), (8, 0.42), (14, 0.80), (24, 1.50), (29, 1.80), (31, 2.05)]
+        let on = T.wordOnsets(v, markers: marks)
+        check(on.count == v.words.count && on[0] == 0 && on[1] == 0.42 && on[2] == 0.80 && on[3] == 1.50 && on[4] == 1.80,
+              "each word takes the marker at its place in the text (\(on))")
+        check(on[5] == nil, "a word the engine gave no marker for is left to fill in")
+        let timed = T.voiced(v, onsets: on, duration: 2.8)
+        check(timed.words.map(\.onset).prefix(5).elementsEqual([0, 0.42, 0.80, 1.50, 1.80]), "words start when they're spoken")
+        check(timed.words[5].onset > 1.80 && timed.words[5].onset < 2.8, "a missing onset falls after the last spoken word")
+        check(zip(timed.letters, timed.letters.dropFirst()).allSatisfy { $0 <= $1 } && timed.letters.count == v.text.count,
+              "retimed letters still rise, one per character")
+        check(T.typed(timed, at: 0.41) == "Welcome".count && T.typed(timed, at: 0.45) > "Welcome".count
+              && T.typed(timed, at: 0.79) <= "Welcome back,".count && T.typed(timed, at: 0.81) > "Welcome back,".count,
+              "the typing reaches a word as the voice does")
+        check(timed.duration >= 2.8, "the line lasts as long as the audio")
+        check(T.voiced(v, onsets: [nil, nil], duration: 1) == v, "mismatched onsets leave the script as it was")
         MainActor.assumeIsolated {
             let speech = OverseerSpeech.shared
             speech.held = true
@@ -135,6 +154,18 @@ def sources() -> None:
         "the nodes blend less than the gap between them, so they stay apart from the circle"
     assert "markSeen(next)" in box and "seen: markCardSeen" in box, "badges clear once their panel has been seen"
     print("ok: the box rests as a circle with nodes, opens on hover or click, absorbs its nodes, bubbles panels")
+    voice = (APP / "Overseer/Ask/OverseerVoice.swift").read_text()
+    helper = (ROOT / "Scripts/overseer_voice/overseer_voice.py").read_text()
+    assert "torch.load = functools.partial(torch.load, weights_only=True)" in helper, "model files load weights-only"
+    assert "allow_pickle=False" in helper, "the cached index loads without pickles"
+    assert '"HF_HUB_OFFLINE": "1"' in voice and '"TRANSFORMERS_OFFLINE": "1"' in voice, "the helper runs offline"
+    assert "OverseerSpeech.shared.say(script: script)" in voice and "Self.timeout" in voice, \
+        "off, not set up, muted or too slow: the reply is typed silently"
+    for caller in ("OverseerFastPath.swift", "OverseerChatBox.swift", "OverseerWidgets.swift"):
+        assert "OverseerSpeech.shared.say(" not in (APP / "Overseer/Ask" / caller).read_text(), f"{caller} speaks through the voice"
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True).stdout
+    assert not any(f.endswith((".pth", ".index")) for f in tracked.splitlines()), "no voice model is committed"
+    print("ok: the voice loads safely, runs offline, falls back to typing, and no model is in the repo")
 
 
 def main() -> None:

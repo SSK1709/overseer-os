@@ -251,6 +251,6 @@ enum OverseerGreeting {
     @MainActor static func greetIfNew(_ b: SessionMemory.Briefing?) {
         guard let b, greeted != b.away.from else { return }
         greeted = b.away.from
-        OverseerSpeech.shared.say(text(b))
+        OverseerVoice.shared.say(text(b))
     }
 }

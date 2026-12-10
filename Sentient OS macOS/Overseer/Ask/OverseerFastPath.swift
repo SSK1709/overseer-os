@@ -79,7 +79,7 @@ final class OverseerFastPath {
         } catch {
             // A task started meanwhile (from the notch): still say it, just not in the history.
             Log("Overseer quick reply not recorded (\(error.localizedDescription))")
-            OverseerSpeech.shared.say(reply)
+            OverseerVoice.shared.say(reply)
         }
     }
 

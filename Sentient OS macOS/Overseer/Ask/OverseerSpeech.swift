@@ -117,6 +117,65 @@ nonisolated enum OverseerSpeechTiming {
         return Script(text: text, words: words, letters: letters, duration: duration)
     }
 
+    /// The same script, retimed to a voice: each word starts when it's spoken (`onsets`, one per
+    /// word; nil where the speech engine gave none, filled in between its neighbours) and its
+    /// letters are spread over the time until the next word, so the typing follows the voice.
+    static func voiced(_ s: Script, onsets: [Double?], duration: Double) -> Script {
+        guard onsets.count == s.words.count, !s.words.isEmpty else { return s }
+        let known = onsets.enumerated().compactMap { i, t in t.map { (i, max(0, $0)) } }
+        guard !known.isEmpty else { return s }
+        var times = [Double](repeating: 0, count: onsets.count)
+        for i in times.indices {
+            if let t = onsets[i] { times[i] = max(0, t); continue }
+            let before = known.last { $0.0 < i }, after = known.first { $0.0 > i }
+            switch (before, after) {
+            case let (b?, a?): times[i] = b.1 + (a.1 - b.1) * Double(i - b.0) / Double(a.0 - b.0)
+            case let (b?, nil): times[i] = b.1 + Double(i - b.0) * (baseWord + 0.15)
+            case let (nil, a?): times[i] = max(0, a.1 - Double(a.0 - i) * (baseWord + 0.15))
+            default: break
+            }
+        }
+        for i in times.indices.dropFirst() { times[i] = max(times[i], times[i - 1]) }   // never backwards
+        let end = max(duration, (times.last ?? 0) + baseWord)
+        var words: [Word] = []
+        var letters: [Double] = []
+        letters.reserveCapacity(s.text.count)
+        var start = 0
+        for (i, w) in s.words.enumerated() {
+            words.append(Word(end: w.end, onset: times[i], weight: w.weight))
+            let next = i + 1 < times.count ? times[i + 1] : end
+            // Typed over most of the word's spoken time (a touch ahead of the next word).
+            let span = max(0.04, (next - times[i]) * 0.85)
+            let count = max(1, w.end - start)
+            while letters.count < start { letters.append(times[i]) }
+            for k in 0..<count { letters.append(times[i] + span * Double(k) / Double(count)) }
+            start = w.end
+        }
+        while letters.count < s.text.count { letters.append(letters.last ?? 0) }
+        return Script(text: s.text, words: words, letters: Array(letters.prefix(s.text.count)),
+                      duration: max(end, letters.last ?? 0))
+    }
+
+    /// Each word's start in the audio, from a speech engine's word markers (UTF-16 location in
+    /// `s.text`, seconds). Matched by where they sit in the text, not by count: an engine may split
+    /// "3:30" into several words or say "…" as nothing. Nil for a word with no marker.
+    static func wordOnsets(_ s: Script, markers: [(location: Int, seconds: Double)]) -> [Double?] {
+        let chars = Array(s.text)
+        var utf16: [Int] = []
+        utf16.reserveCapacity(chars.count + 1)
+        var offset = 0
+        for ch in chars { utf16.append(offset); offset += ch.utf16.count }
+        utf16.append(offset)
+        var start = 0
+        return s.words.map { w in
+            var first = start
+            while first < w.end && chars[first].isWhitespace { first += 1 }
+            start = w.end
+            let lo = utf16[min(first, chars.count)], hi = utf16[min(w.end, chars.count)]
+            return markers.first { $0.location >= lo && $0.location < max(hi, lo + 1) }?.seconds
+        }
+    }
+
     /// How many characters are typed `elapsed` seconds in.
     static func typed(_ s: Script, at elapsed: Double) -> Int {
         guard elapsed >= 0 else { return 0 }
@@ -175,7 +234,11 @@ final class OverseerSpeech {
 
     /// Say a reply: typed under the Overseer from now.
     func say(_ markdown: String, now: Date = Date()) {
-        let s = OverseerSpeechTiming.script(markdown)
+        say(script: OverseerSpeechTiming.script(markdown), now: now)
+    }
+
+    /// Say a prepared script (OverseerVoice passes one retimed to its audio).
+    func say(script s: OverseerSpeechTiming.Script, now: Date = Date()) {
         guard !s.words.isEmpty else { return }
         still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         script = s
