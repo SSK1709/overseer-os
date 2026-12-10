@@ -277,7 +277,8 @@ struct SkyRenderer {
                                     graph: SkyGraph, sim: StarchartOrbits,
                                     reveal: Double, focusSet: Set<Int>, zf: CGFloat) {
         guard reveal > 0.01 else { return }
-        let dim = 1 - 0.55 * model.focusBlend
+        // A spotlight (Show on map, Sidekick) dims the other threads harder than hovering does.
+        let dim = 1 - max(0.55 * model.focusBlend, model.focusIndex == nil ? 0.8 * model.spotlightBlend : 0)
         let root = graph.rootIndex
         let horizon = horizonRadius(zoom: model.camera.zoom)
         let fadeLength = threadFadeStart(zoom: model.camera.zoom) - horizon
@@ -359,7 +360,7 @@ struct SkyRenderer {
                 ctx.stroke(p, with: shading, lineWidth: 1.3)
             }
         }
-        if let f = model.focusIndex { ignite(f, intensity: model.focusBlend * reveal) }
+        if let f = model.focusIndex { ignite(f, intensity: model.hoverBlend * reveal) }
         if let h = model.highlightIndex, h != model.focusIndex,
            model.glow.indices.contains(h) {
             ignite(h, intensity: model.glow[h] * 0.7 * reveal)
@@ -457,10 +458,14 @@ struct SkyRenderer {
             let beat = n.needsAttention ? pow(0.5 + 0.5 * cos(attentionPhase(t) * 2 * .pi), 2) : 0
             var g = max(model.glow.indices.contains(i) ? model.glow[i] : 0, 0.75 * beat)
             if n.kind == .obelisk { g = max(g, model.birthGlow(t)) }       // glowing as a new agent forms
-            let dim = ((focusSet.isEmpty || focusSet.contains(i)) ? 1.0 : 1.0 - 0.62 * model.focusBlend)
+            // A spotlight lights its notes much brighter and dims every other body much further.
+            let spotlit = model.spotlightSet.contains(i)
+            let spotDim = !model.spotlightSet.isEmpty && !spotlit && model.focusIndex == nil ? 0.88 * model.spotlightBlend : 0
+            let focusDim = (focusSet.isEmpty || focusSet.contains(i)) ? 0 : 0.62 * model.focusBlend
+            let dim = (1 - max(focusDim, spotDim))
                 * systemVisibility(i, model: model) * (n.kind == .agent ? model.birthReveal(n.url, t: t) : 1)
             let twinkle = 0.94 + 0.06 * sin(t * n.twinkleSpeed + n.twinklePhase)
-            let bright = twinkle * dim * starReveal
+            let bright = twinkle * dim * starReveal * (spotlit ? 1 + 0.9 * model.spotlightBlend : 1)
             let systemIndex = model.system(of: i)
             // Up close, the open system's bodies grow; its planets become hexagons, its star sharpens.
             let close = model.shownSystem != nil && systemIndex == model.shownSystem ? model.systemBlend : 0

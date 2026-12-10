@@ -363,7 +363,7 @@ struct NightSkyView: View {
                 }
                 if insightsOpen {
                     KnowledgeInsightsPanel(onOpen: { url in insightsOpen = false; model.willOpen(); onOpen(url) },
-                                           onShow: { urls in insightsOpen = false; model.spotlight(urls) },
+                                           onShow: { urls in insightsOpen = false; model.spotlight(urls, hold: NightSkyModel.insightSpotlightHold) },
                                            onClose: { insightsOpen = false })
                         .transition(.quickNotesUnfold)
                 }

@@ -89,6 +89,9 @@ final class NightSkyModel: ObservableObject {
     private(set) var focusIndex: Int?          // outlives hover until the blend fades out
     private(set) var focusNeighbors: Set<Int> = []
     private(set) var focusBlend: Double = 0    // global dim-the-rest amount
+    /// The hovered body's own light (0…1): its threads ignite with it. Separate from focusBlend, so
+    /// a spotlight dimming the sky doesn't keep a body you hovered earlier lit.
+    private(set) var hoverBlend: Double = 0
     /// The solar system under the pointer in the galaxy view (its rings and name light up).
     private(set) var hoveredSystem: Int?
     private(set) var hoveredSystemBlend: Double = 0
@@ -99,12 +102,15 @@ final class NightSkyModel: ObservableObject {
     private(set) var highlightIndex: Int?
     private var highlightBlend: Double = 0
 
-    // The Overseer spotlight: notes Sidekick asked to show, lit and labelled for ~30 s.
+    // The Overseer spotlight: notes Sidekick asked to show, lit and labelled for ~30 s; notes an
+    // insight's Show on map points at, for 3 s.
     private var spotlightURLs: [URL] = []
     private var spotlightUntil: Date?
     private(set) var spotlightSet: Set<Int> = []
-    private var spotlightBlend: Double = 0
-    private static let spotlightHold: TimeInterval = 30
+    private(set) var spotlightBlend: Double = 0
+    static let spotlightHold: TimeInterval = 30
+    /// Show on map: lit for this long, then the 2.6 s fade, about 3 s in all.
+    static let insightSpotlightHold: TimeInterval = 0.4
 
     // Notes that need the user (AI changes waiting for review): they pulse.
     private var attentionURLs: Set<URL> = []
@@ -467,9 +473,10 @@ final class NightSkyModel: ObservableObject {
             spotlightBlend = spotlightSet.isEmpty ? 0 : 1
             for i in glow.indices {
                 let hover: Double = i == hoverIndex ? 1 : (hoverIndex != nil && focusNeighbors.contains(i) ? 0.75 : 0)
-                glow[i] = max(hover, i == highlightIndex ? highlightBlend : 0, spotlightSet.contains(i) ? 0.9 : 0)
+                glow[i] = max(hover, i == highlightIndex ? highlightBlend : 0, spotlightSet.contains(i) ? 1 : 0)
             }
             focusBlend = hoverIndex == nil ? spotlightBlend : 1
+            hoverBlend = hoverIndex == nil ? 0 : 1
             if hoverIndex == nil { focusIndex = nil; focusNeighbors = [] }
             pulses = []; lastTick = nil; waves = []; waveUniform = [-1, 0, -1, 0]; holeBeat = 0
             dissolves = []
@@ -525,12 +532,14 @@ final class NightSkyModel: ObservableObject {
             if i == hoverIndex { target = 1 }
             else if hoverIndex != nil && focusNeighbors.contains(i) { target = 0.75 }
             if i == highlightIndex { target = max(target, highlightBlend) }
-            if spotlightSet.contains(i) { target = max(target, 0.9 * spotlightBlend) }
+            if spotlightSet.contains(i) { target = max(target, spotlightBlend) }
             glow[i] += (target - glow[i]) * rate
         }
         let globalTarget: Double = hoverIndex != nil ? 1 : spotlightBlend
         focusBlend += (globalTarget - focusBlend) * rate
-        if hoverIndex == nil && focusBlend < 0.02 { focusIndex = nil; focusNeighbors = [] }
+        hoverBlend += ((hoverIndex != nil ? 1 : 0) - hoverBlend) * rate
+        // The hovered body lets go once its own light has faded, whatever the spotlight is doing.
+        if hoverIndex == nil && hoverBlend < 0.02 { focusIndex = nil; focusNeighbors = [] }
 
         // The hovered solar system's rings fade in and out.
         if let h = hoveredSystem, focusedSystem == nil {
@@ -1152,11 +1161,11 @@ final class NightSkyModel: ObservableObject {
     /// Light these notes (and dim the rest) for a while, labelled, so the user can find them.
     /// Notes not in the current graph are matched when the next graph loads. Spotlit notes may be
     /// in any solar system, so an open one closes first.
-    func spotlight(_ urls: [URL]) {
+    func spotlight(_ urls: [URL], hold: TimeInterval = spotlightHold) {
         guard !urls.isEmpty else { return }
         if focusedSystem != nil { leaveSystem() }
         spotlightURLs = urls
-        spotlightUntil = Date().addingTimeInterval(Self.spotlightHold)
+        spotlightUntil = Date().addingTimeInterval(hold)
         resolveSpotlight()
         redrawIfStatic()
     }
@@ -1371,6 +1380,7 @@ final class NightSkyModel: ObservableObject {
             m.focusIndex = h
             m.focusNeighbors = Set(g.adjacency[h])
             m.focusBlend = 1
+            m.hoverBlend = 1
             m.glow[h] = 1
             for n in g.adjacency[h] { m.glow[n] = 0.75 }
         }
@@ -1384,5 +1394,6 @@ final class NightSkyModel: ObservableObject {
         focusIndex = nil
         focusNeighbors = []
         focusBlend = 0
+        hoverBlend = 0
     }
 }
