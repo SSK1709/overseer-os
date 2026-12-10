@@ -786,17 +786,45 @@ without leaving the sky.
 - **Short replies:** typed out word by word under the light. They fade after 7 seconds if you don't
   answer.
 - **A full chat:** a tab opens above the box for the whole conversation.
+- **Widgets inside the box.** Small widgets sit just above the text field, and fold away while you
+  type:
+  - **Welcome back:** when you return, a widget reads "Welcome back · away 2 h · 3 things changed".
+    It opens into where you left off and what changed, with the same Open, Review and Reopen buttons
+    as change 15, while the Overseer greets you under the light.
+  - **Proactive cards:** Sentient OS's suggestions (an overdue reply, a renewal, your finals plan)
+    appear as compact widgets, each with its own actions. Several scroll side by side, and each can
+    be dismissed.
 - **Heavy work** (agents, commands, the notch's Sidekick) shows the heartbeat from change 10.
 - **Plain conversation** makes the light flash and swell in time with the words.
 - **A voice:** replies can be spoken.
 
 **Why.** To make Sentient feel like a productive companion, not an efficiency maximizer: something
 you talk with, that shows it's listening and thinking, rather than a tool that just processes
-requests. To get there, the Starchart becomes Sentient's main screen and the current home screen is
-retired. It is **one assistant with two faces**: the Overseer is Sidekick, with the same memory,
-actions, agents and conversation, drawn in the sky instead of the notch. Quick questions take a
-fast conversational path; anything that needs tools takes Sidekick's full path. It's built as a
-front end on Sidekick's existing interface, not as a second assistant.
+requests. You meet a companion somewhere with a presence, so the Starchart becomes what Sentient
+opens to. It is **one assistant with two faces**: the Overseer is Sidekick, with the same memory,
+actions, agents and conversation, drawn in the sky instead of the notch. Quick questions take a fast
+conversational path; anything that needs tools takes Sidekick's full path. It's built as a front end
+on Sidekick's existing interface, not as a second assistant.
+
+**Home stays, in the background.** The current home screen isn't deleted. It becomes the classic
+view, a button away, and a setting chooses which one Sentient opens to. There are three reasons:
+- **It's Sentient OS's own code.** Hiding it lets updates merge cleanly. Deleting it would make
+  every update fight the deletion.
+- **It's a plain, non-visual way in.** The galaxy shouldn't be the only one (see recommended change
+  6).
+- **It's light on battery.** It costs far less to keep open than the Starchart.
+
+The widgets read the same data Home does, so the two always agree: dismissing a card in one
+dismisses it in both. After living with the Starchart as the front door for a couple of weeks,
+removing Home can be decided on what's actually still used there.
+
+**In order:**
+1. The Starchart opens first, with a Home button and the setting.
+2. The chat box, going through Sidekick, and the full-chat tab.
+3. Replies under the light, the heartbeat for heavy work, the talking flashes.
+4. The Welcome back and proactive-card widgets.
+5. The voice.
+6. Reduce Motion throughout.
 
 **A note on voices.** The voice is a voice-conversion model (RVC) applied after ordinary
 text-to-speech. A character's voice from a game is fine for personal use, but no voice model is
