@@ -55,15 +55,17 @@ nonisolated enum KnowledgeActions {
 
     static let openReview = OverseerAction(
         name: "overseer_open_review", risk: .interface,
-        summary: "Open Sentient's Review window: every note the nightly update created, changed or deleted that the user has not reviewed, with the changes and Keep / Revert buttons for the user to press. Use when the user wants to review or check what the AI changed. Changes nothing on disk; never keep or revert on the user's behalf.",
+        summary: "Open Sentient's Review window: every note the nightly update created, changed or deleted that the user has not reviewed, with the changes and Keep / Revert buttons for the user to press, plus fixes proposed from Insights with Apply / Dismiss. Use when the user wants to review or check what the AI changed. Changes nothing on disk; never keep or revert on the user's behalf.",
         properties: { [:] },
         required: [],
         perform: { data, context in
             _ = try OverseerArguments(data, allowed: [])
             let pending = context.chronicle.pendingReviews()
             await context.ui.showReview()
+            let fixes = InsightFixes.current(root: context.root)
             return try OverseerJSON.encode(["displayed": true, "awaiting_review": pending.count,
-                                            "notes": pending.prefix(20).map { ["path": $0.path, "change": $0.kind.rawValue] }])
+                                            "notes": pending.prefix(20).map { ["path": $0.path, "change": $0.kind.rawValue] },
+                                            "proposed_fixes": fixes.prefix(20).map { ["fix": $0.title, "summary": $0.summary] }])
         })
 
     static let insights = OverseerAction(

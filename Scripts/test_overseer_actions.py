@@ -437,7 +437,7 @@ with tempfile.TemporaryDirectory(prefix="sentient-overseer-") as directory:
     executable = directory / "tests"
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", "-default-isolation", "MainActor", str(source),
                     str(APP / "Overseer/Actions/OverseerAction.swift"), str(APP / "Overseer/Actions/KnowledgeActions.swift"),
-                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/OverseerContext.swift"),
+                    str(APP / "Overseer/Actions/OverseerActionRegistry.swift"), str(APP / "Views/Knowledge/QuickNotes/QuickNotes.swift"), str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/Insights/InsightFixes.swift"), str(APP / "Overseer/OverseerContext.swift"),
                     str(APP / "Overseer/Actions/SessionActions.swift"), str(APP / "Overseer/Sessions/SessionMemory.swift"),
                     str(APP / "Overseer/Actions/WorkspaceActions.swift"), str(APP / "Overseer/Workspaces/Workspaces.swift"),
                     str(APP / "Overseer/KnowledgeEdits.swift"), str(APP / "Overseer/Palette/OverseerPalette.swift"),

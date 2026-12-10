@@ -5,8 +5,9 @@
 //  The Insights drop-down under the Starchart's Quick Notes capsule: what Sentient noticed reading
 //  the whole knowledge base (KnowledgeInsights). Missing links (Link writes `Related: [[…]]` as a
 //  recorded change, with Undo), possible duplicates and facts that may be out of date (open the
-//  notes), emerging topics (light their notes in the sky). Every suggestion can be dismissed for
-//  good. Refresh reads the knowledge base again behind the agents' lock.
+//  notes, or Propose a merge / fix: InsightFixes writes one, and it waits in Review until applied),
+//  emerging topics (light their notes in the sky). Every suggestion can be dismissed for good.
+//  Refresh reads the knowledge base again behind the agents' lock.
 //  Doc: Overseer/Insights/Documentation - Knowledge Insights.md
 //
 
@@ -20,6 +21,8 @@ struct KnowledgeInsightsPanel: View {
     @State private var insights: KnowledgeInsights.Insights?
     @State private var lastLink: KnowledgeEdits.Link?
     @State private var message: String?
+    /// Insights with a fix waiting in Review.
+    @State private var proposed: Set<String> = []
     private var root: URL { VaultGenerator.vaultRoot }
     private let amber = Color(red: 1, green: 0.74, blue: 0.32)
 
@@ -171,7 +174,10 @@ struct KnowledgeInsightsPanel: View {
             why(s.why)
             actions(dismiss: s.key) {
                 Button { onOpen(root.appendingPathComponent(s.note)) } label: { Label("Open", systemImage: "doc.plaintext") }
+                fixButton(InsightFixes.request(s), label: "Propose fix",
+                          help: "Have the AI rewrite this note with the fact corrected or marked as past. Nothing changes until you apply it in Review.")
             }
+            fixStatus(s.key)
         }
     }
 
@@ -185,7 +191,35 @@ struct KnowledgeInsightsPanel: View {
             why(d.why)
             actions(dismiss: d.key) {
                 Button { onShow([d.a, d.b].map(root.appendingPathComponent)) } label: { Label("Show both", systemImage: "scope") }
+                fixButton(InsightFixes.request(d), label: "Propose merge",
+                          help: "Have the AI write one note from both; links to the other are repointed and it moves to the Trash. Nothing changes until you apply it in Review.")
             }
+            fixStatus(d.key)
+        }
+    }
+
+    /// Propose a fix; once one is waiting, open Review instead.
+    @ViewBuilder
+    private func fixButton(_ request: InsightFixes.Request, label: String, help: String) -> some View {
+        if proposed.contains(request.key) {
+            Button { onClose(); OverseerStage.shared.showReview() } label: { Label("Review fix", systemImage: "checklist") }
+                .help("The proposed fix is waiting in Review")
+        } else if AgentScheduler.shared.fixing.contains(request.key) {
+            HStack(spacing: 5) {
+                ProgressView().controlSize(.mini)
+                Text("Writing…").foregroundStyle(Theme.Ink.label)
+            }
+            .help("Waits for any agent or Sidekick task to finish, then writes the fix")
+        } else {
+            Button { AgentScheduler.shared.proposeFix(request) } label: { Label(label, systemImage: "wand.and.stars") }
+                .help(help)
+        }
+    }
+
+    @ViewBuilder
+    private func fixStatus(_ key: String) -> some View {
+        if let failed = AgentScheduler.shared.fixFailed[key] {
+            Text(failed).font(.system(size: 11)).foregroundStyle(amber.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -206,7 +240,11 @@ struct KnowledgeInsightsPanel: View {
 
     private func reload() async {
         let root = self.root
-        insights = await Task.detached(priority: .utility) { KnowledgeInsights.current(root: root) }.value
+        let (found, fixes) = await Task.detached(priority: .utility) {
+            (KnowledgeInsights.current(root: root), InsightFixes.current(root: root))
+        }.value
+        insights = found
+        proposed = Set(fixes.map(\.id))
     }
 
     private func dismiss(_ key: String) {

@@ -384,7 +384,7 @@ final class CommandCoordinator {
         paletteWorkspaces = WorkspaceManager.shared.workspaces.map { .init(id: $0.id, name: $0.name, detail: $0.detail) }
         Task { [weak self] in
             let (notes, pending) = await Task.detached(priority: .userInitiated) {
-                (OverseerNotes.list(root: root), Chronicle.shared.pendingReviews().count)
+                (OverseerNotes.list(root: root), Chronicle.shared.pendingReviews().count + InsightFixes.current(root: root).count)
             }.value
             guard let self else { return }
             self.paletteNotes = notes

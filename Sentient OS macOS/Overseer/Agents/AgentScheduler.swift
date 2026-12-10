@@ -63,6 +63,11 @@ import Observation
     /// Knowledge insights' last attempt, and a Refresh waiting for the lock.
     @ObservationIgnored private var insightsAttempt: (String, Date)?
     @ObservationIgnored private var insightsForced = false
+    /// Fixes the user asked Insights to propose, waiting for the lock (InsightFixes).
+    @ObservationIgnored private var fixQueue: [InsightFixes.Request] = []
+    /// Insights whose fix is waiting or being written, and why the last try failed, by insight key.
+    private(set) var fixing: Set<String> = []
+    private(set) var fixFailed: [String: String] = [:]
 
     private var root: URL { VaultGenerator.vaultRoot }
 
@@ -132,6 +137,7 @@ import Observation
                 $0.since = now
             }
         }
+        if writeFixIfQueued() { return }
         for c in all {
             switch registry.due(c, now: now) {
             case .run: launch(c, asked: false); return
@@ -232,6 +238,58 @@ import Observation
             self.changed()
             self.tick()
         }
+    }
+
+    // MARK: Fixes proposed from insights
+
+    /// Ask for a fix to an insight (a stale fact, two duplicate notes): written as soon as the lock
+    /// is free, ahead of scheduled agents, and kept as a proposal for the Review sheet.
+    func proposeFix(_ request: InsightFixes.Request) {
+        guard !fixing.contains(request.key) else { return }
+        fixing.insert(request.key)
+        fixFailed[request.key] = nil
+        fixQueue.append(request)
+        changed()
+        tick()
+    }
+
+    private func writeFixIfQueued() -> Bool {
+        guard running == nil, !fixQueue.isEmpty else { return false }
+        let request = fixQueue.removeFirst()
+        let root = self.root
+        let texts = request.notes.compactMap { try? String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
+        guard texts.count == request.notes.count, texts.allSatisfy({ $0.count <= InsightFixes.maxNoteChars }) else {
+            fail(request.key, texts.count == request.notes.count ? "That note is too long to fix this way." : "The note is gone.")
+            return false
+        }
+        running = InsightFixes.title
+        Log("Agents: writing a fix proposed from insights (\(request.kind.rawValue))")
+        changed()
+        task = Task { [weak self] in
+            let others = request.kind == .merge
+                ? await Task.detached(priority: .utility) { InsightFixes.otherNotes(root: root, except: request.notes) }.value : []
+            let model = AgentRunner.Request(prompt: InsightFixes.prompt(request, texts: texts, now: Date()),
+                                            schema: InsightFixes.schema, web: false, root: root, timeout: 600)
+            var proposal: InsightFixes.Proposal?
+            if let raw = try? await AgentScheduler.callModel(model, feature: "insight-fix") {
+                proposal = InsightFixes.parse(raw, request: request, texts: texts, others: others, now: Date())
+            }
+            if let proposal { InsightFixes.save(proposal) }
+            Log("Agents: insight fix \(proposal == nil ? "failed" : "proposed, \(proposal!.changes.count) note(s)")")
+            guard let self else { return }
+            self.running = nil
+            self.task = nil
+            if proposal == nil { self.fail(request.key, "Couldn't write a fix. Try again, or open the note.") }
+            else { self.fixing.remove(request.key); self.changed() }
+            self.tick()
+        }
+        return true
+    }
+
+    private func fail(_ key: String, _ why: String) {
+        fixing.remove(key)
+        fixFailed[key] = why
+        changed()
     }
 
     /// The Insights drop-down's Refresh: read the knowledge base again as soon as the lock is free.

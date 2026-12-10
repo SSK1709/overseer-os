@@ -29,6 +29,7 @@ nonisolated final class Chronicle: @unchecked Sendable {
         case outside     // found changed when Sentient looked (another editor, Finder, a sync tool)
         case restore     // the user restored an earlier version from History
         case agent       // Sidekick changed a note through an Overseer action
+        case insight     // the user applied a fix proposed from Knowledge insights (InsightFixes)
     }
 
     struct Version: Sendable, Identifiable, Hashable {

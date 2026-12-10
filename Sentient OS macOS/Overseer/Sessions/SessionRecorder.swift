@@ -175,7 +175,7 @@ final class SessionRecorder {
         inputs.changes = chronicle.events(since: since).map {
             SessionMemory.Change(at: $0.at, path: $0.path, kind: $0.kind.rawValue, by: $0.reason?.rawValue)
         }
-        inputs.reviewsWaiting = chronicle.pendingReviews().count
+        inputs.reviewsWaiting = chronicle.pendingReviews().count + InsightFixes.current(root: root).count
         for contract in OverseerAgentRegistry.contracts(root: root) {
             let state = OverseerAgentRegistry.shared.state(contract.name)
             if let at = state.lastRun {

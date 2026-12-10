@@ -197,6 +197,7 @@ struct WelcomeBackPanel: View {
         switch by {
         case "ai": "moon.stars"
         case "agent": "sparkle"
+        case "insight": "wand.and.stars"
         case "editor": "square.and.pencil"
         case "restore": "clock.arrow.circlepath"
         default: "arrow.triangle.2.circlepath"

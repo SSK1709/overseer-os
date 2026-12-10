@@ -286,9 +286,12 @@ struct KnowledgeView: View {
         let v = KnowledgeVault.load()
         vault = v
         loaded = true
-        let paths = await Task.detached(priority: .utility) { Chronicle.shared.pendingReviews().map(\.path) }.value
-        pendingReviews = paths.count
-        reviewURLs = v.map { root in Set(paths.map { root.root.appendingPathComponent($0) }) } ?? []
+        let vaultRoot = v?.root ?? VaultGenerator.vaultRoot
+        let (paths, fixes) = await Task.detached(priority: .utility) {
+            (Chronicle.shared.pendingReviews().map(\.path), InsightFixes.current(root: vaultRoot).map(\.subject))
+        }.value
+        pendingReviews = paths.count + fixes.count
+        reviewURLs = v.map { root in Set((paths + fixes).map { root.root.appendingPathComponent($0) }) } ?? []
         let enabled = await MirrorClient.shared.isEnabled
         guard !Task.isCancelled else { return }
         mirrorEnabled = enabled
@@ -825,7 +828,7 @@ struct KnowledgeView: View {
                     Label("Review \(pendingReviews) AI change\(pendingReviews == 1 ? "" : "s")", systemImage: "checklist")
                 }
                 .labelStyle(.titleAndIcon)
-                .help("See what the nightly update changed in your notes, and keep or revert each change")
+                .help("See what the nightly update changed in your notes, and keep or revert each change; fixes proposed from Insights wait here too")
             }
             Button { showAIConnections = true } label: {
                 Label("Use with your AIs", systemImage: "link")

@@ -7,7 +7,9 @@
 //  back the text from just before that update (or brings back a deleted note, or moves a new one
 //  to the Trash), refused if the note changed since. Both are recorded in the Chronicle, so a
 //  revert can itself be undone from the note's History.
-//  Data: Chronicle/Chronicle.swift (pendingReviews, accept, revert)
+//  Above them, fixes proposed from Knowledge insights (InsightFixes): nothing is written until
+//  Apply, which records every change as one ("Fix from Insights" in History); Dismiss drops it.
+//  Data: Chronicle/Chronicle.swift (pendingReviews, accept, revert), Overseer/Insights/InsightFixes.swift
 //  Doc: Chronicle/Documentation - Chronicle (Knowledge History).md
 //
 
@@ -21,6 +23,9 @@ struct AIReviewView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var items: [Chronicle.ReviewItem] = []
+    @State private var proposals: [InsightFixes.Proposal] = []
+    @State private var fixSections: [FixSection] = []
+    private let violet = Color(red: 0.70, green: 0.58, blue: 1.0)
     @State private var loaded = false
     @State private var selected: String?
     @State private var lines: [LineDiff.Line] = []
@@ -29,6 +34,15 @@ struct AIReviewView: View {
     @State private var message: String?
 
     private var selectedItem: Chronicle.ReviewItem? { items.first { $0.id == selected } }
+    private var selectedProposal: InsightFixes.Proposal? { proposals.first { Self.fixID($0) == selected } }
+    private static func fixID(_ p: InsightFixes.Proposal) -> String { "fix\u{1F}" + p.id }
+
+    struct FixSection: Identifiable {
+        let path: String
+        let kind: InsightFixes.Change.Kind
+        let lines: [LineDiff.Line]
+        var id: String { path }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,7 +50,7 @@ struct AIReviewView: View {
             Rectangle().fill(Theme.stroke).frame(height: 1)
             if !loaded {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if items.isEmpty {
+            } else if items.isEmpty && proposals.isEmpty {
                 emptyState
             } else {
                 HStack(spacing: 0) {
@@ -67,8 +81,7 @@ struct AIReviewView: View {
             Image(systemName: "checklist").foregroundStyle(Theme.knowledgeAccent)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Review AI changes").font(.system(size: 19, weight: .semibold, design: .serif)).foregroundStyle(.white)
-                Text(items.isEmpty ? "Nothing waiting" : (items.count == 1 ? "1 note changed by the nightly update"
-                                                           : "\(items.count) notes changed by the nightly update"))
+                Text(subtitle)
                     .font(.system(size: 12)).foregroundStyle(Theme.secondary)
             }
             Spacer()
@@ -82,9 +95,34 @@ struct AIReviewView: View {
         .padding(.horizontal, 20).padding(.vertical, 14)
     }
 
+    private var subtitle: String {
+        var parts: [String] = []
+        if !proposals.isEmpty { parts.append(proposals.count == 1 ? "1 proposed fix" : "\(proposals.count) proposed fixes") }
+        if !items.isEmpty { parts.append(items.count == 1 ? "1 note changed by the nightly update" : "\(items.count) notes changed by the nightly update") }
+        return parts.isEmpty ? "Nothing waiting" : parts.joined(separator: " · ")
+    }
+
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(proposals) { proposal in
+                    Button { select(proposal) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(proposal.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                                proposedBadge
+                            }
+                            Text(fixLine(proposal)).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(RoundedRectangle(cornerRadius: 8)
+                            .fill(selected == Self.fixID(proposal) ? Theme.knowledgeAccent.opacity(0.14) : .clear))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                }
                 ForEach(items) { item in
                     Button { select(item) } label: {
                         VStack(alignment: .leading, spacing: 3) {
@@ -112,7 +150,9 @@ struct AIReviewView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let item = selectedItem {
+        if let proposal = selectedProposal {
+            proposalDetail(proposal)
+        } else if let item = selectedItem {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -145,11 +185,68 @@ struct AIReviewView: View {
         }
     }
 
+    private func proposalDetail(_ proposal: InsightFixes.Proposal) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(proposal.title).font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(proposal.summary).font(.system(size: 12)).foregroundStyle(Theme.Ink.bright)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Why: " + proposal.why).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button { Task { await dismissFix(proposal) } } label: { Label("Dismiss", systemImage: "xmark") }
+                    .disabled(working)
+                    .help("Throw this fix away; your notes stay as they are")
+                Button { Task { await apply(proposal) } } label: { Label("Apply", systemImage: "checkmark") }
+                    .disabled(working)
+                    .keyboardShortcut(.defaultAction)
+                    .help("Write these changes. They're recorded, so the note's History can undo them.")
+            }
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            Rectangle().fill(Theme.stroke).frame(height: 1)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(fixSections) { section in
+                        Text(sectionTitle(section)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+                            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 4)
+                        ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in row(line) }
+                    }
+                }
+                .padding(.bottom, 10)
+                .textSelection(.enabled)
+            }
+        }
+    }
+
+    private var proposedBadge: some View {
+        Text("Proposed fix").font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Capsule().fill(violet.opacity(0.18)))
+            .foregroundStyle(violet)
+    }
+
+    private func fixLine(_ p: InsightFixes.Proposal) -> String {
+        let others = p.changes.filter { $0.kind == .relink }.count
+        let more = others == 0 ? "" : " · links in \(others) other note\(others == 1 ? "" : "s")"
+        return "From Insights · " + p.created.formatted(date: .abbreviated, time: .shortened) + more
+    }
+
+    private func sectionTitle(_ s: FixSection) -> String {
+        let counts = LineDiff.counts(s.lines)
+        return switch s.kind {
+        case .rewrite: "\(s.path) · \(counts.added) added, \(counts.removed) removed"
+        case .relink: "\(s.path) · its links point to the merged note"
+        case .trash: "\(s.path) · moves to the Trash (the Derelict can bring it back)"
+        }
+    }
+
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "checkmark.circle").font(.system(size: 28)).foregroundStyle(Theme.knowledgeAccent)
             Text("All caught up").font(.system(size: 16, weight: .semibold))
-            Text("When the nightly update changes your notes, the changes wait here for you to keep or revert.")
+            Text("When the nightly update changes your notes, the changes wait here for you to keep or revert. Fixes you ask Insights to propose wait here too.")
                 .font(.system(size: 13)).foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 380)
         }
@@ -238,10 +335,72 @@ struct AIReviewView: View {
     // MARK: Actions
 
     private func load() async {
-        let found = await Task.detached(priority: .userInitiated) { Chronicle.shared.pendingReviews() }.value
+        let root = root
+        let (found, fixes) = await Task.detached(priority: .userInitiated) {
+            (Chronicle.shared.pendingReviews(), InsightFixes.current(root: root))
+        }.value
         items = found
+        proposals = fixes
         loaded = true
-        if let next = found.first(where: { $0.id == selected }) ?? found.first { select(next) } else { selected = nil }
+        if let next = fixes.first(where: { Self.fixID($0) == selected }) { select(next) }
+        else if let next = found.first(where: { $0.id == selected }) { select(next) }
+        else if let first = fixes.first { select(first) }
+        else if let first = found.first { select(first) }
+        else { selected = nil }
+    }
+
+    private func select(_ proposal: InsightFixes.Proposal) {
+        let id = Self.fixID(proposal)
+        selected = id
+        fixSections = []
+        let root = root
+        Task {
+            let computed = await Task.detached(priority: .userInitiated) { () -> [FixSection] in
+                proposal.changes.map { change in
+                    let now = (try? String(contentsOf: root.appendingPathComponent(change.path), encoding: .utf8)) ?? ""
+                    return FixSection(path: change.path, kind: change.kind, lines: LineDiff.lines(from: now, to: change.text ?? ""))
+                }
+            }.value
+            if selected == id { fixSections = computed }
+        }
+    }
+
+    private func apply(_ proposal: InsightFixes.Proposal) async {
+        working = true
+        let root = root
+        let outcome = await Task.detached(priority: .userInitiated) { () -> Result<InsightFixes.Outcome, Error> in
+            Result { try InsightFixes.apply(proposal, root: root, chronicle: .shared) }
+        }.value
+        working = false
+        switch outcome {
+        case .success(.applied):
+            message = "Applied: \(proposal.title). Its History can undo it."
+            advance(past: proposal)
+            AgentScheduler.shared.insightsChanged()
+            onChange(true)
+        case .success(.changedSince):
+            message = "A note changed since this fix was written, so nothing was applied. Propose it again from Insights."
+            advance(past: proposal)
+            AgentScheduler.shared.insightsChanged()
+        case .failure(let error):
+            message = "Couldn't apply: \(error.localizedDescription)"
+        }
+    }
+
+    private func dismissFix(_ proposal: InsightFixes.Proposal) async {
+        InsightFixes.remove(proposal.id)
+        message = "Dismissed: \(proposal.title)"
+        advance(past: proposal)
+        AgentScheduler.shared.insightsChanged()
+        onChange(false)
+    }
+
+    private func advance(past proposal: InsightFixes.Proposal) {
+        guard let index = proposals.firstIndex(of: proposal) else { return }
+        proposals.remove(at: index)
+        if !proposals.isEmpty { select(proposals[min(index, proposals.count - 1)]) }
+        else if let first = items.first { select(first) }
+        else { selected = nil; fixSections = [] }
     }
 
     private func select(_ item: Chronicle.ReviewItem) {
@@ -302,7 +461,8 @@ struct AIReviewView: View {
     private func advance(past item: Chronicle.ReviewItem) {
         guard let index = items.firstIndex(of: item) else { return }
         items.remove(at: index)
-        if items.isEmpty { selected = nil; lines = [] }
-        else { select(items[min(index, items.count - 1)]) }
+        if !items.isEmpty { select(items[min(index, items.count - 1)]) }
+        else if let first = proposals.first { select(first) }
+        else { selected = nil; lines = [] }
     }
 }

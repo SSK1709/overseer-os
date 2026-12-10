@@ -169,6 +169,7 @@ nonisolated enum SessionMemory {
             return switch by {
             case "ai": "The knowledge update changed \(n)"
             case "agent": "Sidekick changed \(n)"
+            case "insight": "You applied fixes from Insights to \(n)"
             case "editor": "You changed \(n) in Knowledge"
             case "restore": "\(n.prefix(1).uppercased() + n.dropFirst()) restored from History"
             default: "\(n.prefix(1).uppercased() + n.dropFirst()) changed outside Sentient"
@@ -195,7 +196,7 @@ nonisolated enum SessionMemory {
         var count: Int { changes.count + (reviewsWaiting > 0 ? 1 : 0) + agents.count + (agentsWaiting.isEmpty ? 0 : 1) + (newInsights > 0 ? 1 : 0) }
     }
 
-    static let order = ["ai", "agent", "outside", "editor", "restore"]
+    static let order = ["ai", "agent", "insight", "outside", "editor", "restore"]
 
     /// The briefing for a return: what you were doing in the hours before `away.from`, and what
     /// changed between `away.from` and now.
