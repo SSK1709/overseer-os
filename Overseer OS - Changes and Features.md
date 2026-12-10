@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 9 December 2026 (5-second highlights, the slider grows out of the speaker, the light chimes on hover).
+Last updated: 9 December 2026 (several Gmail accounts through Apple Mail, each email naming its inbox; titles laid out ahead of the first zoom).
 
 ---
 
@@ -31,8 +31,9 @@ Last updated: 9 December 2026 (5-second highlights, the slider grows out of the 
 15. [Session memory and Welcome back](#15-session-memory-and-welcome-back)
 16. [Workspaces](#16-workspaces)
 17. [Sentient OS updates](#17-sentient-os-updates)
-18. [Still to build](#18-still-to-build)
-19. [How changes are made and checked](#19-how-changes-are-made-and-checked)
+18. [Several email accounts](#18-several-email-accounts)
+19. [Still to build](#19-still-to-build)
+20. [How changes are made and checked](#20-how-changes-are-made-and-checked)
 
 The letters in brackets (A to K) refer to the ideas in the "Overseer OS Direction" plan.
 
@@ -118,7 +119,9 @@ the light itself. Every `[[wikilink]]` between notes is a thread of light.
   sounds are decoded off the main thread. The animated rim round the Knowledge toolbar door is
   drawn by the GPU (`.drawingGroup()`); painted on the CPU it took about a ninth of the main thread
   and dropped frames while zooming in and out. A DEBUG zoom bench and
-  `Scripts/profile_starchart_zooms.sh` profile zooms on demand (see section 19).
+  `Scripts/profile_starchart_zooms.sh` profile zooms on demand (see section 20). Note titles are
+  laid out a few a frame while the camera rests, so the first zoom after launch doesn't lay out
+  every name at once. After every change the zoom bench runs, and any slow frame gets looked into.
 - **Sound design.** Entering, leaving, zooming in and out, hovering, opening and selecting each
   have their own sound, and music loops while you're there (paused when Sentient is in the
   background).
@@ -750,7 +753,33 @@ after installing), it writes a report and opens Claude Code on it, in this proje
 
 ---
 
-## 18. Still to build
+## 18. Several email accounts
+
+### What it is
+Sentient reads several Gmail accounts at once (personal, business, school) and knows which inbox
+each email came from.
+
+### How to use it
+- Add each Google account to macOS Mail: System Settings → Internet Accounts → Google.
+- In Sentient, Settings → Knowledge Sources → **Apple Mail**, tick the accounts to read.
+- To give an inbox a plain name, set its Description in Mail → Settings → Accounts (for example
+  "School"). Sentient uses that name and the address.
+- The **Gmail** source (Claude's or ChatGPT's Gmail connector) links one Google account per AI
+  account. Leave that account unticked in Apple Mail, or turn the Gmail source off, so it isn't read
+  twice. Sidekick's sending still goes through the connector's account.
+
+### How it works
+- Claude's and ChatGPT's Gmail connectors hold one Google account each, so several accounts come
+  through Apple Mail instead: read on this Mac from Mail's own index, no new logins or keys.
+- Each email's summary ends with "Inbox: <the account's name in Mail · its address>", so the
+  knowledge base, Sidekick and agents can tell the inboxes apart. Emails analyzed before this
+  change keep their summaries as they were.
+- Direct Google sign-ins per account were considered and set aside: an unverified personal Google
+  project must sign in again every 7 days, and school and work accounts often block such apps.
+
+---
+
+## 19. Still to build
 
 From the direction plan:
 
@@ -764,7 +793,7 @@ Smaller pieces the plan also suggested: drop to file, emergent projects, context
 
 ---
 
-## 19. How changes are made and checked
+## 20. How changes are made and checked
 
 Every change follows the same routine:
 

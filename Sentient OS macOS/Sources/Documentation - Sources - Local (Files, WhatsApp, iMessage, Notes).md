@@ -166,6 +166,11 @@ execute HTML, load remote content, or analyze attachments and embedded messages.
 filters exclude junk, trash, drafts and recognized bulk mail before inference. The dedicated local
 triage prompt classifies each message first and requires explicit privacy flags.
 
+Each survivor summary ends with an inbox line, `AppleMailSource.inboxLine`: "Inbox: " and the
+account's Mail Description and address (from the display labels above), so several accounts
+(personal, work, school Gmail) can be told apart. Nothing is added for the generic "Local Mail
+account" fallback. Summaries already stored keep their text until the message changes.
+
 Unavailable bodies remain retryable, so Mail may need to finish downloading a message before it can
 be analyzed. A read problem is not treated as evidence that the mailbox is empty. Knowledge summaries
 retain useful correspondence and dates, without turning someone else's request into a promise by

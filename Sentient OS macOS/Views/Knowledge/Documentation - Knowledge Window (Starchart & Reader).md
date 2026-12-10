@@ -324,6 +324,9 @@ voice. `WindowChrome` forces the transparent title bar at launch.
   solar system for 2.5 s, leave, and wait 2 s ("Starchart bench: start/end" in the log), then prints
   the main thread's share in the sky's draw and tick and in CPU layer painting. Keep the window in
   front: a background window is throttled.
+- Titles: `SkyRenderer.warmTitles` measures and resolves four not-yet-seen titles a frame while the
+  camera rests (`titleSizes` caches sizes), so the first zoom after launch doesn't lay out every
+  name it reveals in one frame.
 - The disk's tilt lives in `StarchartGeometry` only; the shader receives it, never hard-codes it.
 - Resolve live-vault wikilinks through `KnowledgeVault.titleIndex`; synthetic preview graphs use
   only their explicitly supplied in-memory note identities.
