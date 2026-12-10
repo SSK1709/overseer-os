@@ -206,7 +206,9 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   the sentence counts differ), then `spoken.map` → `wordOnsets` → `voiced`. No timings: the
   script's own onsets, scaled to the audio. Alignments need the model's duration output; if the
   graph lacks it, the helper adds the single `Ceil` node's output to a `*.timed.onnx` copy (needs
-  the `onnx` package; without it, no timings).
+  the `onnx` package; without it, no timings). Smoothing (`SMOOTH` and friends): `noise_scale` 0.5,
+  `noise_w_scale` 0.5, `normalize_audio=False`, then the whole reply peak-normalised to 0.85,
+  `SENTENCE_PAUSE` 0.35 s between chunks (word starts include it), `FADE` 8 ms at chunk edges.
 - **Render (RVC).** `AVSpeechSynthesizer.write` (voice `sourceVoice`, Daniel) writes `tmp/tts-N.caf` and
   collects `.word` markers (UTF-16 location, `byteSampleOffset` ÷ bytes per frame = sample). The
   engine sends an empty buffer after every chunk (a long reply has several), so writing ends only

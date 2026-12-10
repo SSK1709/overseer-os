@@ -996,7 +996,11 @@ lighter on battery.
   no macOS speech step, lighter (no PyTorch, about 500 MB while warm), and it reports how long each
   speech sound lasts, so the typing follows each word exactly. Many Piper models compute those
   lengths without outputting them; the helper then saves a copy of the model that does
-  (`*.timed.onnx`, beside the original, which isn't changed). Measured with a Jarvis voice: a
+  (`*.timed.onnx`, beside the original, which isn't changed). Piper's own output sounds choppy
+  over several sentences: it brings each sentence to full volume separately (short ones jump
+  louder) and leaves less pause between sentences than at a comma. So the helper normalises the
+  whole reply once (to 85 % peak), puts 350 ms between sentences with 8 ms fades at their edges,
+  and asks for steadier sound lengths and timbre. Measured with a Jarvis voice: a
   24 s reply ready 4.3 s after the text arrived, last word typed at 23.6 s. An **RVC v2** model
   (`.pth`) converts macOS's speech instead, as below.
 - **The voice (RVC).** A reply's plain text (the same text that's typed) is spoken by macOS's speech
