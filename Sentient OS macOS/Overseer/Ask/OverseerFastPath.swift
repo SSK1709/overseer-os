@@ -2,7 +2,7 @@
 //  OverseerFastPath.swift
 //  Sentient OS macOS
 //
-//  Quick replies for plain conversation from the Starchart's box. Sidekick's full path is built
+//  Quick replies for plain conversation from the Starchart's box and the notch. Sidekick's full path is built
 //  for doing things on the computer (a ~50 KB prompt, tools, a screenshot) and takes 5 to 9 s even
 //  for "good luck on my finals". Here a light model (the luna tier: Haiku on Claude) reads only the
 //  recent conversation, Sidekick's memory and the vault's README, and either answers in a sentence
@@ -18,7 +18,7 @@ import Observation
 
 // The routing decisions and the prompt are in OverseerQuickReply.swift (pure, tested).
 
-/// The live quick path: one at a time, from the box only.
+/// The live quick path: one at a time, from the box or the notch.
 @MainActor @Observable
 final class OverseerFastPath {
     static let shared = OverseerFastPath()
@@ -30,13 +30,14 @@ final class OverseerFastPath {
 
     /// Take `text` if it's for the quick path. Returns false to let the box send it to Sidekick
     /// as usual (an action, a question waiting on an answer, a running task, or the setting off).
-    func take(_ text: String, coordinator: CommandCoordinator) -> Bool {
+    func take(_ text: String, coordinator: CommandCoordinator, source: TriggerSource = .promptBar) -> Bool {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.enabled, !thinking, !value.isEmpty, !coordinator.run.isRunning, !coordinator.run.isClearingChat,
               !coordinator.run.recovery.isPending, coordinator.run.conversation.replyReference == nil,
               !OverseerQuickReply.obviousAction(value) else { return false }
         let conversation = coordinator.run.conversation
         guard let context = conversation.contextPreview() else { return false }
+        if source == .promptBar { OverseerVoice.shared.noteAsk(fromNotch: false) }
         thinking = true
         let started = Date()
         Log("▶︎ Overseer quick path (\(value.count) chars)")
@@ -57,29 +58,30 @@ final class OverseerFastPath {
             thinking = false
             switch decision {
             case .reply(let reply):
-                Log("Overseer quick reply in \(ms) ms")
-                record(value, reply: reply, coordinator: coordinator)
+                Log("Overseer quick reply in \(ms) ms (\(source.rawValue))")
+                record(value, reply: reply, source: source, coordinator: coordinator)
             case .handoff:
                 Log("Overseer quick path handed off after \(ms) ms")
-                if !coordinator.submit(value, mode: .computer, source: .promptBar) {
+                if !coordinator.submit(value, mode: .computer, source: source, quick: false), source == .promptBar {
                     conversation.draft = value      // busy after all: give the words back
                 }
             }
+            if source != .promptBar { coordinator.quickReplyFinished() }
         }
         return true
     }
 
     /// The exchange goes into Sidekick's one conversation like any finished request.
-    private func record(_ text: String, reply: String, coordinator: CommandCoordinator) {
+    private func record(_ text: String, reply: String, source: TriggerSource, coordinator: CommandCoordinator) {
         let conversation = coordinator.run.conversation
         do {
-            let (run, _) = try conversation.begin(request: text, source: TriggerSource.promptBar.rawValue, taskID: UUID())
+            let (run, _) = try conversation.begin(request: text, source: source.rawValue, taskID: UUID())
             try run.message(reply, kind: .answer, priority: .normal, completion: .done)
             conversation.finish(run, outcome: .success, status: "DONE — answered", finalText: reply)
         } catch {
             // A task started meanwhile (from the notch): still say it, just not in the history.
             Log("Overseer quick reply not recorded (\(error.localizedDescription))")
-            OverseerVoice.shared.say(reply)
+            OverseerVoice.shared.say(reply, typed: source == .promptBar)
         }
     }
 

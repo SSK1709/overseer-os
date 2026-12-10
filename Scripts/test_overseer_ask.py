@@ -238,9 +238,16 @@ def sources() -> None:
         and "OverseerVoice.shared.say(record.event.text, typed: false)" in coordinator, \
         "the notch records where a question came from and speaks its answer"
     assert "!OverseerVoice.shared.askedFromNotch" in box, "the Starchart doesn't type an answer to the notch"
-    notch = (APP / "Notch Magic/SidekickNotchMessageView.swift").read_text()
-    assert "@AppStorage(OverseerVoice.notchKey)" in notch and "OverseerVoice.shared.stopAudio()" in notch, \
+    speak = (APP / "Overseer/Ask/OverseerNotchSpeakButton.swift").read_text()
+    assert "@AppStorage(OverseerVoice.notchKey)" in speak and "OverseerVoice.shared.stopAudio()" in speak, \
         "the notch's speaker button silences answers, stopping one mid-sentence"
+    for f in ("Notch Magic/SidekickNotchMessageView.swift", "Notch Magic/NotchView.swift"):
+        assert "OverseerNotchSpeakButton()" in (APP / f).read_text(), f"the speaker button is in {f}: first prompt and replies"
+    assert "OverseerFastPath.shared.take(trimmed, coordinator: self, source: source)" in coordinator \
+        and "quick: false" in (APP / "Overseer/Ask/OverseerFastPath.swift").read_text(), \
+        "plain questions from the notch get the quick reply; a hand-off goes to Sidekick without looping back"
+    assert "if source == .promptBar { OverseerVoice.shared.noteAsk(fromNotch: false) }" in (APP / "Overseer/Ask/OverseerFastPath.swift").read_text(), \
+        "a quick reply from the box is the box's, typed under the Overseer"
     setup = (ROOT / "Scripts/overseer_voice/setup.sh").read_text()
     assert "-name '*.ckpt' -delete" in setup, "setup doesn't keep training checkpoints (pickles)"
     assert not any(f.endswith((".onnx", ".ckpt")) for f in tracked.splitlines()), "no Piper model is committed"

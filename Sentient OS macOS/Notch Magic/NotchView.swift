@@ -1189,6 +1189,7 @@ struct NotchContent: View {
                     .opacity(isVoice && dictation.composedText(dictation.text).isEmpty ? 0 : 1)
                     .accessibilityLabel("Message Sidekick")
             }
+            OverseerNotchSpeakButton()   // Overseer OS: answers to the notch are spoken; this silences them
             ZStack {
                 if isVoice || draftText.isEmpty {
                     NotchMicrophoneButton(onPress: { if isVoice { onStopListening() } else { onMicPress() } },

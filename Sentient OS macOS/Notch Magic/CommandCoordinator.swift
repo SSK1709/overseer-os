@@ -600,6 +600,7 @@ final class CommandCoordinator {
     @discardableResult
     func submit(_ text: String, mode: AgentMode, source: TriggerSource,
                 reply: SidekickConversationEvent.ReplyReference? = nil,
+                quick: Bool = true,
                 onCompletion: ((CommandRunModel.Outcome) -> Void)? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !run.isRunning, !run.isClearingChat, !proofread.isRunning,
@@ -626,6 +627,17 @@ final class CommandCoordinator {
             return false
         }
         if source == .promptBar || source == .proactiveCard { notchAnchor = .mainDisplay }
+        // Overseer OS: plain conversation from the notch gets the Starchart box's quick reply
+        // (about 2 s instead of 5 to 9 s); anything that does something still goes to Sidekick.
+        if quick, source == .voice || source == .notchTyped, reply == nil, run.conversation.replyReference == nil,
+           onCompletion == nil, OverseerFastPath.shared.take(trimmed, coordinator: self, source: source) {
+            proofread.clearPreparedSelection()
+            OverseerVoice.shared.noteAsk(fromNotch: true)
+            if source == .voice { setReadBack(trimmed) } else { clearReadBack() }
+            run.statusLine = "Thinking…"
+            setPhase(.running)
+            return true
+        }
         proofread.clearPreparedSelection()
         return launch(trimmed, mode: mode, source: source, reply: reply ?? run.conversation.replyReference,
                       onCompletion: onCompletion)
@@ -1461,6 +1473,17 @@ final class CommandCoordinator {
             setPhase(.message)
             scheduleMessageRetraction()
             SidekickDiagnostics.event(.attention, source: .notchTyped, counts: [.messages: 1])
+        }
+    }
+
+    /// Overseer OS: a quick reply from the notch is done (recorded, so the notch presents it) or
+    /// handed to Sidekick. The thinking status goes; if nothing took the notch over, it closes.
+    func quickReplyFinished() {
+        if !run.isRunning { run.statusLine = "" }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, self.phase == .running, !self.run.isRunning else { return }
+            self.setPhase(.hidden)
         }
     }
 
