@@ -226,6 +226,13 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   0.4 after `!`, read from the chunk's phonemes; word starts include it), `FADE` 8 ms at chunk
   edges; then `humanize`: a 2nd-order 7.8 kHz low-pass and a seeded 0.15 s noise-tail room at 7 %;
   then the whole reply peak-normalised to 0.85.
+- **MLX (Qwen3-TTS).** A folder with `voice.json` (`instruct`, `lang_code`, `options` passed to
+  `generate`) and `model/` (an mlx-audio model) is `.mlx`: the helper runs with
+  `env-mlx/bin/python` (`OverseerVoice.python(for:)`), and `overseer_voice.py` picks
+  `voice_mlx.py`. Sentences (split at `.!?…` + space) are generated one by one with 0.32 s between;
+  `word_starts` finds the voiced span (frames above -38 dB of the sentence's peak), matches the
+  longest silent gaps (≥ 90 ms) to the clause breaks (words ending `,;:—–`; if the counts differ the
+  sentence is one clause), and spreads each clause's words by letters + 1. Whole reply to 0.9 peak.
 - **Kokoro.** `voice_kokoro.py`: `KModel` (local `config.json` + `kokoro*.pth`, weights-only),
   `KPipeline` "b" (British) or "a" (American voices), voice style files loaded on first use. Word
   starts are the tokens' `start_ts` (plus earlier chunks' length), split at `.!?` tokens; 6 ms

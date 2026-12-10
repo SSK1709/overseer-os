@@ -1007,6 +1007,16 @@ lighter on battery.
 - **Siri's voices can't be used.** macOS keeps the Siri voices for its own features (Spoken
   Content); they aren't offered to apps, not even to the `say` command. Kokoro is the nearest in
   quality.
+- **A designed voice (Qwen3-TTS).** A large speech model (Qwen3-TTS 1.7B VoiceDesign, Apache 2.0,
+  8-bit MLX build, about 2.9 GB) speaks in a voice made from a written description, kept in the
+  model's `voice.json`: here a calm, articulate British man with a warm baritone, measured and
+  gently expressive. No real person's voice is copied. It runs on the Mac's GPU through
+  mlx-audio, in its own Python environment (`env-mlx`) so its packages can't clash with the
+  others. It doesn't report word timings, so each sentence is generated on its own (exact sentence
+  starts) and its words are spread over the sentence's voiced span by length, clause by clause,
+  with silent gaps in the audio matched to the commas. Measured on an M5 with 16 GB: about twice
+  real time (a 10 s, three-sentence reply in 4.8 s), about 3.2 GB while warm. It speaks once the
+  whole reply is ready.
 - **Three kinds of voice model.** **Kokoro** (Kokoro-82M, Apache-2.0) is the most natural: one
   folder with several voices (British and American, each listed on its own in Settings), word
   starts reported directly, about 0.7 s to speak a 7 s reply. A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:
