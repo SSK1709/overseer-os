@@ -944,8 +944,8 @@ lighter on battery.
   mid-animation. With macOS 26's liquid glass, the circle, nodes and bar share one glass group, so
   nodes near the circle melt into it, and as the bar opens Welcome back and the cards are removed
   and their glass merges into the bar's (on earlier macOS they shrink and fade toward the middle).
-- **Nodes apart, names above.** The nodes sit 58 pt from the circle's centre and the glass only
-  blends shapes within 6 pt, so they never join the circle or each other. A node's name is a small
+- **Nodes apart, names above.** The nodes sit 48 pt from the circle's centre, a 10 pt gap, and the
+  glass only blends shapes within 3 pt, so they stay close without joining the circle or each other. A node's name is a small
   dark capsule that rises above it (not glass, so it can't merge), and the names and badges are
   drawn above the glass group, so nothing dims them.
 - **Badges.** Welcome back counts what changed while you were away, until you open its panel for
@@ -969,7 +969,9 @@ lighter on battery.
   Sidekick is asking you something. They come back when the field is empty.
 - **The greeting.** Once per return, when the sky is in front of you and nothing is running, the
   Overseer types "Welcome back. You were away 3 hours, and 2 things changed while you were gone.
-  You were last in …" under itself. It's built from the briefing, with no model call.
+  You were last in …" under itself. It's built from the briefing, with no model call. On launch
+  the sky is still arriving (its overlays hidden), so the line's clock holds until the sky has
+  arrived; the greeting then types from its first letter instead of appearing already typed.
 - **Dark when the window isn't focused.** In an inactive window, the system draws liquid glass
   lighter and drops its tint, so the box turned grey. Now a dark layer sits under the box's
   contents while the window is inactive, keeping it the same shade. Home's glass is unchanged.

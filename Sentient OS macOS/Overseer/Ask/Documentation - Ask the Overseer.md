@@ -165,9 +165,9 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   engages in hover mode (or a click on the face in either mode); open, the nodes and panel count
   too. Leaving everything starts `Dock.hoverGrace` (0.45 s) or `pressGrace` (1.5 s). The setting
   is `Dock.pressKey`, in Settings → Sidekick → Ask the Overseer.
-- **Nodes.** `DockNode`: a plain 30 pt glass circle, offset to `Dock.around(angle)` on a 58 pt
-  orbit: Workspaces 158°, Welcome back 90°, cards 22°. The group blends at `Dock.blend` (6 pt),
-  under the gaps, so nodes stay apart from the circle and each other.
+- **Nodes.** `DockNode`: a plain 30 pt glass circle, offset to `Dock.around(angle)` on a 48 pt
+  orbit: Workspaces 158°, Welcome back 90°, cards 22°. The group blends at `Dock.blend` (3 pt),
+  under the 10 pt gaps, so nodes stay apart from the circle and each other.
 - **Names and badges** are drawn by `decorations`, an overlay on the glass group (so glass never
   covers or blends them), at `nodeCenter(id)`. The hovered node's `DockLabel` rises above it
   (`Dock.label`); `DockBadge` sits on its top-right edge. Counts come from `badge(id)`: the
@@ -182,6 +182,14 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   (toggles; closes the conversation first) and shown by `panelBubble` in a VStack above the glass
   group. Welcome back and cards size to their content; Workspaces is capped at 380 pt.
   `OverseerCardsPanel` steps through cards and closes itself when none are left.
+
+## The speech clock's hold
+
+`OverseerSpeech.held` freezes the line's clock (`at(_:)`): while held, nothing is typed and the
+Overseer doesn't flash, and a line said meanwhile starts from its first letter when the hold
+lifts. NightSkyView (the main Starchart only) holds it while the sky is arriving or before its
+entrance is ready, the times the line can't be seen. Without it, the greeting said on launch
+finished typing behind the arrival and appeared whole.
 
 ## Widgets (`OverseerWidgets.swift`)
 
