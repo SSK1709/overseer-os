@@ -7,6 +7,11 @@ struct SidekickComposer: View {
     var isPresented: Bool
     var onAccepted: () -> Void
     var focusRequest = 0
+    /// Overseer OS: the Starchart's box (Ask the Overseer) words its prompt differently and never
+    /// takes the keyboard on its own, because the sky uses it (Esc, zoom).
+    var placeholder = "What can I take over?"
+    var autoFocus = true
+    var glassTint: Color? = nil
     @Environment(\.accessibilityReduceMotion) private var systemReduced
     @Environment(\.sidekickReduceMotionOverride) private var motionOverride
     private var reduced: Bool { motionOverride ?? systemReduced }
@@ -68,7 +73,7 @@ struct SidekickComposer: View {
                 }
                 HStack(alignment: .bottom, spacing: 14) {
                     ZStack(alignment: .leading) {
-                        TextField(answering ? "Add your answer…" : "What can I take over?", text: text, axis: .vertical)
+                        TextField(answering ? "Add your answer…" : placeholder, text: text, axis: .vertical)
                             .textFieldStyle(.plain).font(.system(size: 15))
                             .foregroundStyle(SidekickStyle.ink).tint(SidekickStyle.accent)
                             .lineLimit(1...5).focused($focused).onSubmit(handleReturn)
@@ -176,7 +181,7 @@ struct SidekickComposer: View {
                     .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .onTapGesture { focusComposer() }
             }
-            .sidekickGlass(radius: 18, prominent: true)
+            .sidekickGlass(radius: 18, prominent: true, tint: glassTint)
             .shadow(color: .white.opacity(focused ? 0.035 : 0), radius: 22, y: 2)
             .shadow(color: .black.opacity(0.13), radius: 18, y: 12)
         }
@@ -187,9 +192,9 @@ struct SidekickComposer: View {
         .onChange(of: conversation.generation) { _, _ in submissionError = nil }
         .animation(SidekickStyle.motion(reduced), value: recovery.content?.id)
         .animation(.easeInOut(duration: 0.35), value: focused)
-        .defaultFocus($focused, isPresented && !answering && !notchHasKeyboard)
+        .defaultFocus($focused, autoFocus && isPresented && !answering && !notchHasKeyboard)
         .task(id: isPresented) {
-            guard isPresented else { return }
+            guard isPresented, autoFocus else { return }
             // Home is retained under Settings and Knowledge. Reclaim focus after SwiftUI
             // re-enables it and AppKit finishes assigning the window's initial key view.
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -197,7 +202,7 @@ struct SidekickComposer: View {
             focusComposer()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
-            guard let window = notification.object as? NSWindow,
+            guard autoFocus, let window = notification.object as? NSWindow,
                   SentientOSApp.isHomeWindow(window), window.attachedSheet == nil else { return }
             focusComposer()
         }

@@ -44,7 +44,7 @@ struct MenuBarView: View {
         HomeWindowOpening.registerOpener {
             openWindow(id: SentientOSApp.homeWindowID)
         }
-        HomeWindowOpening.open()
+        HomeWindowOpening.openFrontDoor()
     }
 }
 

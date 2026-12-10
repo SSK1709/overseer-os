@@ -22,6 +22,12 @@ enum HomeWindowOpening {
         presentCurrentPage()
     }
 
+    /// Reopening the window (Dock, menu bar): the page the user chose to open to.
+    static func openFrontDoor() {
+        MainNavigation.shared.show(OverseerFrontDoor.current.page)
+        presentCurrentPage()
+    }
+
     static func open(_ page: MainNavigation.Page, settingsPane: SettingsView.Pane? = nil) {
         MainNavigation.shared.show(page, settingsPane: settingsPane)
         presentCurrentPage()

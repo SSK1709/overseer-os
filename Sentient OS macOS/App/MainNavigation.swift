@@ -1,5 +1,6 @@
 // In-window navigation, shared by Home, menu commands, notifications, and setup recovery.
-// The route is intentionally session-only: each normal launch starts at Home.
+// The route is intentionally session-only: each normal launch starts at the front door
+// (Overseer/Ask/OverseerFrontDoor.swift: the Starchart, or Home as the classic view).
 
 import SwiftUI
 
@@ -55,6 +56,13 @@ final class MainNavigation {
         }
     }
 
+    /// Launch: start on the front door without a transition (there's nothing to grow out of).
+    func land(on page: Page) {
+        guard previousPage == nil, self.page == .home, page != .home else { return }
+        if page == .knowledge { hasOpenedKnowledge = true }
+        self.page = page
+    }
+
     func confirmLeavingKnowledge(_ completion: @escaping (Bool) -> Void) {
         if page == .knowledge, let leaveKnowledge { leaveKnowledge(completion) }
         else { completion(true) }
@@ -75,13 +83,15 @@ final class MainNavigation {
 /// The same prominent way home on every secondary page.
 struct HomeNavigationButton: View {
     var action: () -> Void = { HomeWindowOpening.open() }
+    /// Knowledge is the front door when the Starchart opens first; Home is then the classic view.
+    var classic = false
 
     var body: some View {
         Button(action: action) {
-            Label("Home", systemImage: "arrow.left")
+            Label(classic ? "Classic view" : "Home", systemImage: classic ? "square.grid.2x2" : "arrow.left")
         }
         .buttonStyle(BackButtonStyle())
-        .help("Return to Home")
+        .help(classic ? "Open the classic home screen" : "Return to Home")
         .accessibilityIdentifier("navigation.home")
     }
 }

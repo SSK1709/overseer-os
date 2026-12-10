@@ -97,6 +97,7 @@ struct RootView: View {
         // Onboarding appearances don't count; the SDK's session signals cover day one.
         .onAppear {
             guard appState.hasCompletedOnboarding else { return }
+            navigation.land(on: OverseerFrontDoor.current.page)
             let sinceBoot = Date().timeIntervalSince(Analytics.bootTime)
             Analytics.signal("Home.opened",
                              parameters: ["trigger": sinceBoot < 5 ? "launch" : "reopen"], tier: .core)

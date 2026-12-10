@@ -440,7 +440,13 @@ final class CommandCoordinator {
             if homeWindowFocused, case .finishing = phase { setPhase(.hidden) }
         }
     }
-    var displayedNotchPhase: NotchPhase { phase.displayed(homeFocused: homeWindowFocused) }
+    /// The Starchart's chat box (Ask the Overseer) is on screen in the key window: like Home, it
+    /// shows the conversation, so the notch doesn't repeat a finished reply.
+    var starchartChatFocused = false {
+        didSet { if starchartChatFocused, case .finishing = phase { setPhase(.hidden) } }
+    }
+    private var mainWindowShowsChat: Bool { homeWindowFocused || starchartChatFocused }
+    var displayedNotchPhase: NotchPhase { phase.displayed(homeFocused: mainWindowShowsChat) }
     enum SetupCaption: String {
         case sidekick = "Set up Sidekick"
         case computerUse = "Set up computer use"
@@ -1401,7 +1407,7 @@ final class CommandCoordinator {
         let showingProgress = phase == .message && notchMessage?.event.messageKind == .update && !messageReplyFocused
         guard phase == .running || showingProgress else { return }
         if showingProgress { dismissMessagePreview() }
-        guard !homeWindowFocused, !composerDictation.isActive else {
+        guard !mainWindowShowsChat, !composerDictation.isActive else {
             setPhase(.hidden)
             return
         }

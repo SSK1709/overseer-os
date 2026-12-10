@@ -86,6 +86,12 @@ struct KnowledgeView: View {
     // camera and star positions across reader trips; `cameFromSky` makes Back return to the sky
     // after a star click.
     @State private var mode: Mode = .sky
+    @AppStorage(OverseerFrontDoor.key) private var frontDoor = OverseerFrontDoor.starchart.rawValue
+    /// Ask the Overseer: the Starchart's own view of Sidekick's conversation, and its chat box.
+    @State private var overseerPresentation = SidekickPresentation()
+    @State private var overseerChatOpen = false
+    @State private var skyHeight: CGFloat = 800
+    @State private var overseerBoxFocus = 0
     @StateObject private var skyModel = NightSkyModel()
     @State private var cameFromSky = false
 
@@ -193,6 +199,23 @@ struct KnowledgeView: View {
                      interactive: true,
                      attention: reviewURLs.union(runningAgent))
             .overlay(alignment: .top) { linkNoticeView }
+            .overlay(alignment: .bottom) { overseerBox }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { skyHeight = $0 }
+    }
+
+    // MARK: Ask the Overseer
+
+    @ViewBuilder
+    private var overseerBox: some View {
+        if let coordinator = appState?.commandCoordinator, entranceReady {
+            // Sized to the box alone: anything covering the sky would take its clicks.
+            OverseerChatBox(coordinator: coordinator, presentation: overseerPresentation,
+                            isPresented: isPresented && mode == .sky, chatOpen: $overseerChatOpen,
+                            focusRequest: overseerBoxFocus,
+                            chatHeight: min(520, max(220, skyHeight * 0.55)))
+                .padding(.horizontal, 24)
+                .padding(.bottom, skyModel.selection.isEmpty ? 40 : 56)
+        }
     }
 
     // MARK: The command surface (Starchart actions)
@@ -269,16 +292,18 @@ struct KnowledgeView: View {
         if isPresented, mode == .reader, selection == url, !editing { showNoteHistory = true }
     }
 
-    /// Open Sidekick's field with the stars named; the selection also reaches its context.
+    /// Ask about the stars named, in the Starchart's chat box (Ask the Overseer); the selection
+    /// also reaches Sidekick's context.
     private func askSidekick(about urls: [URL]) {
         guard let coordinator = appState?.commandCoordinator, !urls.isEmpty else { return }
         skyModel.select(urls)
         let titles = urls.prefix(6).map { "“\(skyModel.nodeTitle($0))”" }
         let named = titles.joined(separator: ", ") + (urls.count > 6 ? " and \(urls.count - 6) more" : "")
-        if coordinator.notchDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            coordinator.notchDraft = "About \(named): "
+        let conversation = coordinator.run.conversation
+        if conversation.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            conversation.draft = "About \(named): "
         }
-        coordinator.openNotchFromHome()
+        overseerBoxFocus &+= 1
     }
 
     private func loadVault() async {
@@ -806,7 +831,7 @@ struct KnowledgeView: View {
     /// that could resize Home or Settings. The note's Back trail remains distinct from Home.
     private var pageHeader: some View {
         HStack(spacing: 12) {
-            HomeNavigationButton()
+            HomeNavigationButton(classic: frontDoor == OverseerFrontDoor.starchart.rawValue)
             Rectangle().fill(.white.opacity(0.12)).frame(width: 1, height: 20)
             Text("Knowledge").font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
             if mode == .reader {

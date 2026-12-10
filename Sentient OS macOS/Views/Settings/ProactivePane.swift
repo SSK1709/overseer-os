@@ -22,6 +22,7 @@ struct ProactivePane: View {
     @AppStorage(ModelBackend.key) private var backendRaw = ModelBackend.chatgpt.rawValue
     @AppStorage(SessionRecorder.appsKey) private var remembersApps = false
     @State private var forgotten = false
+    @AppStorage(OverseerFrontDoor.key) private var frontDoor = OverseerFrontDoor.starchart.rawValue
 
     private var backend: ModelBackend { ModelBackend(rawValue: backendRaw) ?? .chatgpt }
     private var sliderLive: Bool { backend == .chatgpt || backend == .claude }
@@ -62,6 +63,19 @@ struct ProactivePane: View {
                             : backend == .sentient
                                 ? "Sentient selects the supported model for covered inference. View your allowance in AI Models & Accounts."
                                 : "Your custom model uses the reasoning level set in AI Models & Accounts.")
+                    }
+                }
+
+                SettingsGroup(label: "Ask the Overseer",
+                              description: "Sentient can open to the Starchart, where you talk to the Overseer, or to the classic view.") {
+                    SettingsRow(title: "Open to",
+                                subtitle: "The other is always a button away. The classic view is lighter on battery.") {
+                        Picker("Open to", selection: $frontDoor) {
+                            ForEach(OverseerFrontDoor.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 220)
                     }
                 }
 

@@ -35,6 +35,8 @@ enum SidekickStyle {
 struct SidekickGlass: ViewModifier {
     var radius: CGFloat = 18
     var prominent = false
+    /// Overseer OS: a tint laid into the glass (the Starchart's darker, still see-through box).
+    var tint: Color? = nil
     @Environment(\.accessibilityReduceTransparency) private var systemOpaque
     @Environment(\.sidekickReduceTransparencyOverride) private var opacityOverride
     @Environment(\.colorSchemeContrast) private var contrast
@@ -45,14 +47,14 @@ struct SidekickGlass: ViewModifier {
             if !opaque, prominent, #available(macOS 26.0, *) {
                 // Use the system material on the complete control so its lens, specular edge,
                 // and interaction response remain native. No opaque tint hides the light.
-                content.glassEffect(.regular.interactive(), in: shape)
+                content.glassEffect(tint.map { .regular.tint($0).interactive() } ?? .regular.interactive(), in: shape)
                     .overlay {
                         if contrast == .increased { shape.strokeBorder(.white.opacity(0.5), lineWidth: 1) }
                     }
             } else {
                 content.background {
                     if opaque { shape.fill(Color(white: 0.065)) }
-                    else { shape.fill(.ultraThinMaterial).overlay(shape.fill(.black.opacity(0.70))) }
+                    else { shape.fill(.ultraThinMaterial).overlay(shape.fill(.black.opacity(tint == nil ? 0.70 : 0.82))) }
                 }
                 .overlay(shape.strokeBorder(.white.opacity(contrast == .increased ? 0.5 : (prominent ? 0.18 : 0.09)), lineWidth: 0.75))
             }
@@ -61,8 +63,8 @@ struct SidekickGlass: ViewModifier {
 }
 
 extension View {
-    func sidekickGlass(radius: CGFloat = 18, prominent: Bool = false) -> some View {
-        modifier(SidekickGlass(radius: radius, prominent: prominent))
+    func sidekickGlass(radius: CGFloat = 18, prominent: Bool = false, tint: Color? = nil) -> some View {
+        modifier(SidekickGlass(radius: radius, prominent: prominent, tint: tint))
     }
 }
 
