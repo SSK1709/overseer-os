@@ -117,6 +117,11 @@ def sources() -> None:
         "Welcome back and the cards leave the tree as the bar opens (liquid glass ignores opacity)"
     assert "panelBubble\n            SidekickGlassGroup" in box, "panels sit above the glass group, not inside it"
     assert "static let pressKey" in dock and "Dock.pressKey" in (APP / "Views/Settings/ProactivePane.swift").read_text()
+    assert ".overlay(alignment: .bottom) { decorations }" in box and "DockLabel(text:" in box and "DockBadge(count:" in box, \
+        "names and badges are drawn above the glass group, so they never blend or sink under it"
+    assert "static let blend: CGFloat" in dock and "SidekickGlassGroup(spacing: Dock.blend)" in box, \
+        "the nodes blend less than the gap between them, so they stay apart from the circle"
+    assert "markSeen(next)" in box and "seen: markCardSeen" in box, "badges clear once their panel has been seen"
     print("ok: the box rests as a circle with nodes, opens on hover or click, absorbs its nodes, bubbles panels")
 
 

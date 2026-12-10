@@ -89,10 +89,12 @@ private struct GlassMorph: ViewModifier {
 
 struct SidekickGlassGroup<Content: View>: View {
     let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    /// How close two glass shapes come before they blend (Overseer OS: the Starchart's dock uses less).
+    var spacing: CGFloat = 16
+    init(spacing: CGFloat = 16, @ViewBuilder content: () -> Content) { self.spacing = spacing; self.content = content() }
     var body: some View {
         if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: 16) { content }
+            GlassEffectContainer(spacing: spacing) { content }
         } else { content }
     }
 }

@@ -89,6 +89,8 @@ struct OverseerChatBox: View {
     @State private var hovered: Set<String> = []
     @State private var leaveToken = 0
     @State private var panel: OverseerPanel?
+    /// The node under the pointer (its name shows above it).
+    @State private var hoverNode: String?
     @State private var barWidth: CGFloat = 640
     @State private var localFocus = 0
     /// Past the first frame on screen (before that the box takes its state without animating).
@@ -105,7 +107,7 @@ struct OverseerChatBox: View {
         // The panel sits above the glass group, not in it: inside, liquid glass would draw over it.
         VStack(spacing: 12) {
             panelBubble
-            SidekickGlassGroup {
+            SidekickGlassGroup(spacing: Dock.blend) {
                 VStack(spacing: 0) {
                     if barMounted {
                         HStack { Spacer(); tab; Spacer() }
@@ -115,6 +117,8 @@ struct OverseerChatBox: View {
                     shell
                 }
             }
+            // Names and badges above the glass, never blended with or drawn under it.
+            .overlay(alignment: .bottom) { decorations }
         }
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = min(640, $0) }
@@ -245,16 +249,15 @@ struct OverseerChatBox: View {
             // Removed (not faded) as the bar opens: liquid glass draws its children itself, so a
             // faded node would still show; removed, its glass melts into the bar's.
             if recorder.briefing != nil && !expanded {
-                place(DockNode(icon: "sunrise", label: "Welcome back", morph: ("welcome", glassSpace),
-                               action: { openPanel(.welcome) }, hoverChanged: { region("welcome", $0) }),
-                      at: Dock.around(Dock.welcomeAngle), growsLeft: false)
+                DockNode(icon: "sunrise", label: "Welcome back", morph: ("welcome", glassSpace),
+                         action: { openPanel(.welcome) }, hoverChanged: { region("welcome", $0) })
+                    .offset(Dock.around(Dock.welcomeAngle))
                     .transition(absorb(Dock.around(Dock.welcomeAngle)))
             }
             if cardCount > 0 && !expanded {
-                place(DockNode(icon: "sparkles", label: "Proactive cards", badge: cardCount,
-                               morph: ("cards", glassSpace),
-                               action: { openPanel(.cards(nil)) }, hoverChanged: { region("cards", $0) }),
-                      at: Dock.around(Dock.cardsAngle), growsLeft: false)
+                DockNode(icon: "sparkles", label: "Proactive cards", morph: ("cards", glassSpace),
+                         action: { openPanel(.cards(nil)) }, hoverChanged: { region("cards", $0) })
+                    .offset(Dock.around(Dock.cardsAngle))
                     .transition(absorb(Dock.around(Dock.cardsAngle)))
             }
         }
@@ -266,23 +269,110 @@ struct OverseerChatBox: View {
         let rest = Dock.around(Dock.workspacesAngle)
         let at = expanded ? Dock.workspacesBeside
             : CGSize(width: Dock.circle / 2 + rest.width, height: -Dock.circle / 2 + rest.height)
-        return place(DockNode(icon: WorkspaceManager.shared.busy != nil ? "arrow.triangle.2.circlepath" : "square.stack.3d.up",
-                              label: "Workspaces", growsLeft: true, morph: ("workspaces", glassSpace),
-                              action: { openPanel(.workspaces) }, hoverChanged: { region("workspaces", $0) }),
-                     at: at, growsLeft: true)
+        return DockNode(icon: WorkspaceManager.shared.busy != nil ? "arrow.triangle.2.circlepath" : "square.stack.3d.up",
+                        label: "Workspaces", morph: ("workspaces", glassSpace),
+                        action: { openPanel(.workspaces) }, hoverChanged: { region("workspaces", $0) })
+            .offset(at)
             .frame(width: 0, height: 0)
+    }
+
+    /// A node's centre, from the bottom centre of the glass group (the bottom of the shell).
+    private func nodeCenter(_ id: String) -> CGSize? {
+        func around(_ angle: Double) -> CGSize {
+            let o = Dock.around(angle)
+            return CGSize(width: o.width, height: -Dock.circle / 2 + o.height)
+        }
+        switch id {
+        case "welcome": return recorder.briefing != nil && !expanded ? around(Dock.welcomeAngle) : nil
+        case "cards": return cardCount > 0 && !expanded ? around(Dock.cardsAngle) : nil
+        case "workspaces":
+            return expanded ? CGSize(width: -barWidth / 2 + Dock.workspacesBeside.width, height: Dock.workspacesBeside.height)
+                : around(Dock.workspacesAngle)
+        default: return nil
+        }
+    }
+
+    /// Each node's badge, and the name of the one under the pointer bubbling up above it.
+    private var decorations: some View {
+        ZStack {
+            ForEach(["workspaces", "welcome", "cards"], id: \.self) { id in
+                if let c = nodeCenter(id) {
+                    let count = badge(id)
+                    if count > 0 {
+                        DockBadge(count: count)
+                            .offset(x: c.width + Dock.node / 2 - 3, y: c.height - Dock.node / 2 + 3)
+                            .transition(.scale(scale: 0.2).combined(with: .opacity))
+                    }
+                    if hoverNode == id {
+                        DockLabel(text: label(id))
+                            .frame(width: 0, height: 0, alignment: .bottom)
+                            .offset(x: c.width, y: c.height - Dock.node / 2 - 7)
+                            .transition(reduced ? .opacity : .scale(scale: 0.5, anchor: .bottom)
+                                .combined(with: .opacity).combined(with: .offset(y: 8)))
+                    }
+                }
+            }
+        }
+        .frame(width: 0, height: 0)
+        .animation(reduced ? .easeOut(duration: 0.12) : Dock.label, value: hoverNode)
+        .animation(Dock.label, value: [badge("workspaces"), badge("welcome"), badge("cards")])
+    }
+
+    private func label(_ id: String) -> String {
+        switch id {
+        case "welcome": return "Welcome back"
+        case "cards": return cardCount == 1 ? "1 proactive card" : "\(cardCount) proactive cards"
+        default: return "Workspaces"
+        }
+    }
+
+    // MARK: What's new on each node, cleared once seen
+
+    @AppStorage("overseer.dock.seenWelcome") private var seenWelcome: Double = 0
+    @AppStorage("overseer.dock.seenCards") private var seenCardsRaw = ""
+    @State private var seenRestore = ""
+    private var seenCards: Set<String> { Set(seenCardsRaw.split(separator: "\n").map(String.init)) }
+    /// The latest restore, if it had trouble (a window not placed, an app or document missing).
+    private var restoreKey: String? {
+        guard let last = WorkspaceManager.shared.lastReport else { return nil }
+        let r = last.report
+        guard !r.unplaced.isEmpty || !r.missingApps.isEmpty || r.missingDocuments > 0 || !r.accessibility else { return nil }
+        return "\(last.id)\(r)"
+    }
+
+    private func badge(_ id: String) -> Int {
+        switch id {
+        case "welcome":
+            guard let b = recorder.briefing, b.away.from.timeIntervalSince1970 != seenWelcome else { return 0 }
+            return max(1, b.count)
+        case "cards":
+            let seen = seenCards
+            return OverseerWidgets.shown(cards).filter { !seen.contains($0.id) }.count
+        default:
+            return restoreKey != nil && restoreKey != seenRestore ? 1 : 0
+        }
+    }
+
+    private func markSeen(_ panel: OverseerPanel) {
+        switch panel {
+        case .welcome: if let b = recorder.briefing { seenWelcome = b.away.from.timeIntervalSince1970 }
+        case .cards(let id): if let id { markCardSeen(id) }
+        case .workspaces: seenRestore = restoreKey ?? ""
+        }
+    }
+
+    private func markCardSeen(_ id: String) {
+        let live = Set(OverseerWidgets.shown(cards).map(\.id))
+        var seen = seenCards.intersection(live)
+        guard !seen.contains(id) else { return }
+        seen.insert(id)
+        seenCardsRaw = seen.sorted().joined(separator: "\n")
     }
 
     /// A node sinking into the bar (or back out of it): toward the middle, shrinking.
     private func absorb(_ from: CGSize) -> AnyTransition {
         reduced ? .opacity : .scale(scale: 0.3).combined(with: .opacity)
             .combined(with: .offset(x: -from.width * 0.8, y: -from.height * 0.8))
-    }
-
-    /// Puts a node's icon at a point, so its label grows away from the circle.
-    private func place(_ node: DockNode, at point: CGSize, growsLeft: Bool) -> some View {
-        node.frame(width: 0, height: 0, alignment: growsLeft ? .trailing : .leading)
-            .offset(x: point.width + (growsLeft ? Dock.node / 2 : -Dock.node / 2), y: point.height)
     }
 
     /// The open panel, bubbling up out of the box.
@@ -307,7 +397,8 @@ struct OverseerChatBox: View {
             }
         case .cards(let id):
             OverseerCardsPanel(cards: cards, coordinator: coordinator,
-                               current: id ?? OverseerWidgets.shown(cards).first?.id, close: closePanel)
+                               current: id ?? OverseerWidgets.shown(cards).first?.id, close: closePanel,
+                               seen: markCardSeen)
                 .frame(width: 380).fixedSize(horizontal: false, vertical: true)
         case .workspaces:
             WorkspacesPanel { closePanel() }
@@ -318,6 +409,7 @@ struct OverseerChatBox: View {
 
     private func openPanel(_ next: OverseerPanel) {
         if chatOpen { setChat(false) }
+        markSeen(next)
         withAnimation(reduced ? Motion.reduced : Dock.panel) { panel = panel == next ? nil : next }
     }
 
@@ -329,6 +421,9 @@ struct OverseerChatBox: View {
     /// The pointer entering or leaving part of the box. At rest only the circle itself opens it
     /// (and only in hover mode); open, the nodes and panel count as part of it too.
     private func region(_ id: String, _ inside: Bool) {
+        if id != "shell" && id != "panel" {
+            if inside { hoverNode = id } else if hoverNode == id { hoverNode = nil }
+        }
         if inside {
             hovered.insert(id)
             leaveToken &+= 1

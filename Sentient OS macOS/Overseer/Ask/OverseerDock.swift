@@ -26,7 +26,9 @@ enum Dock {
     static let circle: CGFloat = 46
     /// A node's diameter, and how far its centre sits from the circle's.
     static let node: CGFloat = 30
-    static let orbit: CGFloat = 46
+    static let orbit: CGFloat = 58
+    /// How near glass shapes come before they blend: less than the gaps, so the nodes stay apart.
+    static let blend: CGFloat = 6
     /// Setting: open the box on a click instead of on hover.
     static let pressKey = "overseer.pressToExpand"
 
@@ -45,7 +47,7 @@ enum Dock {
     static let close = Animation.spring(response: 0.36, dampingFraction: 0.9)
     /// The bar's contents fade in once it has mostly opened, and out first when it closes.
     static let contentIn = Animation.easeOut(duration: 0.2).delay(0.1), contentOut = Animation.easeIn(duration: 0.1)
-    /// A node naming itself.
+    /// A node naming itself (its label bubbling up).
     static let label = Animation.spring(response: 0.3, dampingFraction: 0.78)
     /// A panel bubbling up out of the box, and sinking back.
     static let panel = Animation.spring(response: 0.4, dampingFraction: 0.76)
@@ -53,55 +55,57 @@ enum Dock {
     static let hoverGrace: Duration = .milliseconds(450), pressGrace: Duration = .milliseconds(1500)
 }
 
-/// A small glass node: an icon, which grows into a capsule with its name on hover.
+/// A small glass node with an icon. Its name and its badge are drawn by the box, above the glass
+/// group (DockLabel, DockBadge), so neither merges with nor sinks under the glass.
 struct DockNode: View {
     let icon: String
     let label: String
-    var badge = 0
-    /// Grows toward the left (a node left of the circle), so it doesn't cover the circle.
-    var growsLeft = false
     var morph: (id: String, space: Namespace.ID)?
     let action: () -> Void
     var hoverChanged: (Bool) -> Void = { _ in }
-    @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if growsLeft && hovering { name }
-                Image(systemName: icon).font(.system(size: 12, weight: .medium))
-                    .frame(width: Dock.node - 2, height: Dock.node - 2)
-                if !growsLeft && hovering { name }
-            }
-            .padding(.leading, hovering && growsLeft ? 11 : 1)
-            .padding(.trailing, hovering && !growsLeft ? 11 : 1)
-            .frame(height: Dock.node)
-            .foregroundStyle(Theme.Ink.statusInk)
-            .sidekickGlass(radius: Dock.node / 2, prominent: true, tint: .black.opacity(0.55), morph: morph)
-            .overlay(alignment: growsLeft ? .topLeading : .topTrailing) {
-                if badge > 0 {
-                    Text("\(badge)").font(.system(size: 8.5, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(.black)
-                        .frame(minWidth: 13, minHeight: 13)
-                        .background(SidekickStyle.accent, in: Capsule())
-                        .offset(x: growsLeft ? -3 : 3, y: -3)
-                }
-            }
-            .contentShape(Capsule())
+            Image(systemName: icon).font(.system(size: 12, weight: .medium))
+                .frame(width: Dock.node, height: Dock.node)
+                .foregroundStyle(Theme.Ink.statusInk)
+                .sidekickGlass(radius: Dock.node / 2, prominent: true, tint: .black.opacity(0.55), morph: morph)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in
-            withAnimation(reduced ? .easeOut(duration: 0.12) : Dock.label) { hovering = inside }
-            hoverChanged(inside)
-        }
-        .help(label)
+        .onHover(perform: hoverChanged)
         .accessibilityLabel(label)
     }
+}
 
-    private var name: some View {
-        Text(label).font(.system(size: 11.5, weight: .medium)).lineLimit(1).fixedSize()
-            .transition(.opacity.combined(with: .scale(scale: 0.7, anchor: growsLeft ? .trailing : .leading)))
+/// A node's name, bubbling up above it on hover: its own small capsule, not glass, so it never
+/// blends into a neighbour.
+struct DockLabel: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.system(size: 11.5, weight: .medium)).lineLimit(1).fixedSize()
+            .foregroundStyle(Theme.Ink.statusInk)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Color(white: 0.08).opacity(0.92), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.75))
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Something new on a node: a count in Sentient's accent, ringed so it reads on any glass.
+struct DockBadge: View {
+    let count: Int
+    var body: some View {
+        Text(count > 9 ? "9+" : "\(count)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+            .foregroundStyle(.black)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 17, minHeight: 17)
+            .background(SidekickStyle.accent, in: Capsule())
+            .overlay(Capsule().strokeBorder(.black.opacity(0.55), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+            .allowsHitTesting(false)
+            .accessibilityLabel("\(count) new")
     }
 }
 
@@ -111,6 +115,8 @@ struct OverseerCardsPanel: View {
     let coordinator: CommandCoordinator
     @State var current: String?
     let close: () -> Void
+    /// The card on show has been seen (its badge clears).
+    var seen: (String) -> Void = { _ in }
 
     var body: some View {
         let shown = OverseerWidgets.shown(cards)
@@ -140,6 +146,9 @@ struct OverseerCardsPanel: View {
         }
         .background(Theme.Ink.cardBG)
         .onChange(of: shown.isEmpty) { _, empty in if empty { close() } }
+        .onChange(of: shown.indices.contains(index) ? shown[index].id : nil, initial: true) { _, id in
+            if let id { seen(id) }
+        }
     }
 
     private func step(_ icon: String, to i: Int, of shown: [ForYouModel.Entry], label: String) -> some View {
