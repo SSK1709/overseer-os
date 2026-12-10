@@ -6,7 +6,7 @@
 //  starts the background music; leaving plays the exit and fades the music out. Zooming into and
 //  out of a solar system, a note that needs the user (it pulses), opening, marking (⌘-click),
 //  deselecting and hovering bodies each have their own sound. The music pauses while Sentient is in the
-//  background. One switch mutes it all (remembered).
+//  background. One volume (a slider by the speaker button, remembered) sets it all; 0 is silent.
 //
 //  Nothing here blocks the main thread (it runs every frame of the sky). The cues are decoded once
 //  into PCM buffers and played through an AVAudioEngine whose player nodes are already attached and
@@ -25,7 +25,8 @@ import AppKit
 @MainActor
 final class StarchartSound {
     static let shared = StarchartSound()
-    static let mutedKey = "starchart.soundMuted"
+    static let mutedKey = "starchart.soundMuted"      // before the slider: on or off
+    static let volumeKey = "starchart.volume"
 
     nonisolated enum Cue: String, CaseIterable, Sendable {
         case zoomEnter = "UIStarchartZoomEnterRedux"
@@ -76,16 +77,32 @@ final class StarchartSound {
     private var sleepGeneration = 0
     private var observers: [NSObjectProtocol] = []
 
-    var muted: Bool {
-        get { UserDefaults.standard.bool(forKey: Self.mutedKey) }
+    /// 0…1, every sound and the music. Defaults to full; a Starchart muted before the slider existed
+    /// starts at 0.
+    var volume: Double {
+        get { Self.storedVolume() }
         set {
-            UserDefaults.standard.set(newValue, forKey: Self.mutedKey)
-            if newValue {
-                audio.run { $0.stopAllCues(); $0.loop?.pause() }
-            } else if wantsLoop {
-                resumeLoop()
+            let v = min(max(newValue, 0), 1)
+            let wasMuted = muted
+            UserDefaults.standard.set(v, forKey: Self.volumeKey)
+            let level = Float(v)
+            if v <= 0 {
+                audio.run { $0.setLevel(0); $0.stopAllCues(); $0.loop?.pause() }
+            } else {
+                audio.run { a in
+                    a.setLevel(level)
+                    if let loop = a.loop, loop.isPlaying { loop.setVolume(Self.loopVolume * level, fadeDuration: 0.12) }
+                }
+                if wasMuted, wantsLoop { resumeLoop() }
             }
         }
+    }
+
+    var muted: Bool { volume <= 0 }
+
+    nonisolated static func storedVolume(_ defaults: UserDefaults = .standard) -> Double {
+        if defaults.object(forKey: volumeKey) != nil { return min(max(defaults.double(forKey: volumeKey), 0), 1) }
+        return defaults.bool(forKey: mutedKey) ? 0 : 1
     }
 
     private init() {
@@ -103,7 +120,8 @@ final class StarchartSound {
     func preload() {
         guard !preloaded else { return }
         preloaded = true
-        audio.run { $0.load() }
+        let level = Float(volume)
+        audio.run { $0.setLevel(level); $0.load() }
     }
 
     /// The Starchart is opening: start the audio hardware now, so the entrance plays on time.
@@ -151,7 +169,7 @@ final class StarchartSound {
         audio.run { a in
             guard let loop = a.loop else { return }
             if !loop.isPlaying { loop.volume = 0; loop.play() }
-            loop.setVolume(Self.loopVolume, fadeDuration: 1.6)
+            loop.setVolume(Self.loopVolume * a.level, fadeDuration: 1.6)
         }
     }
 
@@ -182,6 +200,13 @@ final class StarchartSound {
         private var nextVoice: [Cue: Int] = [:]
         private(set) var loop: AVAudioPlayer?
         private var loaded = false
+        /// The volume, 0…1: the cues' mixer and the music's share.
+        private(set) var level: Float = 1
+
+        nonisolated func setLevel(_ value: Float) {
+            level = value
+            engine.mainMixerNode.outputVolume = value
+        }
 
         /// Run `work` on the audio queue (never blocks the caller).
         nonisolated func run(_ work: @escaping @Sendable (Audio) -> Void) {

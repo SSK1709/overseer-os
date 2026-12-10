@@ -47,7 +47,10 @@ struct NightSkyView: View {
     /// Notes that need the user (AI changes awaiting review): they pulse in the chart.
     var attention: Set<URL> = []
     @State private var scheduler = AgentScheduler.shared
-    @State private var muted = StarchartSound.shared.muted
+    @State private var volume = StarchartSound.shared.volume
+    /// The level to go back to when the speaker is clicked again after muting.
+    @State private var volumeBeforeMute = 1.0
+    @State private var volumeOpen = false
     private var presence: OverseerPresence { OverseerPresence.current() }
     private struct LoadKey: Equatable {
         let root: URL?
@@ -289,22 +292,50 @@ struct NightSkyView: View {
         return "\(graph.nodes.count) notes · \(graph.edges.count) threads · \(systems) solar system\(systems == 1 ? "" : "s")"
     }
 
-    /// Sound on or off (remembered), top-right; plus the way back out of an open solar system.
+    /// The volume (remembered), top-right: hover the speaker for its slider, click it to mute or
+    /// unmute; plus the way back out of an open solar system.
+    private var speakerSymbol: String {
+        switch volume {
+        case ...0: "speaker.slash"
+        case ..<0.34: "speaker.wave.1"
+        case ..<0.67: "speaker.wave.2"
+        default: "speaker.wave.3"
+        }
+    }
+
+    private func setVolume(_ value: Double) {
+        let wasMuted = volume <= 0
+        volume = value
+        StarchartSound.shared.volume = value
+        if wasMuted, value > 0, isActive, entranceReady { StarchartSound.shared.startLoop() }
+    }
+
     private var muteButton: some View {
         VStack(alignment: .trailing, spacing: 8) {
-            Button {
-                muted.toggle()
-                StarchartSound.shared.muted = muted
-                if !muted && isActive && entranceReady { StarchartSound.shared.startLoop() }
-            } label: {
-                Image(systemName: muted ? "speaker.slash" : "speaker.wave.2")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.Ink.label)
-                    .frame(width: 28, height: 28)
-                    .background(Theme.Ink.cardBG.opacity(0.7), in: Circle())
+            HStack(spacing: 8) {
+                if volumeOpen {
+                    Slider(value: Binding(get: { volume }, set: { setVolume($0) }), in: 0...1)
+                        .controlSize(.mini)
+                        .frame(width: 96)
+                        .tint(Theme.Ink.statusInk)
+                        .accessibilityLabel("Starchart volume")
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                }
+                Button {
+                    if volume > 0 { volumeBeforeMute = volume; setVolume(0) }
+                    else { setVolume(max(volumeBeforeMute, 0.15)) }
+                } label: {
+                    Image(systemName: speakerSymbol)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.Ink.label)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .help(volume > 0 ? "Mute the Starchart (hover for its volume)" : "Turn the Starchart's sound back on")
             }
-            .buttonStyle(.plain)
-            .help(muted ? "Turn the Starchart's sound on" : "Mute the Starchart")
+            .padding(.leading, volumeOpen ? 12 : 0)
+            .background(Theme.Ink.cardBG.opacity(0.7), in: Capsule())
+            .onHover { inside in withAnimation(.easeOut(duration: 0.18)) { volumeOpen = inside } }
             if model.focusedSystem != nil {
                 Button { model.leaveSystem() } label: {
                     Label("The Starchart", systemImage: "chevron.backward")
