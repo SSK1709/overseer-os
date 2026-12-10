@@ -5,7 +5,8 @@
 //  Ask the Overseer, step 5: the Overseer speaks its replies, in a voice model the user chooses
 //  (Settings → Sidekick → Ask the Overseer → Voice), run by a local helper
 //  (Scripts/overseer_voice/overseer_voice.py) kept running so the model stays loaded:
-//  - a Piper model speaks the text itself and reports when each word starts;
+//  - Kokoro (one folder, several voices: models/kokoro/voices/*.pt) or a Piper model speaks the
+//    text itself and reports when each word starts;
 //  - an RVC v2 model converts macOS's speech engine (Daniel, which reports word timings) into its
 //    voice, keeping the timing.
 //  Either way the typing under the Overseer and its talking flashes are retimed to the real audio
@@ -25,6 +26,9 @@ final class OverseerVoice {
     static let shared = OverseerVoice()
     /// Settings → Sidekick → Ask the Overseer → Speak replies.
     static let enabledKey = "overseer.voice"
+    /// The notch's speaker button: answers to questions asked from the notch are spoken (never
+    /// typed in the Starchart) unless it's off.
+    static let notchKey = "overseer.voice.notch"
     static let folder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/SentientOS/Voice", isDirectory: true)
     /// The speech engine's voice: male, so the pitch suits a male voice model.
@@ -57,6 +61,25 @@ final class OverseerVoice {
     private(set) var lastError: String?
 
     var enabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+    var notchSpeaks: Bool { UserDefaults.standard.object(forKey: Self.notchKey) as? Bool ?? true }
+
+    /// Where the latest question was asked. The Starchart's box speaks and types replies as
+    /// always; an answer to a question from the notch is only spoken, from the notch.
+    private(set) var askedFromNotch = false
+
+    /// A question was accepted (CommandCoordinator.submit). From the notch: whatever the Overseer
+    /// is saying or typing stops.
+    func noteAsk(fromNotch: Bool) {
+        askedFromNotch = fromNotch
+        if fromNotch { stop() }
+    }
+
+    /// The notch's speaker button was turned off: the answer being spoken stops (nothing is typed).
+    func stopAudio() {
+        token &+= 1
+        preparing = false
+        player?.stop()
+    }
 
     /// The environment, the helper and a model are all there.
     var installed: Bool {
@@ -65,18 +88,38 @@ final class OverseerVoice {
         return fm.isExecutableFile(atPath: Self.python.path) && fm.fileExists(atPath: Self.helper.path)
     }
 
-    enum Engine { case piper, rvc }
+    enum Engine { case kokoro, piper, rvc }
 
-    /// The voice models installed: folders in Voice/models holding a Piper (.onnx) or RVC (.pth) model.
+    /// The voices installed: folders in Voice/models holding a Piper (.onnx) or RVC (.pth) model,
+    /// and each Kokoro voice ("kokoro/bm_george") in a Kokoro folder.
     static var models: [(name: String, engine: Engine)] {
         let fm = FileManager.default
         let folders = (try? fm.contentsOfDirectory(at: modelsFolder, includingPropertiesForKeys: nil)) ?? []
-        return folders.compactMap { folder in
+        return folders.flatMap { folder -> [(name: String, engine: Engine)] in
             let files = fm.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
-            if files.contains(where: { $0.pathExtension == "onnx" }) { return (folder.lastPathComponent, .piper) }
-            if files.contains(where: { $0.pathExtension == "pth" }) { return (folder.lastPathComponent, .rvc) }
-            return nil
+            if files.contains(where: { $0.lastPathComponent.hasPrefix("kokoro") && $0.pathExtension == "pth" }) {
+                return files.filter { $0.pathExtension == "pt" && $0.deletingLastPathComponent().lastPathComponent == "voices" }
+                    .map { (folder.lastPathComponent + "/" + $0.deletingPathExtension().lastPathComponent, .kokoro) }
+            }
+            if files.contains(where: { $0.pathExtension == "onnx" }) { return [(folder.lastPathComponent, .piper)] }
+            if files.contains(where: { $0.pathExtension == "pth" }) { return [(folder.lastPathComponent, .rvc)] }
+            return []
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The model's folder in Voice/models, and (Kokoro) the voice in it.
+    static func parts(_ name: String) -> (folder: String, voice: String?) {
+        let split = name.split(separator: "/", maxSplits: 1).map(String.init)
+        return (split[0], split.count > 1 ? split[1] : nil)
+    }
+
+    /// How a voice is shown in Settings: "George (British, Kokoro)", "Jarvis".
+    static func label(_ name: String) -> String {
+        let (folder, voice) = parts(name)
+        guard let voice, voice.count > 3, voice.dropFirst(2).first == "_" else { return folder.capitalized }
+        let accent = voice.hasPrefix("b") ? "British" : voice.hasPrefix("a") ? "American" : ""
+        let who = voice.dropFirst(3).capitalized
+        return "\(who) (\(accent.isEmpty ? "" : accent + ", ")\(folder.capitalized))"
     }
 
     /// The chosen model, or the preferred one, or the first.
@@ -106,15 +149,17 @@ final class OverseerVoice {
     private var idleTask: Task<Void, Never>?
     private var serial = 0
 
-    /// Speak a reply (or type it silently when the voice can't).
-    func say(_ markdown: String) {
+    /// Speak a reply (or type it silently when the voice can't). `typed: false` (an answer to the
+    /// notch) is only spoken: nothing under the Overseer, and nothing at all if it can't be.
+    func say(_ markdown: String, typed: Bool = true) {
+        if !typed && !notchSpeaks { return }
         token &+= 1
         let current = token
         player?.stop()
         let script = OverseerSpeechTiming.script(markdown)
         guard !script.words.isEmpty else { return }
         guard enabled, installed, StarchartSound.storedVolume() > 0 else {
-            OverseerSpeech.shared.say(script: script)
+            if typed { OverseerSpeech.shared.say(script: script) }
             return
         }
         preparing = true
@@ -130,20 +175,20 @@ final class OverseerVoice {
             guard token == current else { return }
             preparing = false
             guard let (url, timed) = voiced else {
-                Log("🗣️ voice: typed silently (\(lastError ?? "timed out"))")
-                OverseerSpeech.shared.say(script: script)
+                Log("🗣️ voice: \(typed ? "typed silently" : "not spoken") (\(lastError ?? "timed out"))")
+                if typed { OverseerSpeech.shared.say(script: script) }
                 return
             }
             // The sky is still arriving: the line waits, so the voice does too.
-            for _ in 0..<100 where OverseerSpeech.shared.held { try? await Task.sleep(for: .milliseconds(100)) }
-            guard token == current, let audio = try? AVAudioPlayer(contentsOf: url) else {
-                if token == current { OverseerSpeech.shared.say(script: script) }
+            for _ in 0..<100 where typed && OverseerSpeech.shared.held { try? await Task.sleep(for: .milliseconds(100)) }
+            guard token == current, !(!typed && !notchSpeaks), let audio = try? AVAudioPlayer(contentsOf: url) else {
+                if token == current && typed { OverseerSpeech.shared.say(script: script) }
                 return
             }
             audio.volume = Float(StarchartSound.storedVolume())
             audio.prepareToPlay()
             player = audio
-            OverseerSpeech.shared.say(script: timed)
+            if typed { OverseerSpeech.shared.say(script: timed) }
             let playing = audio.play()
             Log("🗣️ voice: \(playing ? "speaking" : "couldn't play") \(String(format: "%.1f", audio.duration)) s, ready in \(Int(Date().timeIntervalSince(began) * 1000)) ms, last word at \(String(format: "%.1f", timed.words.last?.onset ?? 0)) s")
             scheduleIdleStop()
@@ -174,9 +219,11 @@ final class OverseerVoice {
         let output = Self.scratch.appendingPathComponent("voice-\(serial).wav")
         let typed = script.text.hasSuffix("…") ? String(script.text.dropLast()) : script.text
         let spoken = OverseerSpeechTiming.spoken(typed)
-        if Self.model?.engine == .piper {
+        if let model = Self.model, model.engine == .piper || model.engine == .kokoro {
             guard await ensureHelper() else { return nil }
-            guard let reply = await request(["text": spoken.text, "out": output.path]), reply["ok"] as? Bool == true else {
+            var body: [String: Any] = ["text": spoken.text, "out": output.path]
+            if let voice = Self.parts(model.name).voice { body["voice"] = voice }
+            guard let reply = await request(body), reply["ok"] as? Bool == true else {
                 lastError = "the voice model couldn't speak the reply"
                 return nil
             }
@@ -275,7 +322,7 @@ final class OverseerVoice {
     // MARK: The helper
 
     private func ensureHelper() async -> Bool {
-        if let running = helperModel, running != Self.model?.name { stopHelper() }
+        if let running = helperModel, running != Self.model.map({ Self.parts($0.name).folder }) { stopHelper() }
         if helperReady, helperProcess?.isRunning == true { return true }
         if helperProcess == nil || helperProcess?.isRunning != true { launchHelper() }
         guard helperProcess != nil else { return false }
@@ -286,8 +333,9 @@ final class OverseerVoice {
         let process = Process()
         process.executableURL = Self.python
         guard let model = Self.model else { lastError = "no voice model installed"; return }
-        helperModel = model.name
-        process.arguments = ["-I", Self.helper.path, Self.modelsFolder.appendingPathComponent(model.name).path]
+        let folder = Self.parts(model.name).folder
+        helperModel = folder
+        process.arguments = ["-I", Self.helper.path, Self.modelsFolder.appendingPathComponent(folder).path]
         // Offline: the helper never reaches the network.
         process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin",
                                "PYTORCH_ENABLE_MPS_FALLBACK": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",

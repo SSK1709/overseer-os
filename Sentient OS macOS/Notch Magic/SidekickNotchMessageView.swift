@@ -21,6 +21,8 @@ struct SidekickNotchMessageView: View {
     var onSend: (String) -> Bool = { _ in false }
     var composerCornerRadius: CGFloat = 12
     @FocusState private var fieldFocused: Bool
+    /// Overseer OS: answers to the notch are spoken aloud; this button silences them.
+    @AppStorage(OverseerVoice.notchKey) private var speaksAnswers = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var canSend: Bool {
@@ -63,6 +65,22 @@ struct SidekickNotchMessageView: View {
                     }
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: voice?.text.isEmpty == true)
+                if OverseerVoice.shared.enabled && OverseerVoice.shared.installed {
+                    Button {
+                        speaksAnswers.toggle()
+                        if !speaksAnswers { OverseerVoice.shared.stopAudio() }
+                    } label: {
+                        Image(systemName: speaksAnswers ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(speaksAnswers ? 0.85 : 0.5))
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(speaksAnswers ? "Stop the Overseer speaking answers aloud" : "Let the Overseer speak answers aloud")
+                    .accessibilityLabel(speaksAnswers ? "Stop speaking answers" : "Speak answers")
+                    .accessibilityIdentifier("sidekick.notch.speak")
+                }
                 NotchMicrophoneButton(onPress: { if voice != nil { onVoiceStop() } else { onMicPress() } },
                     onActivate: { if voice != nil { onVoiceStop() } else { onMic() } }, recording: voice != nil)
                     .frame(width: 18, height: 18).disabled((isTaskRunning && !isTaskFinishing) || voice?.finalizing == true)

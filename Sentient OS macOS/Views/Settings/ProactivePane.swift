@@ -97,11 +97,11 @@ struct ProactivePane: View {
                                 get: { OverseerVoice.model?.name ?? "" },
                                 set: { voiceModel = $0 })) {
                                 ForEach(voices, id: \.name) { v in
-                                    Text(v.name.capitalized).tag(v.name)
+                                    Text(OverseerVoice.label(v.name)).tag(v.name)
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 160)
+                            .frame(width: 220)
                         }
                     }
                     SettingToggleLine(title: "Quick replies",

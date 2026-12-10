@@ -653,6 +653,7 @@ final class CommandCoordinator {
         })
         guard run.isRunning else { setPhase(.running); runFinished(.failed); return false }
         if source == .voice || source == .notchTyped { SidekickDiscovery.recordNotchUse() }
+        OverseerVoice.shared.noteAsk(fromNotch: source == .voice || source == .notchTyped)   // Overseer OS
         run.conversation.replyReference = nil
         InviteProgram.shared.record(.sidekick)
         // Every command is computer use, which raises the notch.
@@ -1450,6 +1451,12 @@ final class CommandCoordinator {
         case .present(let message):
             guard let record, record.event.id == message.id else { return }
             notchMessage = record
+            // Overseer OS: an answer to a question asked from the notch is spoken (not typed in
+            // the Starchart); the notch's speaker button silences it.
+            if record.event.kind == .assistantMessage, OverseerVoice.shared.askedFromNotch,
+               Date().timeIntervalSince(record.event.createdAt) < 60 {
+                OverseerVoice.shared.say(record.event.text, typed: false)
+            }
             clearReadBack()
             setPhase(.message)
             scheduleMessageRetraction()

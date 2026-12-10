@@ -3,13 +3,17 @@
 #
 #   Scripts/overseer_voice/setup.sh path/to/model.zip-or-folder [name]
 #
-# The model can be a Piper voice (.onnx + .onnx.json: speaks text itself, light) or an RVC v2
+# The model can be Kokoro (a folder with config.json, kokoro-v1_0.pth and voices/*.pt, from
+# Hugging Face hexgrad/Kokoro-82M, Apache-2.0: natural, several voices), a Piper voice (.onnx +
+# .onnx.json: speaks text itself, light) or an RVC v2
 # model (.pth + .index: converts macOS's speech into its voice). It's installed as models/<name>
 # (the zip's or folder's name by default) and chosen in Settings -> Sidekick -> Ask the Overseer.
 #
 # Builds ~/Library/Application Support/SentientOS/Voice:
 #   env/      a private Python 3.12 environment (torch, transformers, numpy, scipy, soundfile,
-#             librosa, faiss-cpu, piper-tts, onnx) from PyPI
+#             librosa, faiss-cpu, piper-tts, onnx, kokoro) from PyPI, and spaCy's small English
+#             model (en_core_web_sm, from spaCy's GitHub releases), which Kokoro's pronunciation
+#             needs and would otherwise try to fetch while speaking
 #   weights/  rmvpe.pt (Hugging Face lj1995/VoiceConversionWebUI) and ContentVec
 #             (Hugging Face lengyue233/content-vec-best)
 #   rvc/      RVC's inference code (MIT, github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)
@@ -27,7 +31,8 @@ if [[ ! -x "$V/env/bin/python" ]]; then
   "$PY" -m venv "$V/env"
   "$V/env/bin/pip" install -q --upgrade pip
 fi
-"$V/env/bin/pip" install -q torch transformers numpy scipy soundfile librosa faiss-cpu piper-tts onnx
+"$V/env/bin/pip" install -q torch transformers numpy scipy soundfile librosa faiss-cpu piper-tts onnx kokoro
+"$V/env/bin/python" -I -c "import en_core_web_sm" 2>/dev/null || "$V/env/bin/python" -I -m spacy download -q en_core_web_sm
 
 [[ -s "$V/weights/rmvpe.pt" ]] || curl -sSfL -o "$V/weights/rmvpe.pt" \
   https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt
@@ -41,7 +46,7 @@ for f in infer/module/models.py infer/module/attentions.py infer/module/commons.
   [[ -s "$V/rvc/${f:t}" ]] || curl -sSfL -o "$V/rvc/${f:t}" "$B/$f"
 done
 
-cp "$HERE"/{overseer_voice.py,voice_piper.py,voice_rvc.py} "$V/"
+cp "$HERE"/{overseer_voice.py,voice_kokoro.py,voice_piper.py,voice_rvc.py} "$V/"
 
 # An older setup kept one model in model/: it becomes models/<its folder>.
 if [[ -d "$V/model" ]]; then mv "$V/model" "$V/models/$(ls "$V/model" | head -1 | tr '[:upper:]' '[:lower:]')"; fi
@@ -54,5 +59,5 @@ if [[ $# -ge 1 ]]; then
   find "$V/models/$NAME" -name '*.ckpt' -delete
 fi
 [[ -n "$(print -l "$V"/models/*/**/*.(onnx|pth)(N))" ]] \
-  || echo "No voice model yet: run again with a Piper (.onnx) or RVC v2 (.pth) model, zip or folder."
+  || echo "No voice model yet: run again with a Kokoro, Piper (.onnx) or RVC v2 (.pth) model, zip or folder."
 echo "Voice ready in $V"

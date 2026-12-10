@@ -23,16 +23,35 @@ import time
 
 import numpy as np
 import soundfile as sf
+from scipy.signal import butter, fftconvolve, sosfilt
 
 from piper_tts import PiperVoice, SynthesisConfig
 
-# Smoothing. Piper normalises each sentence to full scale on its own (so short ones jump louder) and
-# leaves only ~120 ms between sentences (less than at a comma): the reply is normalised once instead,
-# sentences get a real pause with soft edges, and sound lengths and timbre vary less.
-SMOOTH = SynthesisConfig(noise_scale=0.5, noise_w_scale=0.5, normalize_audio=False)
-SENTENCE_PAUSE = 0.35  # seconds between sentences
-FADE = 0.008           # seconds faded in and out at each sentence's edges
-PEAK = 0.85            # the whole reply's loudest sample
+# Smoothing, toward a human delivery. Piper normalises each sentence to full scale on its own (so
+# short ones jump louder) and leaves only ~120 ms between sentences (less than at a comma): the reply
+# is normalised once instead, and sentences get a real pause, longer after a question, with soft
+# edges. Timbre keeps Piper's natural variation (flattening it sounded robotic) and the rhythm a
+# little of its own; a gentle low-pass takes the vocoder's metallic edge off, and a faint small room
+# takes away the dry, synthetic closeness.
+SMOOTH = SynthesisConfig(noise_scale=0.667, noise_w_scale=0.7, normalize_audio=False)
+PAUSES = {"?": 0.42, "!": 0.4}  # seconds after a sentence ending so
+SENTENCE_PAUSE = 0.35           # after any other sentence
+FADE = 0.008                    # seconds faded in and out at each sentence's edges
+PEAK = 0.85                     # the whole reply's loudest sample
+LOWPASS = 7800                  # Hz, second order
+ROOM = 0.07                     # how much of a ~0.15 s small-room tail is mixed in
+
+
+def humanize(out, sr):
+    """The low-pass and the faint room, on the whole reply."""
+    out = sosfilt(butter(2, LOWPASS, btype="low", fs=sr, output="sos"), out).astype(np.float32)
+    rng = np.random.default_rng(7)  # the same room every time
+    n = int(0.15 * sr)
+    tail = rng.standard_normal(n).astype(np.float32) * np.exp(-np.arange(n) / (0.035 * sr)).astype(np.float32)
+    tail = sosfilt(butter(1, 4000, btype="low", fs=sr, output="sos"), tail).astype(np.float32)
+    tail /= np.sqrt((tail ** 2).sum()) + 1e-9
+    wet = fftconvolve(out, tail)[: len(out)].astype(np.float32)
+    return out + ROOM * wet
 
 # Phonemes that aren't the sound of a word: sentence marks, pauses and punctuation.
 BOUNDARY = {" ", "^", "$", "_"}
@@ -93,10 +112,13 @@ def main(model_dir):
             t0 = time.time()
             sr = voice.config.sample_rate
             audio, sentences, offset = [], [], 0.0
+            pause = SENTENCE_PAUSE
             for chunk in voice.synthesize(req["text"], SMOOTH, include_alignments=True):
                 if audio:
-                    audio.append(np.zeros(int(SENTENCE_PAUSE * sr), dtype=np.float32))
-                    offset += SENTENCE_PAUSE
+                    audio.append(np.zeros(int(pause * sr), dtype=np.float32))
+                    offset += pause
+                ends = [p for p in chunk.phonemes if p in ".?!"]
+                pause = PAUSES.get(ends[-1], SENTENCE_PAUSE) if ends else SENTENCE_PAUSE
                 sentences.append(word_starts(chunk, offset))
                 a = chunk.audio_float_array.astype(np.float32).copy()
                 n = min(int(FADE * sr), len(a) // 2)
@@ -107,6 +129,7 @@ def main(model_dir):
                 audio.append(a)
                 offset += len(a) / sr
             out = np.concatenate(audio) if audio else np.zeros(1, dtype=np.float32)
+            out = humanize(out, sr)
             peak = float(np.abs(out).max())
             if peak > 1e-4:
                 out = out * (PEAK / peak)

@@ -171,7 +171,10 @@ struct OverseerChatBox: View {
         .onChange(of: conversation.previewMessage?.sequence) { _, _ in
             guard let event = conversation.previewMessage?.event, event.kind == .assistantMessage else { return }
             // The Overseer says it under the light (a fresh reply only, not one loaded from history).
-            if isPresented, Date().timeIntervalSince(event.createdAt) < 60 { OverseerVoice.shared.say(event.text) }
+            // An answer to the notch is spoken from the notch instead, and never typed here.
+            if isPresented, !OverseerVoice.shared.askedFromNotch, Date().timeIntervalSince(event.createdAt) < 60 {
+                OverseerVoice.shared.say(event.text)
+            }
             replyGlow = true
             glowToken &+= 1
             let token = glowToken
@@ -216,7 +219,7 @@ struct OverseerChatBox: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
-                             onAccepted: { OverseerVoice.shared.stop(); ownSend = true },
+                             onAccepted: { OverseerVoice.shared.stop(); OverseerVoice.shared.noteAsk(fromNotch: false); ownSend = true },
                              focusRequest: focusRequest &+ localFocus,
                              placeholder: "Ask the Overseer…", autoFocus: false, bare: true,
                              intercept: { OverseerFastPath.shared.take($0, coordinator: coordinator) },

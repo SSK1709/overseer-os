@@ -6,6 +6,8 @@ It picks the engine from what's in the folder:
 
 - a Piper model (`*.onnx` with its `.onnx.json`): text straight to speech, with each word's start
   (voice_piper.py). Light: no PyTorch.
+- Kokoro (`config.json`, `kokoro*.pth`, `voices/*.pt`): natural text-to-speech, one folder with
+  several voices, chosen per request (voice_kokoro.py).
 - an RVC v2 model (`*.pth`): converts the speech engine's audio into the model's voice
   (voice_rvc.py).
 
@@ -26,7 +28,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 if __name__ == "__main__":
     model_dir = sys.argv[1]
-    if glob.glob(os.path.join(model_dir, "**", "*.onnx"), recursive=True):
+    if glob.glob(os.path.join(model_dir, "kokoro*.pth")) and os.path.isdir(os.path.join(model_dir, "voices")):
+        import voice_kokoro as engine
+    elif glob.glob(os.path.join(model_dir, "**", "*.onnx"), recursive=True):
         import voice_piper as engine
     else:
         import voice_rvc as engine

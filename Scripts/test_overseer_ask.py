@@ -210,7 +210,7 @@ def sources() -> None:
         "an empty buffer between the engine's chunks doesn't end the speech early"
     assert "box.chunkStart + Double(m.byteSampleOffset)" in voice and "box.chunkStart = box.written" in voice, \
         "word markers restart with each chunk of speech: they're added to the chunk's start"
-    assert 'Self.model?.engine == .piper' in voice and "sentenceMarkers(spoken.text" in voice, \
+    assert 'model.engine == .piper || model.engine == .kokoro' in voice and "sentenceMarkers(spoken.text" in voice, \
         "a Piper voice speaks the text itself and the typing follows its word starts"
     assert "case system" not in voice and "builtIn" not in voice, "Daniel isn't offered as a voice of its own"
     assert "$0.quality.rawValue < $1.quality.rawValue" in voice, "Daniel at the best quality installed"
@@ -219,8 +219,28 @@ def sources() -> None:
     assert "import torch" not in piper and "torch.load" not in piper, "the Piper engine loads only ONNX graphs, no PyTorch pickles"
     assert ".timed.onnx" in piper and "which is left as it is" in piper, \
         "the timed copy of a Piper model sits beside the original, which isn't changed"
-    assert "normalize_audio=False" in piper and "SENTENCE_PAUSE" in piper and "offset += SENTENCE_PAUSE" in piper, \
+    assert "normalize_audio=False" in piper and "SENTENCE_PAUSE" in piper and "offset += pause" in piper, \
         "Piper's reply is normalised once, with real pauses between sentences, and the word starts allow for them"
+    assert "noise_scale=0.667" in piper and "def humanize(" in piper and "out = humanize(out, sr)" in piper, \
+        "Piper keeps its natural timbre, with a gentle low-pass and a faint room"
+    kokoro = (ROOT / "Scripts/overseer_voice/voice_kokoro.py").read_text()
+    assert '"weights_only": True' in kokoro and "SENTENCE_END" in kokoro, "Kokoro loads weights-only and reports word starts per sentence"
+    dispatch = (ROOT / "Scripts/overseer_voice/overseer_voice.py").read_text()
+    assert "import voice_kokoro as engine" in dispatch, "a Kokoro folder runs the Kokoro engine"
+    assert "case kokoro, piper, rvc" in voice and 'body["voice"] = voice' in voice and "Self.parts(model.name).folder" in voice, \
+        "each Kokoro voice is its own choice; the helper runs per folder and is told the voice"
+    assert "func noteAsk(fromNotch: Bool)" in voice and "if fromNotch { stop() }" in voice, \
+        "a question from the notch stops the Overseer's speaking and typing"
+    assert "if typed { OverseerSpeech.shared.say(script: timed) }" in voice and "if !typed && !notchSpeaks { return }" in voice, \
+        "an answer to the notch is spoken without typing, and not at all with the notch's speaker off"
+    coordinator = (APP / "Notch Magic/CommandCoordinator.swift").read_text()
+    assert "OverseerVoice.shared.noteAsk(fromNotch: source == .voice || source == .notchTyped)" in coordinator \
+        and "OverseerVoice.shared.say(record.event.text, typed: false)" in coordinator, \
+        "the notch records where a question came from and speaks its answer"
+    assert "!OverseerVoice.shared.askedFromNotch" in box, "the Starchart doesn't type an answer to the notch"
+    notch = (APP / "Notch Magic/SidekickNotchMessageView.swift").read_text()
+    assert "@AppStorage(OverseerVoice.notchKey)" in notch and "OverseerVoice.shared.stopAudio()" in notch, \
+        "the notch's speaker button silences answers, stopping one mid-sentence"
     setup = (ROOT / "Scripts/overseer_voice/setup.sh").read_text()
     assert "-name '*.ckpt' -delete" in setup, "setup doesn't keep training checkpoints (pickles)"
     assert not any(f.endswith((".onnx", ".ckpt")) for f in tracked.splitlines()), "no Piper model is committed"
