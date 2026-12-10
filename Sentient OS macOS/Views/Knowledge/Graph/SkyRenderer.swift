@@ -1486,6 +1486,7 @@ struct SkyRenderer {
             && (zoom > 1.0 || model.focusIndex != nil || model.highlightIndex != nil)
         let margin: CGFloat = 40
         let font = Font.system(size: 10.5, design: .serif)
+        warmTitles(graph: graph, ctx: ctx, font: font, idle: !model.isMovingCamera)
 
         struct Candidate {
             let i: Int
@@ -1559,6 +1560,25 @@ struct SkyRenderer {
             drawn.insert(c.i)
         }
         model.forgetLabels(except: drawn, dt: dt)
+    }
+
+    /// While the camera rests, lay out a few titles a frame that haven't been yet, so the first zoom
+    /// (which reveals dozens of names at once) finds their sizes and glyphs ready instead of laying
+    /// them all out in one frame. A few hundred microseconds a frame, only until every title is done.
+    private static var warmCursor = 0
+    private static var warmCount = -1
+    private static func warmTitles(graph: SkyGraph, ctx: GraphicsContext, font: Font, idle: Bool) {
+        if warmCount != graph.nodes.count { warmCount = graph.nodes.count; warmCursor = 0 }
+        guard idle, warmCursor < graph.nodes.count else { return }
+        var budget = 4
+        while budget > 0, warmCursor < graph.nodes.count {
+            let title = graph.nodes[warmCursor].title
+            warmCursor += 1
+            guard titleSizes[title] == nil else { continue }
+            _ = titleSize(title, ctx: ctx, font: font)
+            _ = ctx.resolve(Text(title).font(font))
+            budget -= 1
+        }
     }
 
     /// Measured title sizes (a title's size never changes, and measuring every frame is wasted work).
