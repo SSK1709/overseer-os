@@ -864,9 +864,9 @@ lighter on battery.
   step, so solar systems couldn't be clicked.
 - **The glow.** Fades in over 0.3 s when a reply lands, holds 2.6 s, and fades out over 1.2 s. It
   turns slowly at 30 frames a second, and only while it shows.
-- **The reply under the Overseer.** It types letter by letter at a speaking pace: a word takes
-  0.12 s plus 0.028 s a letter, its letters spread evenly over that time, and a comma adds 0.16 s, a
-  full stop 0.32 s, a new line 0.3 s. Every word gives the Overseer a quick flash (rising in about
+- **The reply under the Overseer.** It types letter by letter, a little quicker than speech: a
+  word takes 0.07 s plus 0.017 s a letter, its letters spread evenly over that time, and a comma adds
+  0.1 s, a full stop 0.2 s, a new line 0.18 s. A 15-word sentence takes about 2.5 s. Every word gives the Overseer a quick flash (rising in about
   25 ms, falling over about 0.12 s), stronger for longer words, and the same signal swells it
   slightly, as its heartbeat does. The line holds for 7 s after the last word, then fades over
   0.8 s, and goes as soon as you send something new.

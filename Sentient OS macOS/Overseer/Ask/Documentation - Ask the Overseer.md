@@ -83,8 +83,8 @@ the glow is off or under Reduce Motion.
 | | |
 |---|---|
 | Text | Inline Markdown dropped; emoji dropped (`isEmojiPresentation`, or `isEmoji` at U+2190 and up, plus ZWJ, VS16 and keycaps; ©, ™, digits and # stay); whitespace folded; cut at a word near 280 characters with "…" |
-| Word onset | previous + 0.12 s + 0.028 s × characters, + 0.16 s after `,;:—`, + 0.32 s after `.!?…`, + 0.3 s per new line |
-| Letters | a word's characters (with the gap before it) spread evenly from its onset over `0.12 + 0.028 × n` s; `letters` has one onset per character |
+| Word onset | previous + 0.07 s + 0.017 s × characters, + 0.1 s after `,;:—`, + 0.2 s after `.!?…`, + 0.18 s per new line |
+| Letters | a word's characters (with the gap before it) spread evenly from its onset over `0.07 + 0.017 × n` s; `letters` has one onset per character |
 | Typed | the number of letter onsets passed (binary search) |
 | Hold, fade | 7 s after the last letter, then 0.8 s linear |
 | Flash | per word `weight × e^(−9x)(1 − e^(−55x)) × 1.2`, summed, capped at 1; weight 0.35 + 0.05 per letter, at most 0.8 |
