@@ -85,6 +85,11 @@ struct OverseerChatBox: View {
             presentation.visit(conversation: conversation, running: coordinator.run.isRunning,
                                pending: coordinator.run.recovery.isPending)
             if chatOpen { mounted = true; grown = true; textShown = true }
+            // Asked from the sky with one screen, a screenshot would only show the Starchart: skip it
+            // (a smaller request, a quicker reply).
+            coordinator.run.capturesScreen = { [weak coordinator] in
+                !(coordinator?.starchartChatFocused ?? false) || NSScreen.screens.count > 1
+            }
             updateFocus()
         }
         .onChange(of: chatOpen, initial: true) { _, open in

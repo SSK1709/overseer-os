@@ -181,6 +181,13 @@ final class OverseerSpeech {
         return OverseerSpeechTiming.talk(script, at: t - startedAt)
     }
 
+    /// Still typing (or just finished): the Overseer's heartbeat rests, so thinking never beats
+    /// over speaking. The run often keeps going a few seconds after its reply lands.
+    func speaking(at t: TimeInterval) -> Bool {
+        guard let script else { return false }
+        return t - startedAt < script.duration + 0.4
+    }
+
     /// Whether the line still has anything to show at `t` (for pausing its timeline).
     func showing(at t: TimeInterval) -> Bool {
         guard let script else { return false }

@@ -93,6 +93,9 @@ final class CommandRunModel {
     /// Supplied by the mounted home through a weak model capture. Read once at launch so
     /// edits, dismissals, or a new deck cannot change context halfway through this request.
     @ObservationIgnored var proactiveCards: (() -> [PreparedAction])?
+    /// Overseer OS: whether this request needs a screenshot. Asked once at the start; nil means
+    /// always. Ask the Overseer says no when the only screen shows the Starchart itself.
+    @ObservationIgnored var capturesScreen: (@MainActor () -> Bool)?
 
     /// True while the onboarding notch demo is performing — the notch hides STOP (scripted
     /// theater has nothing to stop). Cleared the moment a REAL run starts.
@@ -171,6 +174,7 @@ final class CommandRunModel {
         // prepareRecovery captured the previous requests before this run enters history.
         let cardContext = SidekickCardContext.promptBlock(for: proactiveCards?() ?? [])
         let sentientState = OverseerContext.capture()           // Knowledge window, before the agent acts
+        let wantsScreen = capturesScreen?() ?? true
         let started = Date()
         Diagnostics.$current.withValue(Diagnostics.Operation("command")) {
             ModelBackend.$runOverride.withValue(ModelBackend.current) {
@@ -197,7 +201,8 @@ final class CommandRunModel {
                         try Task.checkCancellation()
                         // Capture after required permissions settle. Frames go to the user's
                         // own model provider and are deleted when this request ends.
-                        let shots = await ScreenCapture.grab()
+                        let shots = wantsScreen ? await ScreenCapture.grab() : []
+                        if !wantsScreen { Log("📸 no screenshot: the Starchart fills the only screen") }
                         defer { ScreenCapture.discard(shots) }
                         self?.interaction?.personalization?.recordScreenshots(count: shots.count)
                         let kb = await Self.knowledgeContext()

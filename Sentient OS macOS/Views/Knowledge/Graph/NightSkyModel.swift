@@ -556,7 +556,9 @@ final class NightSkyModel: ObservableObject {
             if highlightBlend <= 0 { highlightBlend = 0; highlightIndex = nil }
         }
 
-        if orbits.alpha < 0.25 { advancePulses(now: now, presence: presence, graph: graph, orbits: orbits) }
+        // While the Overseer speaks, the thinking pulses along the threads rest too.
+        let pulsing = MainActor.assumeIsolated { OverseerSpeech.shared.speaking(at: now) } ? OverseerPresence.idle : presence
+        if orbits.alpha < 0.25 { advancePulses(now: now, presence: pulsing, graph: graph, orbits: orbits) }
         chimeOnAttentionBeat(now: now, size: size, orbits: orbits)
     }
 
@@ -605,7 +607,9 @@ final class NightSkyModel: ObservableObject {
 
         // Thinking or working: a heartbeat, lub-dub every 1.1 s (a little quicker while working),
         // the nextNode chime sounding on each beat.
-        let working = presence == .thinking || presence == .acting
+        // While the Overseer speaks a reply, its heartbeat rests (the run often outlasts the reply).
+        let speaking = MainActor.assumeIsolated { OverseerSpeech.shared.speaking(at: now) }
+        let working = (presence == .thinking || presence == .acting) && !speaking
         workWeight += ((working ? 1 : 0) - workWeight) * (1 - exp(-dt * 3))
         if workWeight > 0.001 {
             let before = workClock

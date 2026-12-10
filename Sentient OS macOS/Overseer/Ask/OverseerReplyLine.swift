@@ -5,7 +5,7 @@
 //  The Overseer's reply, typed out letter by letter just under the Overseer (OverseerSpeech), in
 //  the serif of the notes' headings. It's set into the sky rather than over it: NightSkyView draws
 //  it between deep space and the stars, so stars and their names pass in front of it, and it's
-//  soft (about 60 % opacity, no hard shadow). It follows the Overseer as the camera moves; when the
+//  soft (88 % opacity, no hard shadow). It follows the Overseer as the camera moves; when the
 //  Overseer is off screen or a solar system is open, it sits just above the chat box instead. Pure
 //  SwiftUI with no hit testing: nothing here may take the sky's clicks. Its timeline runs only
 //  while there's a line to show.
@@ -20,7 +20,7 @@ struct OverseerReplyLine: View {
     @State private var speech = OverseerSpeech.shared
 
     /// How see-through the line is, and the most space it takes.
-    static let opacity = 0.6
+    static let opacity = 0.88
     static let width: CGFloat = 480, height: CGFloat = 150
 
     var body: some View {
