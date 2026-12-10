@@ -50,6 +50,14 @@ final class SidekickConversation {
         } catch { report(error, stage: .storeOpen) }
     }
 
+    /// Overseer OS: the context a new task would get, without starting one (Ask the Overseer's
+    /// quick path reads it before deciding whether Sidekick's full path is needed).
+    func contextPreview() -> String? {
+        guard active == nil, !maintenance, let store,
+              let records = try? store.contextRecords(taskLimit: 30), let summaries = try? store.summaries() else { return nil }
+        return SidekickContext.build(records: records, summaries: summaries).prompt
+    }
+
     func begin(request: String, source: String, taskID: UUID, userMessage: String? = nil,
                reply: Event.ReplyReference? = nil, continuation: String? = nil) throws -> (SidekickConversationRun, String) {
         guard active == nil, !maintenance else { throw SidekickConversationRun.Failure.closed }

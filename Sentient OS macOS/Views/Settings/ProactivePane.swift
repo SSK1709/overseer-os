@@ -23,6 +23,7 @@ struct ProactivePane: View {
     @AppStorage(SessionRecorder.appsKey) private var remembersApps = false
     @State private var forgotten = false
     @AppStorage(OverseerFrontDoor.key) private var frontDoor = OverseerFrontDoor.starchart.rawValue
+    @AppStorage(OverseerQuickReply.key) private var quickReplies = true
 
     private var backend: ModelBackend { ModelBackend(rawValue: backendRaw) ?? .chatgpt }
     private var sliderLive: Bool { backend == .chatgpt || backend == .claude }
@@ -77,6 +78,9 @@ struct ProactivePane: View {
                         .labelsHidden()
                         .frame(width: 220)
                     }
+                    SettingToggleLine(title: "Quick replies",
+                                      sub: "Plain conversation in the Starchart's box gets a fast, light answer in about two seconds. Anything that does something still goes to Sidekick as usual.",
+                                      isOn: $quickReplies)
                 }
 
                 SettingsGroup(label: "Where you left off",

@@ -58,7 +58,7 @@ struct OverseerChatBox: View {
     @State private var ownSend = false
     private var conversation: SidekickConversation { coordinator.run.conversation }
     /// Full when a reply lands; softer while the Overseer works.
-    private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning ? 0.45 : 0) }
+    private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning || OverseerFastPath.shared.thinking ? 0.45 : 0) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,7 +68,9 @@ struct OverseerChatBox: View {
                 SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
                                  onAccepted: { OverseerSpeech.shared.clear(); ownSend = true },
                                  focusRequest: focusRequest,
-                                 placeholder: "Ask the Overseer…", autoFocus: false, bare: true)
+                                 placeholder: "Ask the Overseer…", autoFocus: false, bare: true,
+                                 intercept: { OverseerFastPath.shared.take($0, coordinator: coordinator) },
+                                 held: OverseerFastPath.shared.thinking)
             }
             .sidekickGlass(radius: Motion.radius, prominent: true, tint: .black.opacity(0.55))
             .shadow(color: .black.opacity(0.13), radius: 18, y: 12)

@@ -15,6 +15,11 @@ struct SidekickComposer: View {
     /// No glass of its own: the Starchart's box draws one shape around the composer and the
     /// conversation growing out of it.
     var bare = false
+    /// Overseer OS: offered each typed message first; true means it was taken (Ask the Overseer's
+    /// quick path), so it isn't sent to Sidekick's full path.
+    var intercept: ((String) -> Bool)? = nil
+    /// Overseer OS: hold sends (a quick reply is on its way).
+    var held = false
     @Environment(\.accessibilityReduceMotion) private var systemReduced
     @Environment(\.sidekickReduceMotionOverride) private var motionOverride
     private var reduced: Bool { motionOverride ?? systemReduced }
@@ -34,7 +39,7 @@ struct SidekickComposer: View {
     }
     private var canSend: Bool {
         !coordinator.run.isClearingChat && (!text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || voice.isActive)
-            && (answering || !coordinator.run.isRunning)
+            && (answering || !coordinator.run.isRunning) && !held
     }
 
     var body: some View {
@@ -287,6 +292,14 @@ struct SidekickComposer: View {
         guard isPresented, canSend else { return }
         if voice.isActive {
             voice.stop(sendWhenReady: { send() })
+            return
+        }
+        if !answering, let intercept, intercept(conversation.draft) {
+            withAnimation(SidekickStyle.motion(reduced)) {
+                conversation.draft = ""
+                presentation.sendPulse &+= 1
+            }
+            onAccepted(); focused = true
             return
         }
         let accepted = withAnimation(SidekickStyle.motion(reduced)) {
