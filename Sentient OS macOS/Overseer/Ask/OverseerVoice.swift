@@ -33,6 +33,8 @@ final class OverseerVoice {
     static let idleStop: Duration = .seconds(15 * 60)
     /// Silence after an empty buffer that means the speech engine has really finished.
     static let chunkGap: TimeInterval = 0.8
+    /// Semitones the voice model sings above the speech engine (higher is brighter).
+    static let pitch = 4.0
 
     /// Being prepared (speech engine, then conversion): the Overseer shows it's thinking.
     private(set) var preparing = false
@@ -106,7 +108,7 @@ final class OverseerVoice {
             player = audio
             OverseerSpeech.shared.say(script: timed)
             let playing = audio.play()
-            Log("🗣️ voice: \(playing ? "speaking" : "couldn't play") \(String(format: "%.1f", audio.duration)) s, ready in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+            Log("🗣️ voice: \(playing ? "speaking" : "couldn't play") \(String(format: "%.1f", audio.duration)) s, ready in \(Int(Date().timeIntervalSince(began) * 1000)) ms, last word at \(String(format: "%.1f", timed.words.last?.onset ?? 0)) s")
             scheduleIdleStop()
         }
     }
@@ -140,7 +142,7 @@ final class OverseerVoice {
             return nil
         }
         guard await ensureHelper() else { return nil }
-        guard let reply = await request(["in": source.path, "out": output.path, "pitch": 0]),
+        guard let reply = await request(["in": source.path, "out": output.path, "pitch": Self.pitch]),
               reply["ok"] as? Bool == true else {
             lastError = "the voice model couldn't convert the speech"
             return nil
@@ -167,6 +169,9 @@ final class OverseerVoice {
         final class Collect {
             var file: AVAudioFile?; var markers: [(Int, Double)] = []; var rate = 0.0; var bytesPerFrame = 4.0
             var done = false; var lastMarked = -1; var generation = 0
+            /// Bytes written so far, and where the current chunk began: the engine's marker
+            /// offsets restart at zero with each chunk, so they're added to the chunk's start.
+            var written = 0.0; var chunkStart = 0.0; var lastSample = 0.0
         }
         let box = Collect()
         return await withCheckedContinuation { (continuation: CheckedContinuation<([(location: Int, sample: Double)], Double)?, Never>) in
@@ -181,6 +186,7 @@ final class OverseerVoice {
                 guard !box.done else { return }
                 box.generation &+= 1
                 guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else {
+                    box.chunkStart = box.written
                     if box.lastMarked >= lastWordStart { finish(); return }
                     let generation = box.generation
                     DispatchQueue.main.asyncAfter(deadline: .now() + Self.chunkGap) {
@@ -195,9 +201,16 @@ final class OverseerVoice {
                                                 commonFormat: pcm.format.commonFormat, interleaved: pcm.format.isInterleaved)
                 }
                 try? box.file?.write(from: pcm)
+                box.written += Double(pcm.frameLength) * box.bytesPerFrame
             }, toMarkerCallback: { markers in
                 for m in markers where m.mark == .word {
-                    box.markers.append((m.textRange.location, Double(m.byteSampleOffset)))
+                    var at = box.chunkStart + Double(m.byteSampleOffset)
+                    // A marker that goes backwards belongs to a chunk whose start we missed.
+                    if at + 0.05 * box.rate * box.bytesPerFrame < box.lastSample {
+                        box.chunkStart = box.written; at = box.chunkStart + Double(m.byteSampleOffset)
+                    }
+                    box.lastSample = max(box.lastSample, at)
+                    box.markers.append((m.textRange.location, at))
                     box.lastMarked = max(box.lastMarked, m.textRange.location)
                 }
             })

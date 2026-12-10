@@ -193,6 +193,9 @@ def sources() -> None:
     assert not any(f.endswith((".pth", ".index")) for f in tracked.splitlines()), "no voice model is committed"
     assert "box.lastMarked >= lastWordStart" in voice and "Self.chunkGap" in voice, \
         "an empty buffer between the engine's chunks doesn't end the speech early"
+    assert "box.chunkStart + Double(m.byteSampleOffset)" in voice and "box.chunkStart = box.written" in voice, \
+        "word markers restart with each chunk of speech: they're added to the chunk's start"
+    assert '"pitch": Self.pitch' in voice, "the voice is raised by the set pitch"
     assert "spoken.map[" in voice, "marker positions in the spoken text map back to typed words"
     widgets_src = (APP / "Overseer/Ask/OverseerWidgets.swift").read_text()
     assert "spokenDuration(b.away.away)" in widgets_src, "the greeting says hours in full"
