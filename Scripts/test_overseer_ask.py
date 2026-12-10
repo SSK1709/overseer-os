@@ -228,6 +228,8 @@ def sources() -> None:
     mlx = (ROOT / "Scripts/overseer_voice/voice_mlx.py").read_text()
     assert "split_sentences(req[\"text\"])" in mlx and "def word_starts(sentence, a, sr, offset)" in mlx, \
         "a large MLX voice speaks sentence by sentence and times each sentence's words"
+    assert 'ref_audio=ref_audio, ref_text=voice["reference_text"]' in mlx and '"base" if locked else "model"' in mlx, \
+        "a designed voice is locked to one reference clip, cloned by the Base model, so every sentence is the same man"
     assert "case kokoro, mlx, piper, rvc" in voice and '"env-mlx/bin/python"' in voice, \
         "a large MLX voice runs in its own Python environment"
     dispatch = (ROOT / "Scripts/overseer_voice/overseer_voice.py").read_text()

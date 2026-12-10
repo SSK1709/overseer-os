@@ -3,10 +3,15 @@ Overseer OS: the Overseer's voice, MLX engine (Ask the Overseer, step 5). Run by
 with the separate env-mlx Python environment, when the chosen model folder holds an mlx-audio
 model in model/ and a voice.json describing the voice.
 
-For large speech models that design a voice from a description (Qwen3-TTS VoiceDesign, Apache
-2.0): voice.json says who's speaking, e.g.
+For large speech models that design a voice from a description (Qwen3-TTS, Apache 2.0).
+voice.json says who's speaking:
     {"instruct": "A calm, warm British man in his forties...", "lang_code": "auto",
-     "options": {"temperature": 0.7}}
+     "reference": "reference.wav", "reference_text": "Good evening. ...", "options": {}}
+
+A voice-design model invents a new speaker on every call (one per sentence: a different man each
+time), so the voice is locked: a reference clip, made once from the description by the design
+model in model/ and chosen by ear, is cloned for every sentence by the Base model in base/. Without
+a reference (or base/), the design model speaks from the description alone.
 
 Request:  {"text": "...", "out": "/path/voice.wav"}
 Answer:   {"ok": true, "ms": 2100, "seconds": 7.4, "sentences": [[0.21, 0.55, ...], ...]}
@@ -98,17 +103,33 @@ def word_starts(sentence, a, sr, offset):
 def main(model_dir):
     with open(os.path.join(model_dir, "voice.json")) as f:
         voice = json.load(f)
-    model = load_model(os.path.join(model_dir, "model"))
+    reference = os.path.join(model_dir, voice.get("reference", "reference.wav"))
+    locked = os.path.isdir(os.path.join(model_dir, "base")) and os.path.exists(reference) and voice.get("reference_text")
+    model = load_model(os.path.join(model_dir, "base" if locked else "model"))
     sr = model.sample_rate
+    if locked:
+        ref_audio, ref_sr = sf.read(reference, dtype="float32", always_2d=True)
+        ref_audio = ref_audio.mean(axis=1)
+        if ref_sr != sr:
+            from scipy.signal import resample_poly
+            g = np.gcd(int(ref_sr), int(sr))
+            ref_audio = resample_poly(ref_audio, int(sr) // g, int(ref_sr) // g).astype(np.float32)
+        import mlx.core as mx
+        ref_audio = mx.array(ref_audio)  # the same array every time: its encoding is cached
 
     def speak(text):
-        chunks = [np.asarray(r.audio, dtype=np.float32) for r in model.generate(
-            text=text, instruct=voice.get("instruct", ""), lang_code=voice.get("lang_code", "auto"),
-            split_pattern="\n\n\n", **voice.get("options", {}))]
+        if locked:
+            results = model.generate(text=text, ref_audio=ref_audio, ref_text=voice["reference_text"],
+                                     lang_code=voice.get("lang_code", "auto"), split_pattern="\n\n\n",
+                                     **voice.get("options", {}))
+        else:
+            results = model.generate(text=text, instruct=voice.get("instruct", ""), lang_code=voice.get("lang_code", "auto"),
+                                     split_pattern="\n\n\n", **voice.get("options", {}))
+        chunks = [np.asarray(r.audio, dtype=np.float32) for r in results]
         return np.concatenate(chunks) if chunks else np.zeros(1, dtype=np.float32)
 
     speak("Ready.")  # warm up
-    print(json.dumps({"ready": True, "engine": "mlx", "sr": sr}), flush=True)
+    print(json.dumps({"ready": True, "engine": "mlx", "locked": bool(locked), "sr": sr}), flush=True)
     for line in sys.stdin:
         try:
             req = json.loads(line)
