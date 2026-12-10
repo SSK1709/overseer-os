@@ -14,6 +14,12 @@ Link, and a link is a recorded change you can undo.
 | Possible duplicates | "A = B" with why | **Show both** lights the two notes in the sky. Merging is left to you. |
 | May be out of date | the note, the quoted fact, why | **Open** the note. In the sky the note gets a broken amber ring, and its hover card shows the fact. |
 | Emerging topics | a name, a summary, its notes | **Show in the sky** lights the notes. |
+
+Both Show buttons call `NightSkyModel.spotlight(_:hold:)` with `insightSpotlightHold` (0.4 s, then the
+2.6 s fade: about 3 s in all; Sidekick's spotlight holds 30 s). While a spotlight shows, SkyRenderer
+brightens its notes (×1 + 0.9 · `spotlightBlend`) and dims the other bodies by 88 % and threads by
+80 %. The hovered body's own light is `hoverBlend`, separate from the sky-wide `focusBlend`, so a
+body hovered during a spotlight lets go of its threads as soon as the pointer leaves.
 | System summaries | one line per solar system | Shown in the sky under the open system's name. |
 
 Every suggestion has **Dismiss**, which hides it for good (its key goes in `dismissed.json`).

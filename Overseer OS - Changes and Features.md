@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 9 December 2026 (a volume slider for the Starchart).
+Last updated: 9 December 2026 (Show in the sky fades in 3 s, lit hard; hovered links no longer stick).
 
 ---
 
@@ -560,6 +560,9 @@ system. It only suggests. Nothing changes unless you press Link.
   - **May be out of date**: the quoted fact and why, with **Open**.
   - **Possible duplicates**, with **Show both**.
   - **Emerging topics**, with **Show in the sky**.
+  - **Show both** and **Show in the sky** light those notes much brighter and dim everything else
+    much further, then fade back in about 3 seconds. Hovering other bodies meanwhile no longer
+    leaves their links lit.
   - **Dismiss** on any suggestion hides it for good; **Refresh** reads your notes again now.
 - **In the sky:** suggested links are faint dashed blue threads; a note with an out-of-date fact
   has a broken amber ring and the fact on its hover card; an open system shows its summary under
