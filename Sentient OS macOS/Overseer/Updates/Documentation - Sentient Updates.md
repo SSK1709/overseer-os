@@ -101,3 +101,31 @@ waiting for a clean checkout, then fast-forwarding and deploying; a conflict han
 and a forked copy while open), then left alone, then Try again; failed build, tests and deploy;
 custom moving on; one run at a time; offline. Then the app's decisions in Swift 6 on the status the
 script wrote, and source checks on the wiring.
+
+## Keeping the previous build and rolling back
+
+`Scripts/overseer_deploy.sh` keeps whatever it replaces. Before installing, it moves
+`build/Sentient OS.app` to `Updates/Previous/Sentient OS.app`, and that build's record to
+`Updates/Previous/build.json`. The record (`version`, `build`, `commit`, `installed`) is copied from
+`Updates/installed.json`, which every deploy writes for the build it installs. For a build from
+this checkout, the commit is `git rev-parse --short HEAD`, with `+changes` when tracked files are
+modified. If the copy fails, the old app is put back.
+
+`overseer_deploy.sh --rollback` moves the kept build to `Updates/rollback-stage` and installs it
+through the same path, so the current build becomes the kept one. It restores the staged record as
+`installed.json` and runs the usual checks. Rolling back twice returns you to where you started.
+
+`overseer_update.sh rollback` wraps it under the same one-at-a-time lock. It writes
+`installing/rollback`, then `rolledBack` with "Rolled back to Overseer <version> (build N), commit
+<sha>", or a `problem` at step `rollback`, handed to Claude Code like any other problem. With
+nothing kept it says so and does nothing. `OVERSEER_ROLLBACK_CMD` replaces the deploy in tests.
+
+In the app, `SentientUpdater.previous` reads `Previous/build.json` (only while the kept app exists),
+and `SentientUpdatesGroup` shows it as "Previous build" with **Roll back**. Roll back asks for
+confirmation, then runs the script detached like Install now. `SentientUpdates.describe` formats
+the build line; `State.rolledBack` is announced once with the script's summary.
+
+Signing is no longer hard-coded. The deploy script reads the bundle ID from the Xcode project and
+the team from `Signing.xcconfig` / `Signing.local.xcconfig` (the local file wins), with
+`OVERSEER_BUNDLE_ID` / `OVERSEER_TEAM` as overrides. The designated-requirement check confirms the
+app is signed with a real certificate rather than ad hoc, so privacy grants survive rebuilds.

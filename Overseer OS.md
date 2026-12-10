@@ -10,7 +10,8 @@ Sentient OS.
 Read it as a menu. Each change stands on its own where it can, and lists what it needs when it
 can't.
 
-Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026.
+Created by **Shayaan Khan**, co-authored with Claude Code. Last updated: 10 December 2026 (rollback,
+and an install guide).
 
 ---
 
@@ -78,13 +79,14 @@ included. You may copy any of these changes. Your version must stay AGPL-3.0, wi
 available. Sending a change back to Sentient OS itself requires signing their CLA (see
 `CONTRIBUTING.md`).
 
-**What you need.**
-- A Mac and Xcode.
-- An Apple developer team to sign the app.
-- Sentient OS set up with Claude or ChatGPT as its AI.
-
-`Scripts/overseer_deploy.sh` has the developer's team ID and signing requirement written into it.
-Change `TEAM` and the designated requirement check to your own before you run it.
+**Installing it.** [Installing Overseer OS.md](Installing%20Overseer%20OS.md) walks through it
+step by step:
+- what you need (an Apple silicon Mac, Xcode 26, any Apple ID)
+- signing it as your own app
+- building and checking it
+- the permissions it asks for and why
+- what it costs to run
+- uninstalling
 
 **How to take just one piece.** Each change below ends with **Code** (the files) and **Needs** (the
 other changes it depends on). The Chronicle (2) is the foundation most of the rest builds on, so
@@ -173,7 +175,7 @@ to steer the AI. The labels and limits above reduce that risk but don't remove i
 | 15 | Welcome back | What you were doing before you left, and what happened since | 2 |
 | 16 | Workspaces | Save and restore apps, windows, documents and notes together | none |
 | 17 | Several email accounts | Read personal, work and school Gmail at once | none |
-| 18 | Automatic Sentient OS updates | New releases merged, built, tested and installed for you | 1 |
+| 18 | Automatic Sentient OS updates | New releases merged, built, tested and installed for you; one-click rollback | 1 |
 
 ---
 
@@ -730,7 +732,8 @@ Most people have more than one.
 2. builds the app and runs the tests
 3. installs the update the next time you leave the Mac alone
 
-If something breaks, it writes a report and opens Claude Code on it.
+If something breaks, it writes a report and opens Claude Code on it. Every install also keeps the
+build it replaced, so a bad update, or a bad build of your own, can be undone in one click.
 
 **Why it's worth adding.** A fork that falls behind its upstream dies. Merging by hand is the chore
 that makes people abandon forks. This does the merge for you, and nothing reaches the installed app
@@ -741,7 +744,11 @@ until it builds and passes the tests.
   **Check now** and **Install now**.
 - **Turning it off:** **Update automatically** is on by default. Off, nothing runs until you press
   Check now.
-- **From a terminal:** `Scripts/overseer_update.sh check | run | install | handoff`.
+- **Rolling back:** Settings → System → **Previous build** names the build that was installed
+  before this one (version, commit, when). **Roll back** asks first, then quits and reopens
+  Overseer as that build. The one you had becomes the previous build, so rolling back again returns
+  you.
+- **From a terminal:** `Scripts/overseer_update.sh check | run | install | rollback | handoff`.
 
 **How it works.**
 - **Merge.** It works on a branch `sync/sentient-<version>`, in a separate worktree. Your checkout
@@ -752,8 +759,17 @@ until it builds and passes the tests.
 - **When something fails,** the installed app is left alone. The report goes to Claude Code in
   Terminal, where you approve each step under your usual permissions.
 - **Never pushes.** It never pushes anywhere and never uses Sparkle.
+- **Keeping the previous build.** `Scripts/overseer_deploy.sh` runs for every install: the
+  update's, and every build you deploy yourself. Before replacing the app, it moves the old one to
+  `Updates/Previous`, with a record of its version, build and commit.
+- **Rolling back.** `--rollback` installs that kept build the same way and swaps the two. It then
+  runs the same checks: signature, wake helper, 3:00 wake, login item.
+- **Your data stays.** Notes and settings aren't touched. A newer build's stored data is normally
+  readable by an older one, but going back across many releases isn't tested.
+- **What's next.** Your next build or update replaces the rolled-back app.
 
-**Code.** `Overseer/Updates/`, `Scripts/overseer_update.sh`, `Views/Settings/SentientUpdatesGroup.swift`.
+**Code.** `Overseer/Updates/`, `Scripts/overseer_update.sh`, `Scripts/overseer_deploy.sh`,
+`Views/Settings/SentientUpdatesGroup.swift`.
 **Needs.** A separate app identity (1).
 
 ---
@@ -807,22 +823,17 @@ angles: a sceptic, a first-principles thinker, an optimist, an outsider and a pr
 reviewed each other's answers. Of 12 suggestions, these are the ones that survived, in order. Several
 were reworded along the way.
 
-### 1. A proper install guide
-**What.** Step-by-step instructions a stranger can follow to build the fork and sign it as their
-own app:
-- the requirements
-- every macOS permission it asks for (Full Disk Access, Accessibility, Automation, later the
-  microphone) and why
-- how to uninstall it cleanly
-- roughly what it costs in AI usage
+### 1. A "check my setup" button
+**Done so far.** The install guide ([Installing Overseer OS.md](Installing%20Overseer%20OS.md)) and
+signing read from your own `Signing.local.xcconfig`.
 
-Also move the signing team out of `Scripts/overseer_deploy.sh` into one setting, and add a "check
-my setup" button in Settings that runs the deploy script's checks.
+**What's left.** A button in Settings that runs the deploy script's checks and says in plain words
+what's missing and how to fix it: signature, wake helper, 3:00 wake, login item.
 
-**Why.** Until someone else can build it, none of the other changes can be adopted. "Before you
-start" above is the short version.
+**Why.** Until someone else can build and run it, none of the other changes can be adopted. When a
+build doesn't work, this is the first thing a modder needs.
 
-**First step.** Read the signing team from one config file instead of hard-coding it.
+**First step.** Run the checks from the app and show the results in Settings → System.
 
 ### 2. One patch per feature
 **What.** Each change in this document packaged as its own patch, listing the files it touches, so
@@ -863,17 +874,15 @@ the AI without their say. Showing this plainly is how you earn trust.
 
 **First step.** Keep the tables in this document current. Build the Settings page after that.
 
-### 5. Safer automatic updates
-**What.**
-- Keep the previous build, so a bad update can be undone in one click.
-- Fix the 4 Sentient OS test suites that currently fail on the fork, so the update gate covers them.
+### 5. A complete update gate
+**Done so far.** One-click rollback (change 18), and the off switch (**Update automatically**).
 
-(The off switch already exists: **Update automatically** in Settings.)
+**What's left.** Fix the 4 Sentient OS test suites that currently fail on the fork, so the update
+gate covers them too.
 
-**Why.** The pipeline installs merged builds while you're away. A way back and a complete test gate
-make that safe enough to recommend to others.
+**Why.** The pipeline installs merged builds while you're away. A gate with known holes isn't one.
 
-**First step.** Copy the installed app aside before each install.
+**First step.** Find why each of the 4 suites can't see the fork's code.
 
 ### 6. Usable without the galaxy
 **What.** Reduce Motion respected everywhere, and a plain list view that does everything the
