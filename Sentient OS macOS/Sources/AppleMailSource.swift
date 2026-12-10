@@ -9,6 +9,16 @@ import CryptoKit
 
 nonisolated enum AppleMailError: Error { case access, unsupportedSchema, database, busy, filesystem, missingBody }
 
+extension AppleMailSource {
+    /// The line added under an email's summary naming its inbox ("\n\nInbox: School"). Empty when
+    /// Mail has no name for the account (the generic "Local Mail account" fallback says nothing).
+    nonisolated static func inboxLine(_ name: String?) -> String {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
+              !name.hasPrefix("Local Mail account") else { return "" }
+        return "\n\nInbox: " + name.replacingOccurrences(of: "\n", with: " ")
+    }
+}
+
 nonisolated struct AppleMailAccount: Identifiable, Sendable, Hashable {
     let id: String
     let name: String

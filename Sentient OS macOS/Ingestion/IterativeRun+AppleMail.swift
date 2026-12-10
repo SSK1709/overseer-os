@@ -36,6 +36,9 @@ extension IterativeRun {
                 // Share the pass across accounts so one large archive cannot starve another inbox.
                 let accountBudget = max(1, remaining / (accounts.count - offset))
                 let bucket = "appleMail:" + account
+                // Which inbox: the account's name in Mail (its Description), so the knowledge base
+                // and Sidekick can tell several accounts (personal, work, school) apart.
+                let inbox = AppleMailSource.inboxLine(snapshot.accounts.first { $0.id == account }?.name)
                 let rows = snapshot.rows.filter { $0.account == account }
                 var state = try await store.mailCheckpoint(bucket)
                     ?? AppleMailCheckpoint(generation: snapshot.generation, top: rows.first?.id ?? 0)
@@ -105,7 +108,7 @@ extension IterativeRun {
                                 modelFailures = 0
                                 if outcome.verdict == .survivor {
                                     draft = NoteDraft(kind: .appleMail, sourceID: identity, folder: "Apple Mail", itemDate: row.date,
-                                        text: outcome.summary, title: outcome.title, reminderFlagged: false)
+                                        text: outcome.summary + inbox, title: outcome.title, reminderFlagged: false)
                                 } else { remove.insert(identity); receipt = nil }
                             }
                         } catch AppleMailMIME.Failure.noText {
