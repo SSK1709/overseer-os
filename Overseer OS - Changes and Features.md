@@ -8,7 +8,7 @@ and ideas for where it could go next.
 time something is added, changed or removed. Each feature section ends with "Possible next steps";
 when one of those gets built it moves into the feature's description.
 
-Last updated: 8 December 2026 (the working heartbeat chimes).
+Last updated: 9 December 2026 (a volume slider for the Starchart).
 
 ---
 
@@ -90,7 +90,8 @@ the light itself. Every `[[wikilink]]` between notes is a thread of light.
 - **Hover** a body for its card: what it is, its system, and a preview.
 - **Back** from a note returns you to the Starchart inside the same system, with the note glowing
   for a moment.
-- **Sound:** the speaker button at the top right mutes it (remembered).
+- **Sound:** hover the speaker button at the top right for a volume slider (remembered); click
+  the speaker to mute, and again to return to the level you had.
 
 ### How it works
 - **A radiant light.** At the centre, a Metal shader (`StarchartSpace.metal`) draws a blinding

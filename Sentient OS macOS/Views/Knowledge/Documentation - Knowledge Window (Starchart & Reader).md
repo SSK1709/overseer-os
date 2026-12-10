@@ -221,8 +221,11 @@ nextNode chime sounds with each beat while one is on screen.
 | Deselecting (or clearing the selection) | `UIStarchartPlanetDeselect` |
 | Hovering a planet, star or rogue planet | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
 
-The music pauses while Sentient is in the background and resumes when it returns. The speaker button
-at the top right mutes everything (remembered in `starchart.soundMuted`).
+The music pauses while Sentient is in the background and resumes when it returns. Hovering the speaker
+button at the top right shows a volume slider for everything (`StarchartSound.volume`, remembered
+in `starchart.volume`: the cues' mixer and the music's share); clicking the speaker mutes, and
+clicking again returns to the level before. A Starchart muted with the old switch
+(`starchart.soundMuted`) starts at 0.
 
 The optional Home showcase reuses this same view and renderer with `SkyGraph.onboardingExample()`
 and `NightSkyModel.preview(graph:)`. Its `sentient-example:` URLs are in-memory identities, never
