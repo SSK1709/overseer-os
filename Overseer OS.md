@@ -131,7 +131,7 @@ folder (or in the vault, where noted). None of it is synced. Factory Reset erase
 | Proposed fixes from Insights | Application Support | Until applied or dismissed, at most 14 days | Dismiss in Review, or Factory Reset |
 | Agent approvals, runs and desktop cards | Application Support | Until deleted | Delete the agent, or Factory Reset |
 | Agents, their reports, Quick Notes, projects | The vault (Markdown files) | Until deleted | Delete the files |
-| The Overseer's voice: its environment, models and your voice model; the last two minutes of spoken audio | Application Support → Voice | Until deleted (audio: 2 minutes) | Delete the Voice folder |
+| The Overseer's voice: its environment, models and your voice models; the last two minutes of spoken audio | Application Support → Voice | Until deleted (audio: 2 minutes) | Delete the Voice folder |
 
 **What goes to your AI (Claude or ChatGPT).** The fork sends these, on top of what Sentient OS
 already sends:
@@ -843,8 +843,9 @@ until it builds and passes the tests.
 - **Widgets in the box.** Just above the text field: **Welcome back** ("Welcome back · away 3 h ·
   2 things changed") and Sentient OS's **proactive cards**, side by side. They fold away while you
   type. When you come back after a while, the Overseer also greets you under it.
-- **A voice.** The Overseer says its replies aloud in a voice model you supply (an RVC v2 model;
-  none ships with the fork), in step with the typing and its flashes. It all runs on your Mac.
+- **A voice.** The Overseer says its replies aloud in a voice model you supply (a Piper voice or
+  an RVC v2 model; none ships with the fork), in step with the typing and its flashes. It all runs
+  on your Mac. With more than one installed, you choose which in Settings.
 - **Dark in the background too.** The box keeps its dark glass when Sentient isn't the focused
   window.
 - Home is still there, as the **classic view**, one button away.
@@ -875,10 +876,11 @@ lighter on battery.
   When there are more widgets than fit, a small arrow appears at that edge; click it to scroll.
   Dismissing here dismisses it on Home too.
 - **The voice:** set it up once with your model:
-  `Scripts/overseer_voice/setup.sh path/to/your-model.zip` (about 700 MB of downloads, kept in
-  Application Support). Replies are then spoken at the Starchart's volume; the speaker slider at
-  the top right sets it, and muting it leaves replies typed only. Turn it off in Settings → Sidekick
-  → Ask the Overseer → **Speak replies**.
+  `Scripts/overseer_voice/setup.sh path/to/your-model.zip [name]` (a zip or a folder; about 700 MB
+  of downloads, kept in Application Support). Run it again with another model to add it, then pick
+  it in Settings → Sidekick → Ask the Overseer → **Voice**. Replies are spoken at the Starchart's
+  volume; the speaker slider at the top right sets it, and muting it leaves replies typed only.
+  Turn it off in Settings → Sidekick → Ask the Overseer → **Speak replies**.
 - **Quick replies:** on by default. Turn them off in Settings → Sidekick → Ask the Overseer →
   **Quick replies** to send everything through Sidekick's full path.
 
@@ -990,7 +992,14 @@ lighter on battery.
 - **Dark when the window isn't focused.** In an inactive window, the system draws liquid glass
   lighter and drops its tint, so the box turned grey. Now a dark layer sits under the box's
   contents while the window is inactive, keeping it the same shade. Home's glass is unchanged.
-- **The voice.** A reply's plain text (the same text that's typed) is spoken by macOS's speech
+- **Two kinds of voice model.** A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:
+  no macOS speech step, lighter (no PyTorch, about 500 MB while warm), and it reports how long each
+  speech sound lasts, so the typing follows each word exactly. Many Piper models compute those
+  lengths without outputting them; the helper then saves a copy of the model that does
+  (`*.timed.onnx`, beside the original, which isn't changed). Measured with a Jarvis voice: a
+  24 s reply ready 4.3 s after the text arrived, last word typed at 23.6 s. An **RVC v2** model
+  (`.pth`) converts macOS's speech instead, as below.
+- **The voice (RVC).** A reply's plain text (the same text that's typed) is spoken by macOS's speech
   engine with a male English voice (Daniel), written to a file along with the engine's word
   markers. A local helper (`Scripts/overseer_voice/overseer_voice.py`, kept running so its models
   stay loaded) converts it into your voice model: ContentVec reads the speech, RMVPE tracks its
@@ -1013,19 +1022,23 @@ lighter on battery.
     brighter voice.
   - **Falls back to typing** when the voice is off, not set up, muted, or not ready within 15 s.
     While it's being prepared, the Overseer shows its heartbeat. A new message stops the voice.
-  - **Safe loading.** Model files are Python pickles, so every one is loaded weights-only (anything
+  - **Safe loading.** RVC files are Python pickles, so every one is loaded weights-only (anything
     but tensors and plain values is refused), the index is cached as a plain array, and the helper
-    runs with the network off (`HF_HUB_OFFLINE`).
+    runs with the network off (`HF_HUB_OFFLINE`). Piper models are ONNX graphs, which load without
+    running any Python; setup deletes training checkpoints (`.ckpt`, pickles) a model folder may
+    include.
   - **Setup.** `setup.sh` builds `~/Library/Application Support/SentientOS/Voice`: a private Python
-    3.12 environment (PyTorch and friends from PyPI), RMVPE and ContentVec from Hugging Face, RVC's
-    inference code (MIT) from its GitHub repository, the helper, and your model.
+    3.12 environment (PyTorch, Piper and friends from PyPI), RMVPE and ContentVec from Hugging
+    Face, RVC's inference code (MIT) from its GitHub repository, the helper, and your models in
+    `models/<name>`.
 - **The glass.** The box is darker than Home's (a black tint inside the glass), and still
   see-through.
 
 **Code.** `Overseer/Ask/` (`OverseerFrontDoor.swift`, `OverseerChatBox.swift`, `OverseerSpeech.swift`,
 `OverseerReplyLine.swift`, `OverseerQuickReply.swift`, `OverseerFastPath.swift`, `OverseerWidgets.swift`,
-`OverseerDock.swift`, `OverseerVoice.swift`) and `Scripts/overseer_voice/` (the helper and
-`setup.sh`), wired in
+`OverseerDock.swift`, `OverseerVoice.swift`, `OverseerReplyPlacement.swift`) and
+`Scripts/overseer_voice/` (the helper `overseer_voice.py`, its engines `voice_piper.py` and
+`voice_rvc.py`, and `setup.sh`), wired in
 `Views/Knowledge/KnowledgeView.swift`, `Views/RootView.swift`, `App/MainNavigation.swift`,
 `App/HomeWindowOpening.swift`, `Views/MenuBarView.swift`. Small hooks in Sentient OS's own files:
 `SidekickGlass` (an optional liquid-glass identity, so shapes can morph into each other),
@@ -1036,7 +1049,7 @@ lighter on battery.
 light's flash is one line in `NightSkyModel` (added to its heartbeat), and the reply line is placed
 in `NightSkyView`. Tested by `Scripts/test_overseer_ask.py`.
 **Needs.** Starchart (7). The voice also needs Python 3.12 (Homebrew), about 700 MB of downloads
-and your own RVC v2 voice model.
+and your own voice model (Piper or RVC v2).
 
 ---
 
@@ -1092,12 +1105,13 @@ removing Home can be decided on what's actually still used there.
    19). The heartbeat for heavy work already came from change 10.
 4. ~~The Welcome back and proactive-card widgets.~~ Built (change 19), with the greeting under the
    Overseer.
-5. ~~The voice.~~ Built (change 19): your RVC v2 model, run on your Mac, timed to the typing.
+5. ~~The voice.~~ Built (change 19): your Piper or RVC v2 model, run on your Mac, timed to the typing.
 6. Reduce Motion throughout.
 
-**A note on voices.** The voice is a voice-conversion model (RVC) applied after ordinary
-text-to-speech. A character's voice from a game is fine for personal use, but no voice model is
-bundled with the fork, for rights reasons. You supply your own.
+**A note on voices.** The voice is either a text-to-speech model (Piper) or a voice-conversion
+model (RVC) applied after ordinary text-to-speech. A character's voice is a real actor's voice:
+fine for personal use, but no voice model is bundled with the fork, for rights reasons. You supply
+your own.
 
 ### True Assistant
 **What it will be.** An optional, always-listening voice mode. You say a wake word you choose,

@@ -195,7 +195,19 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
 - **Spoken form.** `OverseerSpeechTiming.spoken` rewrites "3h"/"2 hrs"/"45 min"/"&" into words for
   the engine and returns a map from each spoken UTF-16 offset back to the typed text, so markers
   still land on typed words.
-- **Render.** `AVSpeechSynthesizer.write` (voice `sourceVoice`, Daniel) writes `tmp/tts-N.caf` and
+- **Models.** `OverseerVoice.models` lists `Voice/models/<name>` folders holding a `.onnx` (Piper) or
+  `.pth` (RVC); `model` is the Settings choice (`modelKey`), else `preferredModels`, else the
+  first. The helper is started with that folder; a different choice stops it (`stopHelper`) and
+  the next reply starts the new one. `helperEnded` ignores a replaced process ending late.
+- **Piper.** `{"text", "out"}` → `voice_piper.py` writes the WAV and returns `sentences`: per
+  spoken chunk, each word's start (the first sounding phoneme after a space or `^`, from
+  `phoneme_alignments`). `sentenceMarkers` pairs them with the spoken text's words (split at
+  `.!?`; word by word when counts match, in proportion when they don't, across the whole reply if
+  the sentence counts differ), then `spoken.map` → `wordOnsets` → `voiced`. No timings: the
+  script's own onsets, scaled to the audio. Alignments need the model's duration output; if the
+  graph lacks it, the helper adds the single `Ceil` node's output to a `*.timed.onnx` copy (needs
+  the `onnx` package; without it, no timings).
+- **Render (RVC).** `AVSpeechSynthesizer.write` (voice `sourceVoice`, Daniel) writes `tmp/tts-N.caf` and
   collects `.word` markers (UTF-16 location, `byteSampleOffset` ÷ bytes per frame = sample). The
   engine sends an empty buffer after every chunk (a long reply has several), so writing ends only
   when the last word has been marked and an empty buffer follows, or `chunkGap` (0.8 s) passes
@@ -208,7 +220,9 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
 - **Play.** The script is said and the `AVAudioPlayer` started together; if the sky's clock is held
   (still arriving) both wait. `preparing` drives the heartbeat (`OverseerPresence`) and the box's
   soft glow. Over `timeout` (15 s): typed silently. Log lines start with 🗣️.
-- **Helper.** `overseer_voice.py`, started by `warm()` when the box appears and kept alive; one JSON
+- **Helper.** `overseer_voice.py` (picks `voice_piper` or `voice_rvc` by the folder's files, and
+  puts its own folder on the path, since `-I` doesn't), started by `warm()` when the box appears
+  and kept alive; one JSON
   request per line on stdin, one reply per line on stdout (`{"ready":true}` once loaded). Run as
   `env/bin/python -I` with `HF_HUB_OFFLINE`/`TRANSFORMERS_OFFLINE`; stderr goes to
   `Voice/helper.log`. Closing its stdin ends it (after 15 min idle, or when the app quits).
@@ -218,8 +232,9 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   `SynthesizerTrnMs768NSFsid.infer` on MPS; trimmed. faiss reads the index once in a subprocess
   (its OpenMP clashes with torch's) into `*.index.npy`, loaded with `allow_pickle=False`; every
   `torch.load` is weights-only.
-- **Setup.** `Scripts/overseer_voice/setup.sh [model.zip|folder]`; rerun after changing the helper
-  (it copies `overseer_voice.py` into the Voice folder).
+- **Setup.** `Scripts/overseer_voice/setup.sh [model.zip|folder] [name]` installs into
+  `models/<name>` (deleting `.ckpt` files) and moves an older `model/` folder into `models/`; rerun
+  after changing the helper (it copies the three `.py` files into the Voice folder).
 
 ## The speech clock's hold
 
