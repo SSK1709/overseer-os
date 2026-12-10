@@ -21,6 +21,8 @@ import SwiftUI
 struct OverseerChatBox: View {
     let coordinator: CommandCoordinator
     @Bindable var presentation: SidekickPresentation
+    /// Home's proactive cards (shared, so a dismissal here is one on Home too).
+    let cards: ForYouModel
     /// The Starchart is on screen (Knowledge presented, sky mode).
     var isPresented: Bool
     @Binding var chatOpen: Bool
@@ -42,6 +44,16 @@ struct OverseerChatBox: View {
         static let glowIn = Animation.easeOut(duration: 0.3), glowOut = Animation.easeInOut(duration: 1.2)
         static let glowHold: Duration = .milliseconds(2600)
         static let radius: CGFloat = 18
+        /// The widgets folding away as you start typing, and back.
+        static let widgets = Animation.spring(response: 0.3, dampingFraction: 0.86)
+    }
+
+    @AppStorage(BriefingDeck.key) private var deckRaw = BriefingDeck.defaultRaw
+    @State private var recorder = SessionRecorder.shared
+    /// Widgets show when there's something to show and the field is empty.
+    private var showsWidgets: Bool {
+        conversation.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !coordinator.run.recovery.isPending && OverseerWidgets.hasAny(cards)
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -65,6 +77,11 @@ struct OverseerChatBox: View {
             HStack { Spacer(); tab; Spacer() }
             VStack(spacing: 0) {
                 if mounted { conversationArea }
+                // Welcome back and the proactive cards, folded away while you type.
+                if showsWidgets {
+                    OverseerWidgets(coordinator: coordinator, cards: cards)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
                                  onAccepted: { OverseerSpeech.shared.clear(); ownSend = true },
                                  focusRequest: focusRequest,
@@ -72,6 +89,7 @@ struct OverseerChatBox: View {
                                  intercept: { OverseerFastPath.shared.take($0, coordinator: coordinator) },
                                  held: OverseerFastPath.shared.thinking)
             }
+            .animation(reduced ? nil : Motion.widgets, value: showsWidgets)
             .sidekickGlass(radius: Motion.radius, prominent: true, tint: .black.opacity(0.55))
             .shadow(color: .black.opacity(0.13), radius: 18, y: 12)
             .overlay { OverseerReplyGlow(strength: glow, animating: glow > 0 && !reduced) }
@@ -87,6 +105,12 @@ struct OverseerChatBox: View {
             presentation.visit(conversation: conversation, running: coordinator.run.isRunning,
                                pending: coordinator.run.recovery.isPending)
             if chatOpen { mounted = true; grown = true; textShown = true }
+            // The same cards as Home, loaded here too: with the Starchart as the front door, Home
+            // may not have appeared yet.
+            cards.coordinator = coordinator
+            coordinator.run.proactiveCards = { [weak cards] in cards?.sidekickActions ?? [] }
+            cards.ensureVisit(deck: BriefingDeck(rawValue: deckRaw) ?? .real)
+            greet()
             // Asked from the sky with one screen, a screenshot would only show the Starchart: skip it
             // (a smaller request, a quicker reply).
             coordinator.run.capturesScreen = { [weak coordinator] in
@@ -99,7 +123,9 @@ struct OverseerChatBox: View {
             if open != grown { animate(open) }
             updateFocus()
         }
-        .onChange(of: isPresented) { _, _ in updateFocus() }
+        .onChange(of: isPresented) { _, _ in updateFocus(); greet() }
+        .onChange(of: recorder.briefing?.away.from) { _, _ in greet() }
+        .onChange(of: presentation.windowActive) { _, _ in greet() }
         .onDisappear {
             coordinator.starchartChatFocused = false
             if chatOpen { conversation.isVisible = false }
@@ -141,6 +167,12 @@ struct OverseerChatBox: View {
         .clipped()
         .allowsHitTesting(chatOpen)
         .accessibilityHidden(!chatOpen)
+    }
+
+    /// Back after a while, with the sky in front of you: the Overseer says so, once per return.
+    private func greet() {
+        guard isPresented, presentation.windowActive, !chatOpen, !coordinator.run.isRunning else { return }
+        OverseerGreeting.greetIfNew(recorder.briefing)
     }
 
     private func setChat(_ open: Bool) {

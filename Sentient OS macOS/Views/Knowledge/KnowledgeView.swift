@@ -210,6 +210,7 @@ struct KnowledgeView: View {
         if let coordinator = appState?.commandCoordinator, entranceReady {
             // Sized to the box alone: anything covering the sky would take its clicks.
             OverseerChatBox(coordinator: coordinator, presentation: overseerPresentation,
+                            cards: appState?.sidekickPresentation.cards ?? overseerPresentation.cards,
                             isPresented: isPresented && mode == .sky, chatOpen: $overseerChatOpen,
                             focusRequest: overseerBoxFocus,
                             chatHeight: min(520, max(220, skyHeight * 0.55)))

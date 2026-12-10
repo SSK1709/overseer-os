@@ -98,6 +98,15 @@ def sources() -> None:
         "threads inside the open system are chosen by membership; a visibility threshold flashed every thread at the end of a zoom-out"
     assert "line(script.text, typed: typed)" in line and ".clipped()" in line, "the reply types inside its box and slides up"
     print("ok: threads don't flash at the end of a zoom-out; the reply scrolls inside its box")
+    widgets = (APP / "Overseer/Ask/OverseerWidgets.swift").read_text()
+    assert "appState?.sidekickPresentation.cards" in knowledge, "the box shares Home's cards, so a dismissal is one in both"
+    assert "cards.ensureVisit(deck:" in box and "SessionRecorder.shared.briefing" in widgets, \
+        "the box loads the same cards and Welcome back as Home, even if Home never appeared"
+    assert "conversation.draft.trimmingCharacters" in box and "if showsWidgets {" in box, "widgets fold away while you type"
+    assert "cards.run(entry.id)" in widgets and "CardPanel" in widgets.split("cards.run(entry.id)")[0], \
+        "a card is fired only from its panel, where the draft is shown first"
+    assert "OverseerGreeting.greetIfNew" in box and "greeted != b.away.from" in widgets, "the greeting is said once per return"
+    print("ok: widgets share Home's data, fold while typing, show the draft before acting, greet once")
 
 
 def main() -> None:
