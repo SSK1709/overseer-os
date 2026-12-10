@@ -53,6 +53,9 @@ struct OverseerChatBox: View {
     @State private var replyGlow = false
     @State private var glowToken = 0
     @State private var motionToken = 0
+    /// A send from this box also requests navigation (Home scrolls to it). Here the reply is said
+    /// under the light instead, so that one request doesn't open the conversation.
+    @State private var ownSend = false
     private var conversation: SidekickConversation { coordinator.run.conversation }
     /// Full when a reply lands; softer while the Overseer works.
     private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning ? 0.45 : 0) }
@@ -63,7 +66,7 @@ struct OverseerChatBox: View {
             VStack(spacing: 0) {
                 if mounted { conversationArea }
                 SidekickComposer(coordinator: coordinator, presentation: presentation, isPresented: isPresented,
-                                 onAccepted: { setChat(true) },
+                                 onAccepted: { OverseerSpeech.shared.clear(); ownSend = true },
                                  focusRequest: focusRequest,
                                  placeholder: "Ask the Overseer…", autoFocus: false, bare: true)
             }
@@ -84,7 +87,8 @@ struct OverseerChatBox: View {
             if chatOpen { mounted = true; grown = true; textShown = true }
             updateFocus()
         }
-        .onChange(of: chatOpen) { _, open in
+        .onChange(of: chatOpen, initial: true) { _, open in
+            OverseerSpeech.shared.lineHidden = open
             if open != grown { animate(open) }
             updateFocus()
         }
@@ -98,10 +102,13 @@ struct OverseerChatBox: View {
             if id != nil && isPresented && presentation.windowActive { setChat(true) }
         }
         .onChange(of: conversation.navigationRequest) { _, id in
+            if ownSend { ownSend = false; return }
             if id != nil && isPresented { setChat(true) }
         }
         .onChange(of: conversation.previewMessage?.sequence) { _, _ in
-            guard conversation.previewMessage?.event.kind == .assistantMessage else { return }
+            guard let event = conversation.previewMessage?.event, event.kind == .assistantMessage else { return }
+            // The Overseer says it under the light (a fresh reply only, not one loaded from history).
+            if isPresented, Date().timeIntervalSince(event.createdAt) < 60 { OverseerSpeech.shared.say(event.text) }
             replyGlow = true
             glowToken &+= 1
             let token = glowToken

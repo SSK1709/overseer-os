@@ -9,3 +9,4 @@ test_knowledge_insights
 test_chronicle
 test_settings_transition
 test_overseer_updates
+test_overseer_ask

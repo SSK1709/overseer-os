@@ -130,6 +130,7 @@ struct NightSkyView: View {
                         if showsHUD { hud(graph: graph) }
                         if showsHUD, interactive { muteButton }
                         if showsHUD, let commands, isActive && entranceReady { commandBar(commands) }
+                        if showsHUD, interactive, isActive && entranceReady { OverseerReplyLine(model: model, size: geo.size) }
                     }
                     .opacity(model.arriving ? 0 : 1)
                     .animation(.easeOut(duration: 0.6), value: model.arriving)

@@ -618,7 +618,9 @@ final class NightSkyModel: ObservableObject {
         let p = (workClock / 1.1).truncatingRemainder(dividingBy: 1)
         func thump(_ t: Double) -> Double { t < 0 ? 0 : exp(-t * 9) * (1 - exp(-t * 70)) * 1.25 }
         let heart = min(1, thump(p) + 0.65 * thump(p - 0.24))
-        holeBeat = max(waitBeat, workWeight * heart)
+        // Ask the Overseer: the light flashes and swells with each word of a reply (OverseerSpeech).
+        let talk = MainActor.assumeIsolated { OverseerSpeech.shared.talkLevel(at: now) }
+        holeBeat = max(waitBeat, workWeight * heart, 0.9 * talk)
 
         // Advance the rings: out from the shadow, easing, fading as they go.
         let outer = Double((orbits?.outerRadius ?? 470) / StarchartGeometry.shadowRadius)

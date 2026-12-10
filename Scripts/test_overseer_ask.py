@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Checks for Ask the Overseer (Overseer/Ask/): the reply line's timing under the light (words,
+pace, pauses, the 7-second hold and fade, the light's talking flashes, Markdown and long replies),
+and source checks that keep the chat box from ever covering the sky's clicks.
+
+Compiles production OverseerSpeech.swift. No model is called.
+"""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+APP = Path(__file__).resolve().parent.parent / "Sentient OS macOS"
+
+FIXTURE = r'''
+import Foundation
+@main enum OverseerAskTests {
+    nonisolated(unsafe) static var checks = 0
+    static func check(_ value: @autoclosure () -> Bool, _ label: String) {
+        guard value() else { fatalError("FAIL: " + label) }
+        checks += 1
+    }
+    static func main() {
+        typealias T = OverseerSpeechTiming
+        let s = T.script("Hello there, Shayaan. Your **finals** plan is ready.")
+        check(s.text == "Hello there, Shayaan. Your finals plan is ready.", "Markdown marks are dropped")
+        check(s.words.count == 8, "one entry per word")
+        check(zip(s.words, s.words.dropFirst()).allSatisfy { $0.onset < $1.onset }, "words come in order")
+        check(String(s.text.prefix(s.words[0].end)) == "Hello" && String(s.text.prefix(s.words[2].end)) == "Hello there, Shayaan.",
+              "each word ends where its text does")
+        let gapComma = s.words[2].onset - s.words[1].onset, gapPlain = s.words[1].onset - s.words[0].onset
+        let gapStop = s.words[3].onset - s.words[2].onset
+        check(gapComma > gapPlain && gapStop > gapComma, "a comma pauses, a full stop pauses longer")
+        check(T.typed(s, at: -1) == 0 && T.typed(s, at: 0) == 5 && T.typed(s, at: s.duration) == s.text.count,
+              "typing reveals word by word, all of it by the end")
+        check(T.opacity(s, at: s.duration + T.hold - 0.01) == 1, "the line holds for 7 s after the last word")
+        check(abs(T.opacity(s, at: s.duration + T.hold + T.fade / 2) - 0.5) < 0.01 && T.opacity(s, at: s.shownFor) == 0,
+              "then fades over 0.8 s")
+        check(T.talk(s, at: s.words[1].onset + 0.04) > 0.3, "the light flashes on a word")
+        check(T.talk(s, at: s.words[1].onset - 0.001) < T.talk(s, at: s.words[1].onset + 0.04), "the flash rises with the word")
+        check(T.talk(s, at: s.duration + 1) == 0 && T.talk(s, at: -0.5) == 0, "no flashes before or after")
+        let short = T.script("Hi"), long = T.script("Unbelievably")
+        check(long.words[0].weight > short.words[0].weight && long.words[0].weight <= 0.8, "longer words flash stronger, capped")
+        let essay = T.script(String(repeating: "word ", count: 200))
+        check(essay.text.count <= T.maxChars + 1 && essay.text.hasSuffix("…"), "a long reply is cut at a word with an ellipsis")
+        check(T.script("   ").words.isEmpty, "nothing to say, nothing typed")
+        let lines = T.script("First line\nSecond")
+        check(lines.words[2].onset - lines.words[1].onset > T.linePause, "a new line pauses")
+        print("PASS: \(checks) Ask the Overseer checks")
+    }
+}
+'''
+
+
+def sources() -> None:
+    box = (APP / "Overseer/Ask/OverseerChatBox.swift").read_text()
+    assert "SidekickWindowPresence(requiresKeyWindow: true)" in box and ".frame(width: 0, height: 0))" in box, \
+        "the window probe must be zero-size: an AppKit view as big as the box takes the sky's clicks"
+    assert "if mounted { conversationArea }" in box and "mounted = false" in box, \
+        "the closed conversation must leave the tree: a hidden scroll view still takes the sky's clicks"
+    knowledge = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
+    overlay = knowledge.split("private var overseerBox: some View {", 1)[1].split("// MARK:", 1)[0]
+    assert "GeometryReader" not in overlay, "the box's overlay must be the box's own size"
+    line = (APP / "Overseer/Ask/OverseerReplyLine.swift").read_text()
+    assert ".allowsHitTesting(false)" in line and "NSViewRepresentable" not in line, \
+        "the reply line is pure SwiftUI and never hit-tests"
+    print("ok: nothing of the chat box or the reply line covers the sky's clicks")
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory(prefix="sentient-overseer-ask-") as temporary:
+        directory = Path(temporary)
+        fixture = directory / "Tests.swift"
+        fixture.write_text(FIXTURE)
+        binary = directory / "checks"
+        subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-parse-as-library",
+                        str(APP / "Overseer/Ask/OverseerSpeech.swift"), str(fixture), "-o", str(binary)],
+                       check=True, timeout=180)
+        subprocess.run([str(binary)], check=True, timeout=30)
+
+
+if __name__ == "__main__":
+    sources()
+    main()
