@@ -41,24 +41,29 @@ own size, because anything spanning the sky would take its clicks. Sky mode only
 - **Ask about stars.** The selection's **Ask Sidekick** writes "About “A”, “B”: " into the draft
   (if empty) and focuses the box.
 
-### The conversation panel
+### The conversation, growing out of the box
 
-`SidekickTranscript` in a rounded panel, at most 55 % of the sky (220 to 520 pt). It opens on
-send (`onAccepted`), when a task asks a question, and on a navigation request.
+The box and the conversation are one glass shape (`sidekickGlass` on the container; the composer
+is `bare`, with no glass of its own). Above the field sits `SidekickTranscript`, at most 55 % of
+the sky (220 to 520 pt), then a hairline. It opens on send (`onAccepted`), when a task asks a
+question, and on a navigation request.
 
 Motion (`OverseerChatBox.Motion`):
 
 | | |
 |---|---|
-| Open | `spring(response: 0.36, dampingFraction: 0.78)`: about 6 % overshoot, then settles |
-| Close | `timingCurve(0.55, 0, 0.75, 0.25, duration: 0.24)`: eases in |
-| Collapsed | 8 % height, 94 % width, anchored to the box's top edge |
-| Reduce Motion | `easeOut(0.14)` fade, no scaling |
+| Rise | `spring(response: 0.38, dampingFraction: 0.8)`: the top edge rises, about 5 % past, and settles |
+| Text in | `easeOut(0.2)` after 0.14 s |
+| Text out | `easeIn(0.12)` |
+| Sink | `timingCurve(0.5, 0, 0.75, 0.3, duration: 0.26)`: eases in |
+| Reduce Motion | `easeOut(0.14)` |
 
-The panel is mounted on the first open and then kept (hidden, `allowsHitTesting(false)`). Its
-layout space is kept while closed, so no layout animates, and the clicks pass through to the sky.
-The first open mounts it collapsed and opens it on the next frame. `geometryGroup()` keeps the
-scale one transform.
+The transcript keeps its full height inside a frame that grows from 0 (bottom-aligned, clipped),
+so only the frame animates. It's mounted collapsed and risen on the next frame. After the sink
+finishes (`withAnimation` completion) it's removed from the tree. **Keep it that way:** AppKit
+views (the transcript's scroll view, the window probe) take clicks by AppKit's own hit-testing,
+even under `allowsHitTesting(false)` or at opacity 0, and anything over the sky blocked its clicks
+in the first version. For the same reason `SidekickWindowPresence` is a zero-size background.
 
 ### The reply glow (`OverseerReplyGlow`)
 
@@ -72,5 +77,6 @@ the glow is off or under Reduce Motion.
 
 - `Scripts/overseer_deploy.sh`, then check that the app opens to the Starchart, Classic view goes
   to Home, the tab opens and closes the conversation, and the sky still takes clicks around the
-  box.
+  box. Check clicks with the window in front: the sky's view doesn't take the first click in an
+  inactive window, so background clicks (for example from computer use) never zoom.
 - `Scripts/profile_starchart_zooms.sh` with the box on screen.

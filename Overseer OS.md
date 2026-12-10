@@ -811,8 +811,8 @@ until it builds and passes the tests.
 **What it does.**
 - Sentient opens to the **Starchart** instead of Home.
 - A **chat box** sits at the bottom of the sky. Type to the Overseer there.
-- A **Conversation** tab on top of the box opens the whole conversation, which bubbles up out of the
-  box and back into it.
+- A **Conversation** tab on top of the box opens the whole conversation. The box itself grows upward
+  to hold it, as one shape, and sinks back down when you close it.
 - The box's border **glows** in Sentient's colours when the Overseer replies, and more softly while
   it works.
 - Home is still there, as the **classic view**, one button away.
@@ -845,10 +845,14 @@ lighter on battery.
   reply, just as it doesn't while Home is showing the conversation.
 - **The keyboard.** The box never takes the keyboard by itself, because the sky uses it (Esc, zoom).
   Click it to type.
-- **The bubble.** Out of the box in 0.36 s, springing 6 % past full size and settling. Back in over
-  0.24 s, speeding up as it goes. It starts and ends at 8 % of its height and 94 % of its width, from
-  the box's top edge. Under Reduce Motion it's a plain 0.14 s fade. The panel stays loaded after the
-  first open, so later opens animate something already laid out.
+- **Growing out of the box.** The box and the conversation are one glass shape. Opening, its top
+  edge rises in 0.38 s with a slight spring (about 5 %), and the text fades in over the last 0.2 s.
+  Closing, the text fades out in 0.12 s and the top sinks back in 0.26 s, speeding up as it goes.
+  The conversation keeps its full size and is revealed by the growing shape, so it's never laid out
+  again mid-animation. Under Reduce Motion it's a plain 0.14 s fade.
+- **The sky keeps its clicks.** Once closed, the conversation is removed entirely. AppKit views left
+  over the sky, even hidden ones, would take its clicks. That happened in the first version of this
+  step, so solar systems couldn't be clicked.
 - **The glow.** Fades in over 0.3 s when a reply lands, holds 2.6 s, and fades out over 1.2 s. It
   turns slowly at 30 frames a second, and only while it shows.
 - **The glass.** The box is darker than Home's (a black tint inside the glass), and still
