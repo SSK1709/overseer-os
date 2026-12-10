@@ -1024,6 +1024,13 @@ lighter on battery.
     1.7B **Base** (8-bit, 2.9 GB, in `base/`). Pitch across sentences now varies by about 8 Hz.
     It's a little slower: about 1.5× real time (15 s of speech in 10 s). Without a reference the
     design model speaks from the description alone.
+  - **Starts talking after the first sentence.** The reply is spoken sentence by sentence as
+    it's made: the helper writes each sentence as soon as it's ready, and the app plays them back
+    to back on one audio player (a late one starts as soon as it can). The typed line is retimed as
+    each arrives, and words not spoken yet wait, so the typing never runs ahead of the voice.
+    Measured live: a 22 s reply started 4.5 s after the text arrived, including loading the voice
+    (warm, the wait is roughly the time to make the first sentence, 1–3 s), against about 10 s
+    before. A new question or the speaker button stops the rest of the reply being made.
 - **Three kinds of voice model.** **Kokoro** (Kokoro-82M, Apache-2.0) is the most natural: one
   folder with several voices (British and American, each listed on its own in Settings), word
   starts reported directly, about 0.7 s to speak a 7 s reply. A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:

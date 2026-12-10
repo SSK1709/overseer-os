@@ -237,6 +237,17 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   `reference_text`, the Base model is loaded instead and every sentence is generated with
   `ref_audio` (resampled to the model's rate once, one `mx.array` so its encoding is cached) and
   `ref_text`. The ready line reports `"locked": true`.
+  Streaming: the app sends `"stream": true`; the helper writes `<out>-<i>.wav` per sentence (gain
+  fixed from the first sentence, 0.32 s pause appended to all but the last) and prints
+  `{"part", "of", "out", "seconds", "words"}` (words from the part's start), then the usual answer
+  with `"parts"`. It reads stdin unbuffered (`Lines`); a line arriving mid-reply (the next reply,
+  or `{"cancel": true}` from `stopStream()`) stops it with `{"ok": false, "cancelled": true}`, and a
+  cancel line gets no answer. `OverseerVoice.sayStreamed` routes parts by file stem
+  (`partHandlers`), schedules each on one `AVAudioPlayerNode` at the previous part's end (or now +
+  50 ms if late), and rebuilds the line: unknown sentences get `OverseerSpeechTiming.pending`, and
+  `voiced(_:onsets:duration:pendingFrom:)` holds those words while the last spoken word is typed at
+  its own pace. `OverseerSpeech.retime(script:)` swaps the script without restarting its clock.
+  The 15 s timeout applies to the first part only.
 - **Kokoro.** `voice_kokoro.py`: `KModel` (local `config.json` + `kokoro*.pth`, weights-only),
   `KPipeline` "b" (British) or "a" (American voices), voice style files loaded on first use. Word
   starts are the tokens' `start_ts` (plus earlier chunks' length), split at `.!?` tokens; 6 ms
