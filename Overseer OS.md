@@ -1,4 +1,6 @@
-# Overseer OS: modifications for Sentient OS
+# Overseer OS
+
+*Modifications for Sentient OS, by Shayaan Khan.*
 
 Overseer OS is a fork of [Sentient OS](https://sentient-os.ai), the open-source macOS assistant. This
 document lists every change the fork makes. For each one it covers what it does, why it's worth
@@ -8,7 +10,7 @@ Sentient OS.
 Read it as a menu. Each change stands on its own where it can, and lists what it needs when it
 can't.
 
-Last updated: 10 December 2026.
+Created by **Shayaan Khan**, built with Claude Code. Last updated: 10 December 2026.
 
 ---
 
@@ -760,7 +762,7 @@ until it builds and passes the tests.
 
 ## Planned by the developer
 
-These have been decided and are waiting to be built, in this order.
+These have been decided by Shayaan and are waiting to be built, in this order.
 
 ### Ask the Overseer
 **What it will be.** A chat box at the bottom of the Starchart, so you can talk to the assistant
@@ -797,7 +799,7 @@ links forming. History only goes back to when the Chronicle started recording.
 
 ## Recommended next changes
 
-These are changes the fork doesn't have yet, suggested by the AI assistant that builds it. To keep
+These are changes the fork doesn't have yet, suggested by Claude, the AI assistant Shayaan builds it with. To keep
 the list short and useful, each suggestion went through a review by five AI advisors with different
 angles: a sceptic, a first-principles thinker, an optimist, an outsider and a pragmatist. They
 reviewed each other's answers. Of 12 suggestions, these are the ones that survived, in order. Several
