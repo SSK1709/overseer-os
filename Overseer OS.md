@@ -774,8 +774,10 @@ without leaving the sky.
 - **Plain conversation** makes the light flash and swell in time with the words.
 - **A voice:** replies can be spoken.
 
-**Why.** The aim is to make the Starchart Sentient's main screen and retire the current home
-screen. It is **one assistant with two faces**: the Overseer is Sidekick, with the same memory,
+**Why.** To make Sentient feel like a productive companion, not an efficiency maximizer: something
+you talk with, that shows it's listening and thinking, rather than a tool that just processes
+requests. To get there, the Starchart becomes Sentient's main screen and the current home screen is
+retired. It is **one assistant with two faces**: the Overseer is Sidekick, with the same memory,
 actions, agents and conversation, drawn in the sky instead of the notch. Quick questions take a
 fast conversational path; anything that needs tools takes Sidekick's full path. It's built as a
 front end on Sidekick's existing interface, not as a second assistant.
