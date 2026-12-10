@@ -40,14 +40,20 @@ struct SidekickGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var systemOpaque
     @Environment(\.sidekickReduceTransparencyOverride) private var opacityOverride
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.controlActiveState) private var activeState
     private var opaque: Bool { opacityOverride ?? systemOpaque }
+    /// Overseer OS: in an inactive window the system draws glass lighter and drops its tint, so a
+    /// tinted box would turn grey. A dark layer under the content keeps it the same shade.
+    private var inactiveShade: Double { tint != nil && activeState != .key && activeState != .active ? 0.5 : 0 }
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Group {
             if !opaque, prominent, #available(macOS 26.0, *) {
                 // Use the system material on the complete control so its lens, specular edge,
                 // and interaction response remain native. No opaque tint hides the light.
-                content.glassEffect(tint.map { .regular.tint($0).interactive() } ?? .regular.interactive(), in: shape)
+                content
+                    .background(shape.fill(.black.opacity(inactiveShade)))
+                    .glassEffect(tint.map { .regular.tint($0).interactive() } ?? .regular.interactive(), in: shape)
                     .overlay {
                         if contrast == .increased { shape.strokeBorder(.white.opacity(0.5), lineWidth: 1) }
                     }
