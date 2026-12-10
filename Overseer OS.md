@@ -854,6 +854,7 @@ lighter on battery.
 - **Widgets:** click **Welcome back** for where you left off and what changed, with the same
   Open, Review and Reopen buttons as Home (change 15). Click a card to read it, including the draft
   it would send, then do it, **Edit in classic view**, or **Not now**. The **×** dismisses a card.
+  When there are more widgets than fit, a small arrow appears at that edge; click it to scroll.
   Dismissing here dismisses it on Home too.
 - **Quick replies:** on by default. Turn them off in Settings → Sidekick → Ask the Overseer →
   **Quick replies** to send everything through Sidekick's full path.

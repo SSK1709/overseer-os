@@ -173,6 +173,9 @@ A row inside the box's glass, between the conversation and the field, shown whil
   for plans, plain otherwise. Its buttons are the card's `offer` (`cards.run`, which submits
   through Sidekick exactly as Home does, disabled while a run is going), Edit in classic view
   (`MainNavigation.show(.home)`) and Not now.
+- **Arrows.** `onScrollGeometryChange` tracks the offset, content and visible widths. A chevron
+  overlays an edge only while there's more that way, over a short dark fade. A click scrolls
+  `ScrollPosition` by 80 % of the visible width (clamped), with a 0.38 s spring.
 - **Greeting.** `OverseerGreeting.greetIfNew` says a templated line once per `briefing.away.from`,
   when the box is presented in the key window, the conversation is closed and nothing is running.
   It's called on appear, on a new briefing, and when the window becomes active.
