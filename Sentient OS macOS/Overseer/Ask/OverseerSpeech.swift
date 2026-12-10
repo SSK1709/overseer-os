@@ -160,6 +160,18 @@ final class OverseerSpeech {
     var lineHidden = false
     /// Reduce Motion: the line appears whole and the Overseer doesn't flash.
     private(set) var still = false
+    /// The sky can't show the line yet (it's still arriving): the clock waits, so a line said now
+    /// (the greeting, on launch) is typed once it can be seen instead of appearing already typed.
+    var held = false {
+        didSet {
+            guard held != oldValue else { return }
+            let now = Date().timeIntervalSinceReferenceDate
+            if held { heldAt = now } else { startedAt += now - heldAt }
+        }
+    }
+    private var heldAt: TimeInterval = 0
+    /// The line's own time at `t`: frozen while held.
+    private func at(_ t: TimeInterval) -> Double { (held ? heldAt : t) - startedAt }
 
     /// Say a reply: typed under the Overseer from now.
     func say(_ markdown: String, now: Date = Date()) {
@@ -168,29 +180,31 @@ final class OverseerSpeech {
         still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         script = s
         startedAt = now.timeIntervalSinceReferenceDate
+        // Said while held: it starts when the hold lifts.
+        if held { heldAt = startedAt }
     }
 
     /// A new message from the user: the last reply's line goes.
     func clear() { script = nil }
 
-    func elapsed(at t: TimeInterval) -> Double { t - startedAt }
+    func elapsed(at t: TimeInterval) -> Double { at(t) }
 
     /// For NightSkyModel's tick: 0…1, the Overseer's talking flash now.
     func talkLevel(at t: TimeInterval) -> Double {
         guard let script, !still else { return 0 }
-        return OverseerSpeechTiming.talk(script, at: t - startedAt)
+        return held ? 0 : OverseerSpeechTiming.talk(script, at: at(t))
     }
 
     /// Still typing (or just finished): the Overseer's heartbeat rests, so thinking never beats
     /// over speaking. The run often keeps going a few seconds after its reply lands.
     func speaking(at t: TimeInterval) -> Bool {
         guard let script else { return false }
-        return t - startedAt < script.duration + 0.4
+        return at(t) < script.duration + 0.4
     }
 
     /// Whether the line still has anything to show at `t` (for pausing its timeline).
     func showing(at t: TimeInterval) -> Bool {
         guard let script else { return false }
-        return t - startedAt < script.shownFor
+        return at(t) < script.shownFor
     }
 }

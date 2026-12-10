@@ -138,6 +138,10 @@ struct NightSkyView: View {
                     }
                     .opacity(model.arriving ? 0 : 1)
                     .animation(.easeOut(duration: 0.6), value: model.arriving)
+                    // The Overseer's line waits for the sky to arrive before it starts typing.
+                    .onChange(of: model.arriving || !(isActive && entranceReady), initial: true) { _, hidden in
+                        if showsHUD && interactive { OverseerSpeech.shared.held = hidden }
+                    }
                     // Animations are scoped to the overlays: a transaction on the whole stack would
                     // also wrap the live sky (TimelineView + shader) on every hover and zoom.
                     .animation(.easeInOut(duration: 0.35), value: model.focusedSystem)

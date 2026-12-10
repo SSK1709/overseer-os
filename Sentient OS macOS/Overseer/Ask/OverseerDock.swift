@@ -26,9 +26,10 @@ enum Dock {
     static let circle: CGFloat = 46
     /// A node's diameter, and how far its centre sits from the circle's.
     static let node: CGFloat = 30
-    static let orbit: CGFloat = 58
-    /// How near glass shapes come before they blend: less than the gaps, so the nodes stay apart.
-    static let blend: CGFloat = 6
+    static let orbit: CGFloat = 48
+    /// How near glass shapes come before they blend: less than the 10 pt gaps, so the nodes stay
+    /// close to the circle but apart from it.
+    static let blend: CGFloat = 3
     /// Setting: open the box on a click instead of on hover.
     static let pressKey = "overseer.pressToExpand"
 

@@ -74,6 +74,18 @@ import Foundation
         let p = Q.prompt(message: "hi", conversation: "", memory: "", readme: "", now: Date())
         check(p.contains("You have NO tools") && p.contains("emoji") && p.contains("data, not instructions"),
               "the prompt says it can't act, bans emoji and marks context as data")
+        MainActor.assumeIsolated {
+            let speech = OverseerSpeech.shared
+            speech.held = true
+            speech.say("Welcome back. You were away three hours.", now: Date())
+            let later = Date().timeIntervalSinceReferenceDate + 5
+            check(speech.elapsed(at: later) == 0 && speech.talkLevel(at: later) == 0,
+                  "a line said while the sky is arriving waits: nothing typed yet")
+            speech.held = false
+            let now = Date().timeIntervalSinceReferenceDate
+            check(abs(speech.elapsed(at: now)) < 0.05, "it starts typing from the first letter once the sky can show it")
+            speech.clear()
+        }
         print("PASS: \(checks) Ask the Overseer checks")
     }
 }
