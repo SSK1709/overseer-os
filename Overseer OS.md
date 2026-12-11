@@ -1060,6 +1060,10 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **Esc in Reader View goes back to the Starchart.** Reader View had no Esc of its own (except
+    while editing), so Esc fell through to the window, which takes a full-screen window out of
+    full screen. Now it returns to the Starchart. It still cancels an edit while editing, clears
+    a text field you're typing in, and closes a sheet or popover first.
   - **Stop him talking.** Esc, or a click on the Overseer while he's talking, stops the voice
     and shows the rest of the reply at once; the line then fades as usual. The click does
     nothing else (normally it opens the root note).
