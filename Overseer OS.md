@@ -1057,7 +1057,20 @@ lighter on battery.
     a warm, straight-talking friend who cares about your work and your wellbeing, never corny,
     pushy or falsely reassuring. Knowledge-base rebuilds keep your copy, as they do
     writingstyle.md, and Insights don't treat it as a note; in the Starchart it drifts near the
-    Overseer, like any loose note. Replies that go to Sidekick's full path don't use it yet.
+    Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
+    for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
+    content needs one, and no closing offer just to keep going.
+  - **No gaps in long replies.** Full-path replies have bullet lists and long sentences; one part
+    took longer to make than the last took to say, leaving pauses of up to 8 s. Now:
+    - parts break at each line break, and a sentence past 90 characters also breaks at its next
+      comma, semicolon, colon or dash (a short 0.12 s pause there); the typed line groups its words
+      the same way, so it stays in step;
+    - the helper says about how long the next part will be, and he starts only once there's enough
+      speech in hand to cover making it (as well as the 3 s lead);
+    - he gives the GPU to the Starchart only when he's far enough ahead to make the next part at
+      background speed, learnt as he goes, with 1.5 s to spare. The pause when you switched to
+      Sentient was this: the Starchart, paused while hidden, started drawing again and his
+      background-priority sentence crawled.
   - **The last word doesn't crawl.** A voiced word is typed no slower than unhurried speech
     (0.1 s + 0.06 s a letter); the pause after a sentence and the silence at the end of a reply
     were being typed into its last word.
