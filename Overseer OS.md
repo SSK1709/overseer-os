@@ -1060,6 +1060,9 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **The Starchart / Reader View door is a clean capsule.** Its glowing capsule rim sat inside
+    the toolbar buttons' rounded-rectangle frame; the door now has its own capsule style (same font,
+    height, fill and hover), so the rim is its only edge.
   - **The Knowledge screen is now "Cosmos".** It's the intended home screen and holds both the
     Starchart and your notes (Reader View), so it's named for the whole of it: the header, the Home
     navigation button (now a moon-and-stars icon), the Settings transition's label, and the
