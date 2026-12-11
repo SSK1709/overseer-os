@@ -1025,6 +1025,11 @@ lighter on battery.
     1.7B **Base** (8-bit, 2.9 GB, in `base/`). Pitch across sentences now varies by about 8 Hz.
     It's a little slower: about 1.5× real time (15 s of speech in 10 s). Without a reference the
     design model speaks from the description alone.
+  - **Calmer sampling.** At the model's own settings (temperature 0.9, no top-p) some takes came
+    out flat and robotic, at random; the app's playback was checked and isn't the cause (rendered
+    through the same audio chain, it matches the file to 45 dB). The voice now samples at
+    temperature 0.7, top-p 0.8, chosen by ear from five takes of each; `options` in `voice.json`
+    overrides it.
   - **Starts talking after the first sentence.** The reply is spoken sentence by sentence as
     it's made: the helper writes each sentence as soon as it's ready, and the app plays them back
     to back on one audio player (a late one starts as soon as it can). The typed line is retimed as
