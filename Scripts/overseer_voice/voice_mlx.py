@@ -51,6 +51,17 @@ from mlx_audio.tts.utils import load_model
 PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG = 4, 0x1000
 
 
+def gentle_disk():
+    """Our disk reads give way to everyone else's (IOPOL_UTILITY). Loading the model reads 2.9 GB;
+    at normal priority, with the Mac short of memory, the Starchart's music starved and ticked like
+    a Geiger counter while the greeting waited."""
+    try:
+        import ctypes
+        ctypes.CDLL(None).setiopolicy_np(ctypes.c_int(0), ctypes.c_int(0), ctypes.c_int(4))  # disk, process, utility
+    except Exception:
+        pass
+
+
 def background(on):
     try:
         os.setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG if on else 0)
@@ -156,6 +167,7 @@ def word_starts(sentence, a, sr, offset):
 
 
 def main(model_dir):
+    gentle_disk()
     with open(os.path.join(model_dir, "voice.json")) as f:
         voice = json.load(f)
     reference = os.path.join(model_dir, voice.get("reference", "reference.wav"))
@@ -186,8 +198,8 @@ def main(model_dir):
         chunks = [np.asarray(r.audio, dtype=np.float32) for r in results]
         return np.concatenate(chunks) if chunks else np.zeros(1, dtype=np.float32)
 
-    speak("Ready.")  # warm up
-    mx.clear_cache()
+    # No warm-up: the helper only starts when a reply is waiting (it isn't pre-loaded), and the
+    # first reply warms it as well as a throwaway sentence would, a second sooner.
     print(json.dumps({"ready": True, "engine": "mlx", "locked": bool(locked), "sr": sr}), flush=True)
     lines = Lines()
     while (line := lines.next()) is not None:

@@ -288,8 +288,10 @@ final class StarchartSound {
                     return node
                 }
             }
+            // Played from memory (the 4 MB file, decoded as it plays): streamed from disk, its reads
+            // starved while the voice model loaded, and the music ticked like a Geiger counter.
             if let url = Bundle.main.url(forResource: StarchartSound.loopName, withExtension: "m4a"),
-               let player = try? AVAudioPlayer(contentsOf: url) {
+               let data = try? Data(contentsOf: url), let player = try? AVAudioPlayer(data: data) {
                 player.numberOfLoops = -1
                 player.volume = 0
                 player.prepareToPlay()

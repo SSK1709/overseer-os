@@ -286,6 +286,9 @@ def sources() -> None:
         and "BubbleButtonStyle()" in (APP / "Views/Knowledge/QuickNotes/QuickNotesPanel.swift").read_text() \
         and "BubbleButtonStyle()" in (APP / "Views/Knowledge/Insights/KnowledgeInsightsPanel.swift").read_text(), \
         "the volume sliders cascade, and they, Quick Notes and Insights share the bubble motion"
+    assert "let data = try? Data(contentsOf: url), let player = try? AVAudioPlayer(data: data)" in sound \
+        and "def gentle_disk():" in mlx and "    gentle_disk()\n" in mlx and 'speak("Ready.")' not in mlx, \
+        "the music plays from memory and the voice loads with low disk priority and no warm-up"
     assert "static let longPart = 90" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text() \
         and "LONG = 90" in mlx and "def split_parts(text):" in mlx \
         and "SHORT = 40" in mlx and "static let shortPart = 40" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
