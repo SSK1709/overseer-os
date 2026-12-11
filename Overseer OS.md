@@ -1064,6 +1064,17 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **Much less power while idle.** With its window hidden the app used about 13% CPU doing
+    nothing; it now uses under 1%. Three things ran for no reason:
+    - The reply line under the Overseer redrew 60 times a second forever after any reply, even
+      once faded and with the window hidden. It now stops when the line has faded, and while the
+      sky can't be seen.
+    - The voice's audio output stayed on after he spoke, until the app quit. It's now switched
+      off 4 s after he stops (starting it for the next reply takes milliseconds).
+    - The Starchart's sound effects engine held the audio hardware (headphones too) for as long
+      as the Starchart was open, background included, and the music was only paused there. Now
+      the engine stops in the background and after 20 s without a sound, and the music stops
+      (keeping its place) instead of pausing. Music you've turned on still plays in front.
   - **Typing never lands in front of your draft.** When the Ask field takes the keyboard with
     text already in it (pressing "/" after clicking away, or the box opening), the cursor now
     goes after the text. AppKit could leave it at the start, so the next letters went in front:
