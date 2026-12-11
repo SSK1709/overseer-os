@@ -1063,15 +1063,18 @@ lighter on battery.
   - **Stop him talking.** Esc, or a click on the Overseer while he's talking, stops the voice
     and shows the rest of the reply at once; the line then fades as usual. The click does
     nothing else (normally it opens the root note).
-  - **He starts talking sooner.** The voice is made in parts, and the first parts are now short
-    (about 20–50 characters, ending at a comma or before a phrase start such as "and", "who" or
-    "at") and grow from there, so he starts once about a second of speech is ready and the next
-    part comes in before it runs out. Measured with the voice loaded: 2.6–5.7 s from the reply to
-    his first word, no gaps (it was 7–9 s). The app now places each part's words by count, so it
-    no longer has to copy the helper's splitting rules.
+  - **He starts talking a little sooner.** The voice is made in parts. The first part now ends
+    at the first comma or full stop past 16 characters, so it's made quickly, and he starts once
+    about a second of speech is ready (it was 3 s) and the next part will arrive in time. Every
+    later part keeps the usual lengths. (A version with short parts throughout started in 2.6–5.7 s
+    but sounded flatter and about 14% slower, because each part is read as a whole sentence; it
+    was dropped.) Measured with the voice loaded: about 3.5–6.5 s from the reply to his first word,
+    no gaps. The app places each part's words by count, so it doesn't copy the helper's rules.
   - **Keys in the sky.** "/" opens the Ask the Overseer box and puts you in it. Esc stops him if
     he's talking, then closes whatever panel is open (Welcome back, cards, Workspaces, Quick
     Notes, Insights), then does what it did before (the obelisk, the selection, the solar system).
+    Esc stops him even when the keyboard is in the Ask box (where it is after you ask him
+    something): a window-level key monitor catches it while he's talking.
   - **The Starchart's text, tidied.**
     - *System names* are brighter (about 55% instead of 26%), with a soft dark halo baked in so
       they read over the flares and rays. A name that would sit on the Overseer's horizontal flare
