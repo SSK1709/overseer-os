@@ -1064,6 +1064,15 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **His voice starts sooner.** The voice model now starts loading the moment you send a
+    question, while the AI is still thinking, instead of when the answer arrives. Answers started
+    speaking about 7.7 s after they arrived (median); about 2 s of that was loading the model,
+    which is now hidden. The model still unloads after 3 idle minutes.
+  - **Fewer detours through the quick path.** Briefings ("brief me", "catch me up", "what
+    changed", "what's new") and questions about email, weather, news or the nightly update now go
+    straight to the full run: the quick path spent about 2.6 s on each before handing it over.
+    "Tell me about…" now counts as conversation and takes the quick path (it went to the full
+    run because "tell" usually means "tell someone something").
   - **Background summaries in batches.** To keep each reply's context short, Sidekick
     summarizes the conversation that has left the 15 most recent exchanges. It did that one
     exchange at a time: a Sonnet call after every message once past 15 (127 calls in a few days,
