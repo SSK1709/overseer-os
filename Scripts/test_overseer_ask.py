@@ -332,6 +332,8 @@ def sources() -> None:
     assert "OverseerReplyLine.frame(model: model, size: bounds.size)" in sky_src_all and "func replay()" in voice \
         and "replayButton" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text(), \
         "a click on the reply line opens the conversation; the last reply can be replayed"
+    assert "private static func drawRogue(" in renderer and "if n.domain < 0 && n.kind == .note {" in renderer, \
+        "rogue planets are dark worlds with an icy rim and trail, not points lost in the glare"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"

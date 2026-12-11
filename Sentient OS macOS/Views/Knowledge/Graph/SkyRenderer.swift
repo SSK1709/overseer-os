@@ -507,6 +507,22 @@ struct SkyRenderer {
                          alpha: dim * starReveal * model.lostReveal(n.url, t: t))
                 continue
             }
+            // A rogue planet (a loose top-level note, no system): a dark world of its own.
+            if n.domain < 0 && n.kind == .note {
+                // Where it was a moment ago along its orbit round the hole (they turn with the galaxy).
+                let w = sim.pos[i]
+                let trail = (1...6).map { k -> CGPoint in
+                    let a = -0.045 * Double(k), c = CGFloat(cos(a)), sn = CGFloat(sin(a))
+                    return model.toScreen(CGPoint(x: w.x * c - w.y * sn, y: w.x * sn + w.y * c), size: size)
+                }
+                drawRogue(ctx, at: p, r: r, trail: trail, sun: model.singularity(size: size).center,
+                          t: t, phase: n.twinklePhase, glow: g, alpha: dim * starReveal * (spotlit ? 1.3 : 1))
+                var lit = ctx
+                lit.blendMode = .plusLighter
+                drawChangedBreath(lit, n: n, at: p, r: r, t: t, alpha: dim * starReveal)
+                if model.staleFacts[i] != nil { drawStaleMark(ctx, at: p, r: r, alpha: dim * starReveal) }
+                continue
+            }
 
             // Nanites read as points of light, not shapes: a Gaussian-like bloom in the
             // solar system's hue around a white-hot core. Additive blending, so overlapping light
@@ -1004,6 +1020,62 @@ struct SkyRenderer {
 
     /// A lost note: a dead star. An ashen ember that gutters and flickers, and up close a cracked
     /// hexagon whose edges have broken away, in grey instead of its system's hue.
+    /// A rogue planet: a dark world wandering without a star, so it reads against the Overseer's
+    /// glare instead of vanishing into it (as points of light did). A cold haze, a near-black disc,
+    /// an icy crescent on the side facing the Overseer (its only light), a band turning slowly
+    /// across its face, and a short icy trail along its path.
+    private static func drawRogue(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, trail: [CGPoint],
+                                  sun: CGPoint, t: TimeInterval, phase: Double, glow g: Double, alpha: Double) {
+        guard alpha > 0.01 else { return }
+        let R = max(4.5, r * 1.9) * (1 + 0.25 * CGFloat(g))
+        let ice = (r: 0.70, g: 0.88, b: 1.0)
+        func iceC(_ a: Double) -> Color { Color(red: ice.r, green: ice.g, blue: ice.b, opacity: max(0, min(1, a))) }
+        var light = ctx
+        light.blendMode = .plusLighter
+
+        // The trail: a fading, tapering streak through where it has just been.
+        var prev = p
+        for (k, q) in trail.enumerated() {
+            let f = 1 - Double(k) / Double(trail.count)
+            var seg = Path(); seg.move(to: prev); seg.addLine(to: q)
+            light.stroke(seg, with: .color(iceC(0.32 * f * alpha * (1 + 0.6 * g))),
+                         style: StrokeStyle(lineWidth: max(0.6, R * 0.55 * CGFloat(f)), lineCap: .round))
+            prev = q
+        }
+        // A cold haze round it.
+        let haze = R * 3.2
+        light.fill(circle(p, haze), with: .radialGradient(Gradient(stops: [
+            .init(color: iceC(0.22 * alpha * (1 + g)), location: 0.3),
+            .init(color: iceC(0.06 * alpha * (1 + g)), location: 0.6),
+            .init(color: .clear, location: 1)]), center: p, startRadius: 0, endRadius: haze))
+
+        // The body: near-black, so it stands out against the glare.
+        var body = ctx
+        body.opacity = alpha
+        body.fill(circle(p, R), with: .color(Color(red: 0.03, green: 0.04, blue: 0.08).opacity(0.92)))
+        // A band across its face, turning slowly (clipped to the disc).
+        body.clip(to: circle(p, R))
+        let spin = t * 0.35 + phase * 6
+        let bandY = CGFloat(sin(spin)) * R * 0.45
+        let tilt = Angle(radians: 0.5 + phase)
+        var band = Path(); band.addRect(CGRect(x: -R * 1.2, y: bandY - R * 0.16, width: R * 2.4, height: R * 0.32))
+        body.fill(band.applying(CGAffineTransform(rotationAngle: tilt.radians)).applying(CGAffineTransform(translationX: p.x, y: p.y)),
+                  with: .color(Color(red: 0.25, green: 0.36, blue: 0.52).opacity(0.45)))
+
+        // The icy crescent on the side facing the Overseer, and a faint full rim.
+        let toward = atan2(sun.y - p.y, sun.x - p.x)
+        var arc = Path()
+        arc.addArc(center: p, radius: R, startAngle: .radians(toward - 1.25), endAngle: .radians(toward + 1.25), clockwise: false)
+        light.stroke(arc, with: .color(iceC(0.95 * alpha * (1 + 0.5 * g))),
+                     style: StrokeStyle(lineWidth: max(1, R * 0.28), lineCap: .round))
+        light.stroke(circle(p, R), with: .color(iceC(0.3 * alpha)), lineWidth: 0.8)
+        // A slow shimmer on the rim's brightest point.
+        let glint = CGPoint(x: p.x + CGFloat(cos(toward)) * R, y: p.y + CGFloat(sin(toward)) * R)
+        let shimmer = 0.6 + 0.4 * sin(t * 1.3 + phase * 9)
+        light.fill(circle(glint, R * 0.9), with: .radialGradient(Gradient(colors: [iceC(0.5 * shimmer * alpha), .clear]),
+                                                                 center: glint, startRadius: 0, endRadius: R * 0.9))
+    }
+
     private static func drawLost(_ ctx: GraphicsContext, at p: CGPoint, r: CGFloat, t: TimeInterval,
                                  phase: Double, glow g: Double, close: Double, alpha: Double) {
         guard alpha > 0.01 else { return }
