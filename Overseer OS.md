@@ -1064,6 +1064,21 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **Typing never lands in front of your draft.** When the Ask field takes the keyboard with
+    text already in it (pressing "/" after clicking away, or the box opening), the cursor now
+    goes after the text. AppKit could leave it at the start, so the next letters went in front:
+    two messages were stored as "lled an all-nighter againI pu".
+  - **The reply fades word by word.** After its 7 s hold, the words fade in reading order, oldest
+    first: each over half a second, the last starting 1.3 s after the first. Words that have
+    slid out of view count as the oldest. The dark glow behind the line goes with the last words.
+  - **Header buttons move like bubbles.** Classic view, Use with your AIs and the Reader View door
+    swell a little under the pointer and squash when pressed, springing back with a small
+    overshoot, like the Ask the Overseer nodes. Use with your AIs is now a capsule like the other
+    two, and the door's glowing rim moves with it. (Only in the Starchart and Reader header;
+    Settings keeps its buttons. Still with Reduce Motion.)
+  - **The sky follows the time of day.** The deep indigo and the nebulae (never the stars) turn a
+    little warmer around sunset (about 7 pm), rose-violet at dusk, cooler and bluer late at night,
+    soft rose at dawn, and plain from 9 am to 4:30 pm, blended smoothly by your Mac's clock.
   - **Rogue planets stand out.** Loose notes at the top of the vault (not in any folder) orbit
     close to the Overseer, where points of light vanished into its glare. Each is now a dark
     world: a near-black disc with a slowly turning band, an icy crescent on the side facing the
