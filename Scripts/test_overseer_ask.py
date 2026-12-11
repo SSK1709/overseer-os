@@ -124,6 +124,11 @@ import Foundation
         let pFlat = T.sentenceMarkers("One two three four.", sentences: [[0.2, 0.4], [0.6, 0.8]])
         check(pFlat.map(\.seconds) == [0.2, 0.4, 0.6, 0.8], "different sentence counts: paired across the whole reply")
         check(T.sentenceMarkers("Hi there.", sentences: [[]]).isEmpty, "no timings, no markers")
+        // The Qwen voice's parts: words taken in order, as many per part as it has starts; the
+        // parts not made yet leave their words waiting.
+        let qm = T.sentenceMarkers("Seven days, Shayaan. Finals start on the 17th.", sentences: [[0.1, 0.4, 0.7], [1.2, 1.4]], parts: true)
+        check(qm.map(\.location) == [0, 6, 12, 21, 28] && qm.map(\.seconds) == [0.1, 0.4, 0.7, 1.2, 1.4],
+              "each part's starts go to its own words, by count, wherever the helper split it")
         let pScript = T.script("Welcome back, Operator. It's 3:30 now. Done!")
         let pOn = T.wordOnsets(pScript, markers: pm.map { ($0.location, $0.seconds) })
         check(pOn.allSatisfy { $0 != nil }, "every typed word gets a start from Piper's sentences")
@@ -314,10 +319,15 @@ def sources() -> None:
         "opening the conversation shows messages that arrived while it was closed"
     assert ".buttonStyle(SkyDoorStyle())" in sky and "in: Capsule(style: .continuous))" in sky, \
         "the Starchart / Reader View door is a capsule, with no rectangular frame around its rim"
-    assert "static let longPart = 90" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text() \
-        and "LONG = 90" in mlx and "def split_parts(text):" in mlx \
-        and "SHORT = 40" in mlx and "static let shortPart = 40" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
-        "long sentences and line breaks split into parts the same way in the helper and the app"
+    assert "LONG = 90" in mlx and "SHORT = 40" in mlx and "OPENING = 32" in mlx and "GROW = 1.3" in mlx \
+        and "static let longPart" not in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
+        "the helper starts with a short part and grows them; the app needn't mirror its split"
+    assert "static let lead: Double = 1.0" in voice and "func hush()" in voice and "OverseerSpeech.shared.finishNow()" in voice, \
+        "he starts after about a second of speech, and can be told to stop"
+    sky_src = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
+    assert "OverseerVoice.shared.hush()" in sky_src and "OverseerKeys.shared.closePanel()" in sky_src \
+        and "OverseerKeys.shared.focusRequest" in sky_src, \
+        "Esc stops him, then closes a panel; a click on the Overseer stops him; / goes to the box"
     assert "OverseerVoice.shared.preparingReply {" in (APP / "Overseer/OverseerStage.swift").read_text() \
         and "say(text(b), greeting: true)" in (APP / "Overseer/Ask/OverseerWidgets.swift").read_text(), \
         "loading the voice for the greeting on entering the Starchart doesn't show the thinking heartbeat"

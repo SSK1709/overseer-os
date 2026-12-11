@@ -74,9 +74,11 @@ final class OverseerVoice {
     static let idleStopLarge: Duration = .seconds(3 * 60)
     /// Silence after an empty buffer that means the speech engine has really finished.
     static let chunkGap: TimeInterval = 0.8
-    /// A streamed reply starts once this much speech is made (or all of it), so a short first
-    /// sentence doesn't leave a pause before the second.
-    static let lead: Double = 3.0
+    /// A streamed reply starts once this much speech is made (or all of it), and only when the
+    /// next part will be ready before this runs out. The helper makes its parts short at first and
+    /// growing (voice_mlx.py split_parts), so about a second is enough (it was 3 s, with long
+    /// first parts: he started 7–9 s after the reply).
+    static let lead: Double = 1.0
     /// Seconds to make a second of speech with the Starchart drawing (measured about 0.7).
     static let makeRate: Double = 0.8
     /// Semitones an RVC model sings above the speech engine (higher is brighter).
@@ -238,6 +240,7 @@ final class OverseerVoice {
         speakingUntil = .distantPast
         let script = OverseerSpeechTiming.script(markdown)
         guard !script.words.isEmpty else { return }
+        replying = (script, typed)
         guard enabled, installed, StarchartSound.effective(.voice) > 0 else {
             if typed { OverseerSpeech.shared.say(script: script) }
             return
@@ -413,6 +416,28 @@ final class OverseerVoice {
         streaming = false
         line.append(0x0A)
         try? input.write(contentsOf: line)
+    }
+
+    /// The reply being said, so hush can show all of it (it may not be typed yet).
+    private var replying: (script: OverseerSpeechTiming.Script, typed: Bool)?
+
+    /// Talking, about to, or still typing.
+    var isTalking: Bool {
+        preparing || speakingUntil > Date()
+            || OverseerSpeech.shared.speaking(at: Date().timeIntervalSinceReferenceDate)
+    }
+
+    /// Esc, or a click on the Overseer: he stops talking and the rest of the reply appears at once
+    /// (a long answer runs for a minute or more). False when there was nothing to stop.
+    @discardableResult func hush() -> Bool {
+        guard isTalking else { return false }
+        stopAudio()
+        if let replying, replying.typed, OverseerSpeech.shared.script?.text != replying.script.text {
+            OverseerSpeech.shared.say(script: replying.script)
+        }
+        OverseerSpeech.shared.finishNow()
+        Log("🗣️ voice: hushed")
+        return true
     }
 
     /// A new message from the user: the reply's line and voice stop.

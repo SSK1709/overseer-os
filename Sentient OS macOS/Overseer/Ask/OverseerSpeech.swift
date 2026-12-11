@@ -293,31 +293,37 @@ nonisolated enum OverseerSpeechTiming {
     /// sentences at . ! ? and paired with the voice's sentences. Where a sentence's word counts
     /// differ ("3:30" may be two spoken words), its words take the voice's starts in proportion;
     /// where the sentence counts differ, the whole reply does.
-    /// Past this many characters a sentence is spoken in parts, split at its next clause mark.
-    static let longPart = 90
-    /// A part shorter than this joins the next sentence (the voice makes short ones flat).
-    static let shortPart = 40
 
     static func sentenceMarkers(_ text: String, sentences: [[Double]], parts: Bool = false) -> [(location: Int, seconds: Double)] {
-        // With `parts` (the Qwen voice), grouped as its helper splits them (voice_mlx.py
-        // split_parts): at . ! ? once `shortPart` characters long, at
-        // each line break, and in a long sentence (`longPart` characters) at its next , ; : —.
+        // With `parts` (the Qwen voice), the helper splits the text into parts its own way
+        // (voice_mlx.py split_parts) and each part carries one start per word: the words are
+        // taken in order, as many for each part as it has starts. Only the parts made so far are
+        // known; the words after them wait. Nothing about the split is copied here.
         let ns = text as NSString
         let regex = try! NSRegularExpression(pattern: #"\S+"#)
+        if parts {
+            let locations = regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range.location)
+            var out: [(location: Int, seconds: Double)] = []
+            var k = 0
+            for starts in sentences {
+                guard k + starts.count <= locations.count else { break }
+                out += zip(locations[k..<(k + starts.count)], starts).map { ($0, $1) }
+                k += starts.count
+            }
+            if k > 0 || sentences.allSatisfy(\.isEmpty) { return out }
+        }
         var groups: [[Int]] = [[]]
-        var length = 0, previousEnd = 0
+        var previousEnd = 0
         for m in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             if parts, ns.substring(with: NSRange(location: previousEnd, length: m.range.location - previousEnd)).contains("\n") {
-                groups.append([]); length = 0
+                groups.append([])
             }
             previousEnd = m.range.location + m.range.length
             let raw = ns.substring(with: m.range)
             let word = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\"')]}”’*_"))
             groups[groups.count - 1].append(m.range.location)
-            length += raw.count + 1
-            let ends = (word.hasSuffix(".") || word.hasSuffix("!") || word.hasSuffix("?")) && (!parts || length >= shortPart)
-            let clause = parts && length >= longPart && [",", ";", ":", "—"].contains { word.hasSuffix($0) }
-            if ends || clause { groups.append([]); length = 0 }
+            let ends = word.hasSuffix(".") || word.hasSuffix("!") || word.hasSuffix("?")
+            if ends { groups.append([]) }
         }
         groups.removeAll { $0.isEmpty }
         let spoken = sentences.filter { !$0.isEmpty }
@@ -503,6 +509,18 @@ final class OverseerSpeech {
     /// A new message from the user: the last reply's line goes.
     func clear() { script = nil }
 
+    /// He was told to stop: everything left is typed at once, and the line then holds and fades as
+    /// usual from now.
+    func finishNow(now: Date = Date()) {
+        guard let s = script else { return }
+        let e = max(0, at(now.timeIntervalSinceReferenceDate))
+        script = OverseerSpeechTiming.Script(
+            text: s.text,
+            words: s.words.map { .init(end: $0.end, onset: min($0.onset, e), weight: $0.weight) },
+            letters: s.letters.map { min($0, e) },
+            duration: min(s.duration, e))
+    }
+
     func elapsed(at t: TimeInterval) -> Double { at(t) }
 
     /// For NightSkyModel's tick: 0…1, the Overseer's talking flash now.
@@ -522,5 +540,23 @@ final class OverseerSpeech {
     func showing(at t: TimeInterval) -> Bool {
         guard let script else { return false }
         return at(t) < script.shownFor
+    }
+}
+
+/// The Starchart's keys that reach past the sky: "/" puts you in the Ask the Overseer box, and Esc
+/// closes whatever panel is open (the box's own, or Quick Notes and Insights) before the sky's own
+/// Esc. The views that own the panels register how to close them.
+@MainActor @Observable
+final class OverseerKeys {
+    static let shared = OverseerKeys()
+    /// Bumped by "/": the box opens and its field takes the keyboard.
+    var focusRequest = 0
+    /// Each closes its panel and says whether one was open.
+    @ObservationIgnored var closers: [String: () -> Bool] = [:]
+
+    /// Esc: the first open panel closes. False when none was open.
+    func closePanel() -> Bool {
+        for key in closers.keys.sorted() where closers[key]?() == true { return true }
+        return false
     }
 }

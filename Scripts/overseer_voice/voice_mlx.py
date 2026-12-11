@@ -82,28 +82,56 @@ SHORT = 40            # a part this short joins the next sentence (short ones co
 LONG = 90             # past this many characters, a sentence also breaks at its next , ; : —
 
 
+FIRST = 16     # the first part may end at a clause or sentence mark past this many characters
+OPENING = 32   # …and past this many at a phrase start (below) when no mark has come
+GROW = 1.3     # later parts' limits grow by this much over the longest part so far
+# Words a phrase often starts with: while the parts are still short, a part may end just before one.
+PHRASE_STARTS = {"and", "but", "so", "who", "which", "that", "because", "while", "with", "for",
+                 "at", "when", "where", "if", "from", "about"}
+
+
 def split_parts(text):
     """(part, ends_sentence): at . ! ? (a closing quote or bracket may follow), at each line break,
     never shorter than SHORT characters (a short sentence joins the next one: the model makes
     short ones flat and robotic), and in a long sentence at the next clause mark, so no part takes
-    long to make (a bullet list
-    with no full stops was one part, and the next one arrived 8 s late). The app groups the typed
-    words the same way (OverseerSpeechTiming.sentenceMarkers): keep the two in step."""
+    long to make (a bullet list with no full stops was one part, and the next one arrived 8 s late).
+
+    Short first, then growing: the first part ends near OPENING characters, so it's made in about
+    two seconds and he starts talking soon; each later part may be at most about GROW times the
+    longest so far, so (made faster than it's spoken) it's ready before the one playing ends.
+    While the limit is under LONG, a part may end before a phrase start when no punctuation has
+    come; past it the usual limits hold. The app finds where each part starts from the word
+    counts the parts carry, so this split needn't be mirrored there."""
     out = []
+    cap = None
     for line in text.split("\n"):
+        tokens = line.split()
         words, n = [], 0
-        for w in line.split():
+        for i, w in enumerate(tokens):
             words.append(w)
             n += len(w) + 1
             core = w.rstrip(CLOSERS)
             end = core.endswith((".", "!", "?"))
-            if end and n < SHORT:
+            clause = core.endswith((",", ";", ":", "—"))
+            if cap is None:
+                short = long = FIRST
+                limit = OPENING
+            else:
+                short, long, limit = min(SHORT, cap * 0.5), min(LONG, cap), cap
+            following = tokens[i + 1].lower().strip("\"'(“‘") if i + 1 < len(tokens) else None
+            # Before a phrase start, once most of the way to the limit (the next one may come late).
+            phrase = (limit < LONG and n >= 0.6 * limit and following in PHRASE_STARTS
+                      and len(tokens) - i - 1 >= 3)
+            if end and n < short:
                 continue
-            if end or (n >= LONG and core.endswith((",", ";", ":", "—"))):
+            if end or (n >= long and clause) or phrase:
                 out.append((" ".join(words), end))
+                # At least 40 before growing: a run of tiny parts sounds clipped.
+                cap = max(cap or 0, n, 40) * GROW
                 words, n = [], 0
         if words:
             out.append((" ".join(words), True))
+            cap = max(cap or 0, n, 40) * GROW
     return out
 
 

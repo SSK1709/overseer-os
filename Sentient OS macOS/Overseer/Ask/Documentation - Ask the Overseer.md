@@ -260,12 +260,18 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   Volume: the voice plays at `StarchartSound.effective(.voice)` (the Overseer slider, 0 when the
   speaker button mutes), follows it live while speaking, and unloads at 0.
   `OverseerSpeech.spoken` applies `spokenRules` (regex → replacement, earliest first, overlaps
-  skipped), keeping the UTF-16 map back to the typed text. Parts are at least `SHORT`/`shortPart`
-  (40) characters; `sentenceMarkers(..., parts: true)` groups that way for the Qwen voice only
-  (Piper and Kokoro still split at every sentence).
+  skipped), keeping the UTF-16 map back to the typed text. Parts settle at least `SHORT` (40)
+  characters long; `sentenceMarkers(..., parts: true)` (the Qwen voice only; Piper and Kokoro still
+  split at every sentence) takes the words in order, as many per part as it carries starts, so the
+  app never mirrors the helper's split.
   Full path: `CommandRunModel.commandPrompt(..., character:)` adds `OverseerCharacter.replyBlock`
-  before the STATUS block. Parts: `voice_mlx.split_parts` and `OverseerSpeechTiming.sentenceMarkers`
-  split identically (`.!?`, line breaks, a clause mark past `LONG`/`longPart` = 90 characters);
+  before the STATUS block. Parts: `voice_mlx.split_parts` splits at `.!?`, line breaks and a clause mark past `LONG` (90),
+  but ramps: the first part ends at a clause or sentence mark past `FIRST` (16) characters, or
+  before a phrase start (`PHRASE_STARTS`: and, but, so, who, which, that, at, with…) past
+  0.6 × `OPENING` (32); each later part's limits are `min(SHORT, cap/2)` and `min(LONG, cap)`,
+  with `cap = max(cap, length, 40) × GROW` (1.3), and phrase-start splits only while `cap < LONG`.
+  Measured with the voice loaded: replies start 2.6–5.7 s after the request, with no gaps
+  (they started 7–9 s after it before);
   each part message carries `"next"` (estimated seconds of the next part), and playback starts
   once `end >= max(lead, next × makeRate)`. The helper backgrounds a part only if
   `ahead − est × slow[bg] > MARGIN`, with `slow` learnt per reply.
@@ -275,7 +281,7 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   `setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)` if more than `AHEAD` (4 s) of speech is
   made but not yet played (playback counted from the first part), else back to normal, and
   restores it after the reply, so the Starchart keeps the GPU. The app queues parts unplayed until
-  `OverseerVoice.lead` (3 s) is made or the last part arrives, then plays. `say(_:typed:greeting:)`:
+  `OverseerVoice.lead` (1 s, was 3 s) is made or the last part arrives, then plays. `say(_:typed:greeting:)`:
   the greeting's preparation isn't `preparingReply`, which is what `OverseerStage` and the chat
   box's glow read as thinking. Each part's gain is the first part's, turned down to a 0.95 peak if
   louder (no clipping). `OverseerVoice.windowActive` (from the chat box's window probe) holds the
@@ -374,3 +380,16 @@ A row inside the box's glass, between the conversation and the field, shown whil
   draft shows before anything is sent; × removes it on Home too, Dismiss only closes the panel.
 - Send something short from the box: the conversation stays closed, the reply types out under the
   Overseer letter by letter as it flashes, emoji left out, and it fades 7 s after the last word.
+
+### Stopping him, and the sky's keys
+
+`OverseerVoice.hush()`: if `isTalking` (preparing, audio playing, or the line still typing) it
+calls `stopAudio()` (cancels the helper's stream), types the reply if it hadn't started
+(`replying`), and `OverseerSpeech.finishNow()` sets every word and letter onset to `min(onset,
+now)`, so the rest appears at once and the line holds 7 s and fades. Called by Esc in the sky
+(`SkyEventCatcher.keyDown`, first) and by a click within `max(30, 1.3 × radius)` of the Overseer
+while talking (that click does nothing else). `OverseerKeys` (in `OverseerSpeech.swift`): "/" with
+no modifier bumps `focusRequest` (the box opens via `engaged`, or focuses via `localFocus`); Esc then
+calls `closePanel()`, which tries the registered `closers` ("box": the box's panel; "sky": Quick
+Notes and Insights) before the sky's own Esc (obelisk, selection, system, reader).
+

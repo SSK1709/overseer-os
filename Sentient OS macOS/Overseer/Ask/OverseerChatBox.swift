@@ -147,6 +147,12 @@ struct OverseerChatBox: View {
             }
             updateFocus()
             Task { @MainActor in settled = true }
+            // Esc in the sky closes the box's panel (Welcome back, cards, Workspaces) first.
+            OverseerKeys.shared.closers["box"] = {
+                guard panel != nil else { return false }
+                closePanel()
+                return true
+            }
         }
         .onChange(of: chatOpen, initial: true) { _, open in
             OverseerSpeech.shared.lineHidden = open
@@ -155,9 +161,15 @@ struct OverseerChatBox: View {
             updateFocus()
         }
         .onChange(of: isPresented) { _, _ in updateFocus(); greet() }
+        // "/" in the sky: the bar opens (if it was a circle) and its field takes the keyboard.
+        .onChange(of: OverseerKeys.shared.focusRequest) { _, _ in
+            guard isPresented else { return }
+            if wantsBar { localFocus &+= 1 } else { engaged = true }
+        }
         .onChange(of: recorder.briefing?.away.from) { _, _ in greet() }
         .onChange(of: presentation.windowActive) { _, _ in greet() }
         .onDisappear {
+            OverseerKeys.shared.closers["box"] = nil
             coordinator.starchartChatFocused = false
             if chatOpen { conversation.isVisible = false }
         }

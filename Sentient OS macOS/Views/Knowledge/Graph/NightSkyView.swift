@@ -215,6 +215,16 @@ struct NightSkyView: View {
         }
         .onDisappear { model.didExit() }
         .onChange(of: model.obeliskOpen) { _, open in readObeliskReport(); if open { quickNotesOpen = false; insightsOpen = false } }
+        // Esc closes Quick Notes or Insights (OverseerKeys), before the sky's own Esc.
+        .onAppear {
+            let notes = $quickNotesOpen, insights = $insightsOpen
+            OverseerKeys.shared.closers["sky"] = {
+                guard notes.wrappedValue || insights.wrappedValue else { return false }
+                withAnimation(.bubbleOut) { notes.wrappedValue = false; insights.wrappedValue = false }
+                return true
+            }
+        }
+        .onDisappear { OverseerKeys.shared.closers["sky"] = nil }
         .onChange(of: AgentScheduler.shared.revision) { _, _ in if model.obeliskOpen { readObeliskReport() } }
         // Reruns on every sky entry (silent refresh) AND when the vault first arrives — with the
         // Starchart as the window's default, this view mounts before the async vault
@@ -831,6 +841,15 @@ private final class SkyEventNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        // While he's talking, a click on the Overseer stops him (and does nothing else).
+        if let model, OverseerVoice.shared.isTalking {
+            let hole = model.singularity(size: bounds.size)
+            if hypot(p.x - hole.center.x, p.y - hole.center.y) <= max(30, hole.radius * 1.3) {
+                OverseerVoice.shared.hush()
+                dragMode = .none
+                return
+            }
+        }
         downPoint = p
         lastDragPoint = p
         moved = false
@@ -1150,10 +1169,18 @@ private final class SkyEventNSView: NSView {
         model?.zoom(by: 1 + event.magnification, at: p, size: bounds.size)
     }
 
-    // MARK: Keys (Esc: clear the selection, then leave the solar system, then back to the reader)
+    // MARK: Keys (Esc: stop the Overseer talking, close an open panel, clear the selection, then
+    // leave the solar system, then back to the reader. "/": type to the Overseer.)
 
     override func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        if plain, event.charactersIgnoringModifiers == "/" {
+            OverseerKeys.shared.focusRequest &+= 1
+            return
+        }
         guard event.keyCode == 53 else { return }
+        if OverseerVoice.shared.hush() { return }
+        if OverseerKeys.shared.closePanel() { return }
         if let model, model.obeliskOpen { model.closeObelisk() }
         else if let model, !model.selection.isEmpty { model.clearSelection() }
         else if let model, model.focusedSystem != nil { model.leaveSystem() }
