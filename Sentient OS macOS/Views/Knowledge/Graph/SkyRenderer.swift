@@ -1454,9 +1454,9 @@ struct SkyRenderer {
         let zoom = model.camera.zoom
         let labelA = max(0, min(1, (2.4 - Double(zoom)) / 0.9)) * reveal * dim * (1 - model.systemBlend) * model.arrivalLabels
         guard labelA > 0.02 else { return }
-        // The Overseer's horizontal flare runs the width of the sky through its centre: a name that
-        // would sit on it moves just off it.
-        let flareY = model.singularity(size: size).center.y
+        // Names pass straight through the Overseer's horizontal flare (their halo keeps them
+        // readable): pushing them off it held them at its edge as their system moved, then flipped
+        // them across, which looked like snapping.
         struct Item { let s: Int; let c: CGPoint; let reach: CGFloat; let label: (image: Image, size: CGSize); let hovered: Double; let rank: Double }
         var items: [Item] = []
         for (s, sys) in sim.systems.enumerated() where graph.domains.indices.contains(sys.domain) {
@@ -1474,13 +1474,9 @@ struct SkyRenderer {
         var seen = Set<Int>()
         for it in items {
             let w = it.label.size.width - 2 * labelHalo, h = it.label.size.height - 2 * labelHalo
-            func offFlare(_ y: CGFloat) -> CGFloat {
-                guard abs(y - flareY) < h / 2 + 5 else { return y }
-                return y >= flareY - 1 ? flareY + h / 2 + 6 : flareY - h / 2 - 6
-            }
             func box(_ y: CGFloat) -> CGRect { CGRect(x: it.c.x - w / 2 - 8, y: y - h / 2 - 3, width: w + 16, height: h + 6) }
-            let below = offFlare(it.c.y + it.reach)
-            let spots = [below, offFlare(it.c.y - it.reach), offFlare(below + h + 6)]
+            let below = it.c.y + it.reach
+            let spots = [below, it.c.y - it.reach, below + h + 6]
             let free = spots.first { y in !placed.contains { $0.intersects(box(y)) } }
             let y = free ?? below
             placed.append(box(y))

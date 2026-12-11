@@ -307,8 +307,8 @@ def sources() -> None:
         "the Workspaces panel has a Dismiss button"
     renderer = (APP / "Views/Knowledge/Graph/SkyRenderer.swift").read_text()
     sky_src_all = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
-    assert "flareY + h / 2 + 6" in renderer and ".padding(labelHalo))" in renderer and "model.pointer.map" in renderer, \
-        "system names have a halo, keep off the Overseer's flare and brighten as the cursor nears"
+    assert "flareY" not in renderer.split("func drawSystemLabels")[1].split("func systemLabel")[0] and ".padding(labelHalo))" in renderer and "model.pointer.map" in renderer, \
+        "system names have a halo, pass smoothly through the Overseer's flare (no snapping to its edge) and brighten as the cursor nears"
     hudsrc = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
     assert hudsrc.count("MonoCaps(countsLine(graph)") == 1 and 'Text("Your life, from above.")\n                        .font(.system(size: 17, design: .serif))' in hudsrc, \
         "the subtitle is in the Overseer's serif with the counts under it"
