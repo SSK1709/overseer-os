@@ -128,7 +128,7 @@ nonisolated enum OverseerPalette {
 
     private static func item(_ action: Item.Action, _ note: OverseerNotes.Note, _ verb: String?, _ symbol: String) -> Item {
         let folder = (note.path as NSString).deletingLastPathComponent
-        let place = folder.isEmpty ? "Knowledge" : folder
+        let place = folder.isEmpty ? "Cosmos" : folder
         return Item(title: note.title, subtitle: verb.map { "\($0) · \(place)" } ?? place, symbol: symbol, action: action)
     }
 }

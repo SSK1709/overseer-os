@@ -421,8 +421,8 @@ struct HomeView: View {
                 .accessibilityLabel(appState.processing.isBusy ? "Analyzing" : "Analysis")
                 .help("Check analysis status")
                 .popover(isPresented: $showAnalysis) { analysisPopover }
-            NavItem(title: compact ? nil : "Knowledge", icon: "books.vertical") { HomeWindowOpening.open(.knowledge) }
-                .accessibilityLabel("Knowledge").help("Knowledge")
+            NavItem(title: compact ? nil : "Cosmos", icon: "moon.stars") { HomeWindowOpening.open(.knowledge) }   // the Knowledge window, renamed
+                .accessibilityLabel("Cosmos").help("Cosmos: the Starchart and your notes")
                 .anchorPreference(key: KnowledgeButtonBoundsKey.self, value: .bounds) { $0 }
             NavItem(icon: "gearshape") { HomeWindowOpening.open(.settings) }
                 .accessibilityLabel("Settings")

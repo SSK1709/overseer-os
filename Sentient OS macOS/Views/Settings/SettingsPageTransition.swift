@@ -134,8 +134,8 @@ private struct HomePageReveal: AnimatableModifier {
                 .font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.Ink.bright)
         case .knowledge:
             HStack(spacing: 6) {
-                Image(systemName: "books.vertical").font(.system(size: 14.5, weight: .semibold))
-                Text("Knowledge").font(.system(size: 13.5, weight: .medium))
+                Image(systemName: "moon.stars").font(.system(size: 14.5, weight: .semibold))
+                Text("Cosmos").font(.system(size: 13.5, weight: .medium))
             }.foregroundStyle(Theme.Ink.bright)
         }
     }

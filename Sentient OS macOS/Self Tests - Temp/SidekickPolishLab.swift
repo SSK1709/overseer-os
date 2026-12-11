@@ -335,10 +335,10 @@ import WebKit
         let compact = elements(host)
         let identifiers = ["sidekick.proactive", "sidekick.search", "sidekick.clearChat", "navigation.analysis", "navigation.settings"]
         var controls = identifiers.compactMap { find($0, in: compact) }
-        if let knowledge = compact.first(where: { $0.label == "Knowledge" && $0.role == NSAccessibility.Role.button.rawValue && $0.frame.width > 0 }) { controls.append(knowledge) }
+        if let knowledge = compact.first(where: { $0.label == "Cosmos" && $0.role == NSAccessibility.Role.button.rawValue && $0.frame.width > 0 }) { controls.append(knowledge) }
         diagnostics["compact_controls"] = describe(controls)
         diagnostics["compact_header_candidates"] = describe(compact.filter {
-            identifiers.contains($0.identifier) || $0.label == "Knowledge"
+            identifiers.contains($0.identifier) || $0.label == "Cosmos"
         })
         let contentFrame = window.convertToScreen(host.convert(host.bounds, to: nil))
         diagnostics["compact_content_frame"] = [contentFrame.minX, contentFrame.minY, contentFrame.width, contentFrame.height]

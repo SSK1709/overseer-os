@@ -683,7 +683,7 @@ struct KnowledgeView: View {
         .background(Theme.panel)   // subtle elevated chrome — distinct from the black reading pane
     }
 
-    /// Left inset that lines the subtitle up under the "Knowledge" wordmark (past the orb + its gap).
+    /// Left inset that lines the subtitle up under the "Cosmos" wordmark (past the orb + its gap).
     private let wordmarkInset: CGFloat = 23   // OrbMark(15) + HStack spacing(8)
 
     private var sidebarHeader: some View {
@@ -691,13 +691,13 @@ struct KnowledgeView: View {
             VStack(alignment: .leading, spacing: 2) {   // title + count = one tight block
                 HStack(spacing: 8) {
                     OrbMark(size: 15)
-                    Text("Knowledge").display(22).foregroundStyle(.white)
+                    Text("Cosmos").display(22).foregroundStyle(.white)
                     Spacer()
                     newMenu   // the always-visible "you can create things here" affordance
                 }
                 .frame(maxWidth: .infinity)
                 Text(countText).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.secondary)
-                    .padding(.leading, wordmarkInset)   // under "Knowledge", not under the orb
+                    .padding(.leading, wordmarkInset)   // under "Cosmos", not under the orb
             }
             statusLine.padding(.leading, wordmarkInset)
         }
@@ -834,7 +834,7 @@ struct KnowledgeView: View {
         HStack(spacing: 12) {
             HomeNavigationButton(classic: frontDoor == OverseerFrontDoor.starchart.rawValue)
             Rectangle().fill(.white.opacity(0.12)).frame(width: 1, height: 20)
-            Text("Knowledge").font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
+            Text("Cosmos").font(.system(size: 18, weight: .medium)).foregroundStyle(.white)   // the window's name (Overseer OS)
             if mode == .reader {
                 Button { sidebarVisible.toggle() } label: {
                     Label(sidebarVisible ? "Hide sidebar" : "Show sidebar", systemImage: "sidebar.left")
