@@ -23,10 +23,17 @@ struct OverseerReplyLine: View {
     @State private var speech = OverseerSpeech.shared
     /// The typed text's height, measured; past the box it pushes the text up.
     @State private var contentHeight: CGFloat = 0
+    /// The whole reply's height at the box's width, measured before it's typed: past two lines it
+    /// sets flush left (a centred paragraph is hard to follow), decided up front so it never jumps.
+    @State private var fullHeight: CGFloat = 0
 
-    /// How see-through the line is, and its invisible box: four lines of 17 pt serif.
+    /// How see-through the line is, and its invisible box: four lines of 17 pt serif, about 60
+    /// characters a line.
     static let opacity = 0.88
-    static let width: CGFloat = 480, height: CGFloat = 92
+    static let width: CGFloat = 440, height: CGFloat = 100
+    static let lineSpacing: CGFloat = 4
+    /// Two lines of 17 pt serif with their spacing, and a little over.
+    static let twoLines: CGFloat = 52
     /// Beside a solar system: narrower, so it keeps to its side of the screen.
     static let sideWidth: CGFloat = 320
     /// How far the box's top edge fades, as the text slides under it.
@@ -43,10 +50,11 @@ struct OverseerReplyLine: View {
                 let typed = speech.still ? script.text.count : OverseerSpeechTiming.typed(script, at: elapsed)
                 let overflow = max(0, contentHeight - Self.height)
                 let width = boxWidth
+                let shown = min(contentHeight, Self.height)
                 Color.clear
                     .frame(width: width, height: Self.height)
                     .overlay(alignment: .top) {
-                        line(script.text, typed: typed, width: width)
+                        line(script.text, typed: typed, width: width, leading: fullHeight > Self.twoLines)
                             .offset(y: -overflow)
                             .animation(speech.still ? nil : Self.slide, value: overflow)
                     }
@@ -59,8 +67,25 @@ struct OverseerReplyLine: View {
                         }
                         .animation(Self.slide, value: overflow > 0)
                     }
+                    // A soft dark glow behind the words, as tall as what's showing, so they read over
+                    // the Overseer's flare and the brightest stars. Outside the mask: never clipped.
+                    .background {
+                        Ellipse()
+                            .fill(.black.opacity(0.38))
+                            .frame(width: width + 70, height: max(shown, 22) + 44)
+                            .blur(radius: 26)
+                            .offset(y: (shown - Self.height) / 2)
+                    }
                     .opacity(Self.opacity * OverseerSpeechTiming.opacity(script, at: elapsed))
                     .position(anchor())
+            }
+        }
+        .background {
+            // The whole reply, never drawn: only measured.
+            if let text = speech.script?.text {
+                styled(Text(text)).frame(width: boxWidth).fixedSize(horizontal: false, vertical: true)
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
             }
         }
         .allowsHitTesting(false)
@@ -71,17 +96,20 @@ struct OverseerReplyLine: View {
 
     /// The typed letters, plus the rest of the word being typed drawn clear, so a word never jumps
     /// to the next line halfway through. Its height grows a line at a time as it types.
-    private func line(_ text: String, typed: Int, width: CGFloat) -> some View {
+    private func line(_ text: String, typed: Int, width: CGFloat, leading: Bool) -> some View {
         let shown = text.prefix(typed)
         let rest = text.dropFirst(typed).prefix(while: { $0 != " " && $0 != "\n" })
-        return (Text(shown).foregroundStyle(.white) + Text(rest).foregroundStyle(.clear))
-            .font(.system(size: 17, design: .serif))
-            .multilineTextAlignment(.center)
-            .lineSpacing(2)
+        return styled(Text(shown).foregroundStyle(.white) + Text(rest).foregroundStyle(.clear))
+            .multilineTextAlignment(leading ? .leading : .center)
             .shadow(color: .black.opacity(0.5), radius: 10)
-            .frame(width: width)
+            .frame(width: width, alignment: leading ? .leading : .center)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+    }
+
+    /// The line's type: the notes' heading serif. The measured copy uses the same, so they agree.
+    private func styled(_ text: Text) -> some View {
+        text.font(.system(size: 17, design: .serif)).lineSpacing(Self.lineSpacing)
     }
 
     private var focused: Int? { model.focusedSystem ?? model.shownSystem }

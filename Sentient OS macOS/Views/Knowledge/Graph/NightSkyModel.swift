@@ -985,7 +985,12 @@ final class NightSkyModel: ObservableObject {
         return orbits.system(at: toWorld(s, size: size))
     }
 
+    /// Where the cursor is over the sky (nil when it's off it): system names brighten as it nears.
+    /// Not published: the renderer reads it every frame.
+    var pointer: CGPoint?
+
     func updateHover(_ s: CGPoint, size: CGSize) {
+        pointer = s
         guard linkDrag == nil, cameraMove == nil else { return }
         let hit = hitTest(s, size: size)
         if focusedSystem == nil { hoveredSystem = hit.flatMap(system(of:)) ?? systemHit(s, size: size) }
@@ -1033,6 +1038,7 @@ final class NightSkyModel: ObservableObject {
     }
 
     func clearHover() {
+        pointer = nil
         hoveredSystem = nil
         dismissHover()
     }

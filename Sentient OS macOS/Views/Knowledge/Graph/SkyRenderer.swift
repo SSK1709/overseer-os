@@ -1454,14 +1454,23 @@ struct SkyRenderer {
         let zoom = model.camera.zoom
         let labelA = max(0, min(1, (2.4 - Double(zoom)) / 0.9)) * reveal * dim * (1 - model.systemBlend) * model.arrivalLabels
         guard labelA > 0.02 else { return }
+        // The Overseer's horizontal flare runs the width of the sky through its centre: a name that
+        // would sit on it moves just below it.
+        let flareY = model.singularity(size: size).center.y
         for (s, sys) in sim.systems.enumerated() where graph.domains.indices.contains(sys.domain) {
             let hovered = s == model.hoveredSystemShown ? model.hoveredSystemBlend : 0
             let c = model.toScreen(sim.pos[sys.star], size: size)
             let below = sys.extent * StarchartGeometry.squash * zoom + 14
             guard let label = systemLabel(graph.domains[sys.domain]) else { continue }
+            var at = CGPoint(x: c.x, y: c.y + below)
+            let text = label.size.height - 2 * labelHalo      // the letters, without the halo's margin
+            if abs(at.y - flareY) < text / 2 + 5 { at.y = flareY + text / 2 + 6 }
+            // Brighter as the cursor nears (within about 240 pt), brightest on hover.
+            let near = model.pointer.map { p in
+                max(0, 1 - Double(hypot(p.x - at.x, p.y - at.y)) / 240)
+            } ?? 0
             var l = ctx
-            l.opacity = (0.26 + 0.5 * hovered) * labelA
-            let at = CGPoint(x: c.x, y: c.y + below)
+            l.opacity = min(1, 0.55 + 0.18 * near * near + 0.4 * hovered) * labelA
             l.draw(label.image, in: CGRect(x: at.x - label.size.width / 2, y: at.y - label.size.height / 2,
                                            width: label.size.width, height: label.size.height))
         }
@@ -1470,13 +1479,20 @@ struct SkyRenderer {
     /// A system's name, set once into an image and reused every frame: laying out tracked text per
     /// label per frame cost more than drawing every star (the zoom's frame drops).
     private static var systemLabels: [String: (image: Image, size: CGSize)] = [:]
+    /// Room round a system name's letters for its halo.
+    private static let labelHalo: CGFloat = 10
     private static func systemLabel(_ name: String) -> (image: Image, size: CGSize)? {
         if let hit = systemLabels[name] { return hit }
+        // A soft dark halo baked in, so the name stays readable over the flares and rays without
+        // being drawn any bolder.
         let renderer = ImageRenderer(content: Text(name.uppercased())
             .font(.system(size: 10.5, weight: .medium, design: .monospaced))
             .tracking(3.2)
             .foregroundStyle(.white)
-            .fixedSize())
+            .fixedSize()
+            .shadow(color: .black.opacity(0.9), radius: 3)
+            .shadow(color: .black.opacity(0.6), radius: 7)
+            .padding(labelHalo))
         renderer.scale = 3
         guard let cg = renderer.cgImage else { return nil }
         let made = (image: Image(decorative: cg, scale: 3), size: CGSize(width: CGFloat(cg.width) / 3, height: CGFloat(cg.height) / 3))

@@ -192,7 +192,7 @@ def sources() -> None:
     renderer = (APP / "Views/Knowledge/Graph/SkyRenderer.swift").read_text()
     assert "else if vis > 0.99" not in renderer and "insideShown(e)" in renderer, \
         "threads inside the open system are chosen by membership; a visibility threshold flashed every thread at the end of a zoom-out"
-    assert "line(script.text, typed: typed, width: width)" in line and ".clipped()" in line, "the reply types inside its box and slides up"
+    assert "line(script.text, typed: typed, width: width, leading:" in line and ".clipped()" in line, "the reply types inside its box and slides up"
     print("ok: threads don't flash at the end of a zoom-out; the reply scrolls inside its box")
     widgets = (APP / "Overseer/Ask/OverseerWidgets.swift").read_text()
     assert "appState?.sidekickPresentation.cards" in knowledge, "the box shares Home's cards, so a dismissal is one in both"
@@ -300,6 +300,15 @@ def sources() -> None:
         "the music plays from memory and the voice loads with low disk priority and no warm-up"
     assert 'Button("Dismiss", action: close)' in (APP / "Views/Workspaces/WorkspacesView.swift").read_text(), \
         "the Workspaces panel has a Dismiss button"
+    renderer = (APP / "Views/Knowledge/Graph/SkyRenderer.swift").read_text()
+    assert "flareY + text / 2 + 6" in renderer and ".padding(labelHalo))" in renderer and "model.pointer.map" in renderer, \
+        "system names have a halo, keep off the Overseer's flare and brighten as the cursor nears"
+    hudsrc = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
+    assert hudsrc.count("MonoCaps(countsLine(graph)") == 1 and 'Text("Your life, from above.")\n                        .font(.system(size: 17, design: .serif))' in hudsrc, \
+        "the subtitle is in the Overseer's serif with the counts under it"
+    replysrc = (APP / "Overseer/Ask/OverseerReplyLine.swift").read_text()
+    assert "fullHeight > Self.twoLines" in replysrc and "Ellipse()" in replysrc, \
+        "the reply sets flush left past two lines and has a soft glow behind it"
     transcript = (APP / "Views/Sidekick/SidekickTranscript.swift").read_text()
     assert "presentation.loadedRevision != conversation.revision" in transcript, \
         "opening the conversation shows messages that arrived while it was closed"

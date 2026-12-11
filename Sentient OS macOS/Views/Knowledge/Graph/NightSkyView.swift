@@ -239,11 +239,11 @@ struct NightSkyView: View {
                 if let s = model.focusedSystem, let name = model.systemName(s) {
                     MonoCaps("The Starchart · Solar system", size: 9, tracking: 3, color: Theme.Ink.label)
                     Text(name)
-                        .font(.system(size: 16))
-                        .foregroundStyle(Theme.Ink.statusInk.opacity(0.85))
+                        .font(.system(size: 17, design: .serif))
+                        .foregroundStyle(Theme.Ink.statusInk.opacity(0.88))
                     if let summary = model.systemSummary(s) {
                         Text(summary)
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12.5, design: .serif))
                             .foregroundStyle(Theme.Ink.body)
                             .frame(maxWidth: 340, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
@@ -251,10 +251,14 @@ struct NightSkyView: View {
                     }
                 } else {
                     MonoCaps("The Starchart", size: 9, tracking: 3, color: Theme.Ink.label)
+                    // The Overseer's serif: the sky speaks in his voice; the map's own words are capitals.
                     Text("Your life, from above.")
-                        .font(.system(size: 16))
-                        .foregroundStyle(Theme.Ink.statusInk.opacity(0.85))
+                        .font(.system(size: 17, design: .serif))
+                        .foregroundStyle(Theme.Ink.statusInk.opacity(0.88))
                 }
+                // The counts, under the title (they were alone in the bottom-left corner).
+                MonoCaps(countsLine(graph), size: 8.5, tracking: 2, color: Theme.Ink.label)
+                    .padding(.top, 5)
                 if showsPresence, let caption = presence.look.caption {
                     let tint = presence.look.halo
                     HStack(spacing: 6) {
@@ -269,15 +273,11 @@ struct NightSkyView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(.top, 14).padding(.leading, 22)
 
-            MonoCaps(countsLine(graph), size: 9.5, tracking: 2, color: Theme.Ink.label)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .padding(.bottom, 16).padding(.leading, 22)
-
             if model.selection.isEmpty || commands == nil {
                 HStack(spacing: 8) {
-                    Image(systemName: "shield").font(.system(size: 11)).foregroundStyle(Theme.Ink.label)
-                    Text("Private by design.")
-                        .font(.system(size: 12)).foregroundStyle(Theme.Ink.label)
+                    Image(systemName: "shield").font(.system(size: 9.5)).foregroundStyle(Theme.Ink.label)
+                    // Part of the map, so in its capitals (sans is kept for controls).
+                    MonoCaps("Private by design", size: 8.5, tracking: 2, color: Theme.Ink.label)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 16)
@@ -288,6 +288,10 @@ struct NightSkyView: View {
                          ? "Click a solar system to zoom in · ⌘-click to select · ⌥-drag to link"
                          : "Click a planet to open it · Esc or click space to zoom out",
                          size: 8.5, tracking: 1.5, color: Theme.Ink.label.opacity(0.8))
+                    // Kept to the right of "Private by design" in the middle: in a narrow window
+                    // the hints wrap onto a second line instead of running into it.
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 400, alignment: .trailing)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, 17).padding(.trailing, 22)
             }
