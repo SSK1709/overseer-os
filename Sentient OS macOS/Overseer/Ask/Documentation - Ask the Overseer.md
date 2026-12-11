@@ -102,7 +102,7 @@ one `NSScreen`. Measured on a one-line question: about 0.2 s of capture and a 40
 
 `OverseerReplyLine` is drawn inside `NightSkyView`'s sky stack, between the `starchartSpace` shader
 and the stars' `Canvas`, so the line sits in the sky: stars and labels draw over it. It's 17 pt
-`.serif` (MarkdownView's heading design), white at 0.88 opacity, shadow `black 0.5, radius 10`, inside an invisible 480 × 92 pt box (four lines). The text (typed
+`.serif` (MarkdownView's heading design), white at 0.88 opacity, shadow `black 0.5, radius 10`, with 4 pt line spacing, inside an invisible 440 × 100 pt box (four lines, about 60 characters each). The whole reply is measured first in a hidden copy (`fullHeight`); past two lines (`twoLines`, 52 pt) it sets flush left, otherwise centred. A black ellipse at 0.38, blurred 26 pt, 70 pt wider than the box and as tall as what's showing plus 44 pt, sits behind it outside the mask. The text (typed
 letters, plus the rest of the current word drawn clear, so a word never jumps lines mid-way) is
 measured with `onGeometryChange`. Past the box, it's offset up by the overflow (`easeOut 0.22`),
 clipped, and masked with a 24 pt fade at the top. The top is `max(24, 0.95 × shadow radius) + 6` pt below the
