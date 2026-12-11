@@ -192,8 +192,14 @@ nonisolated enum OverseerSpeechTiming {
     /// line up with the typed words.
     static func spoken(_ text: String) -> (text: String, map: [Int]) {
         let source = text as NSString
-        let pattern = #"\b(\d+)\s?(hrs|hr|h|mins|min)\b|&"#
-        let regex = try! NSRegularExpression(pattern: pattern)
+        // Every rule's matches, earliest first; a match overlapping an earlier one is skipped.
+        var found: [(range: NSRange, replacement: String)] = []
+        for rule in spokenRules {
+            for m in rule.regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+                found.append((m.range, rule.say(m, source)))
+            }
+        }
+        found.sort { $0.range.location < $1.range.location }
         var out = ""
         var map: [Int] = []
         var cursor = 0
@@ -203,24 +209,83 @@ nonisolated enum OverseerSpeechTiming {
             map += Array(cursor..<end)
             cursor = end
         }
-        for m in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
-            keep(upTo: m.range.location)
-            let replacement: String
-            if m.range(at: 1).location == NSNotFound {
-                replacement = "and"
-            } else {
-                let number = source.substring(with: m.range(at: 1))
-                let unit = source.substring(with: m.range(at: 2)).hasPrefix("h") ? "hour" : "minute"
-                replacement = "\(number) \(unit)\(number == "1" ? "" : "s")"
-            }
-            out += replacement
-            map += Array(repeating: m.range.location, count: (replacement as NSString).length)
-            cursor = m.range.location + m.range.length
+        for f in found where f.range.location >= cursor {
+            keep(upTo: f.range.location)
+            out += f.replacement
+            map += Array(repeating: f.range.location, count: (f.replacement as NSString).length)
+            cursor = f.range.location + f.range.length
         }
         keep(upTo: source.length)
         map.append(source.length)
         return (out, map)
     }
+
+    private struct SpokenRule: @unchecked Sendable {   // immutable after init; NSRegularExpression is thread-safe
+        let regex: NSRegularExpression
+        let say: @Sendable (NSTextCheckingResult, NSString) -> String
+        init(_ pattern: String, _ say: @escaping @Sendable (NSTextCheckingResult, NSString) -> String) {
+            regex = try! NSRegularExpression(pattern: pattern)
+            self.say = say
+        }
+        /// A fixed table: group 1 is looked up in `words`.
+        init(_ pattern: String, words: [String: String]) {
+            self.init(pattern) { m, s in words[s.substring(with: m.range(at: 1))] ?? s.substring(with: m.range) }
+        }
+    }
+
+    static let months = ["Jan": "January", "Feb": "February", "Mar": "March", "Apr": "April", "Jun": "June",
+                         "Jul": "July", "Aug": "August", "Sep": "September", "Sept": "September",
+                         "Oct": "October", "Nov": "November", "Dec": "December"]
+    static let weekdays = ["Mon": "Monday", "Tue": "Tuesday", "Tues": "Tuesday", "Wed": "Wednesday",
+                           "Thu": "Thursday", "Thur": "Thursday", "Thurs": "Thursday", "Fri": "Friday",
+                           "Sat": "Saturday", "Sun": "Sunday"]
+
+    /// An engine reads "Dec" as "deck", "3h" as "three aitch", "8 am" as the verb. Months and
+    /// weekdays only next to a date or another day ("Sat" and "Mar" are words too).
+    private static let spokenRules: [SpokenRule] = {
+        let month = "Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec"
+        let day = "Mon|Tues|Tue|Wed|Thurs|Thur|Thu|Fri|Sat|Sun"
+        return [
+            SpokenRule(#"\b(\d+)\s?(hrs|hr|h|mins|min)\b"#) { m, s in
+                let number = s.substring(with: m.range(at: 1))
+                let unit = s.substring(with: m.range(at: 2)).hasPrefix("h") ? "hour" : "minute"
+                return "\(number) \(unit)\(number == "1" ? "" : "s")"
+            },
+            SpokenRule(#"\b(\d+)\s?(secs|sec|wks|wk|yrs|yr)\b"#) { m, s in
+                let number = s.substring(with: m.range(at: 1))
+                let u = s.substring(with: m.range(at: 2))
+                let unit = u.hasPrefix("s") ? "second" : u.hasPrefix("w") ? "week" : "year"
+                return "\(number) \(unit)\(number == "1" ? "" : "s")"
+            },
+            SpokenRule(#"&"#) { _, _ in "and" },
+            SpokenRule(#"(?<=\d)%"#) { _, _ in " percent" },
+            // A month next to a day number: "Dec 17", "Dec. 17", "17 Dec".
+            SpokenRule(#"\b(\#(month))\b\.?(?=\s+\d)"#, words: months),
+            SpokenRule(#"(?<=\d )(\#(month))\b\.?"#, words: months),
+            // A weekday before a date, a month or "the": "Thu Dec 17", "Fri, 18th", "Tue the 22nd";
+            // or in a range: "Mon–Fri".
+            SpokenRule(#"\b(\#(day))\b\.?(?=,?\s+(?:\d|\#(month)|the\b))"#, words: weekdays),
+            SpokenRule(#"\b(\#(day))\b\.?(?=\s*[-–—]\s*(?:\#(day))\b)"#, words: weekdays),
+            SpokenRule(#"(?<=[-–—])\s*(\#(day))\b\.?"#) { m, s in
+                let raw = s.substring(with: m.range)
+                return String(raw.prefix { $0 == " " }) + (weekdays[s.substring(with: m.range(at: 1))] ?? raw)
+            },
+            // "8 am", "3:30pm", "6 p.m." (letters, so neither the verb nor a sentence's end).
+            SpokenRule(#"(?<=\d)\s?([ap])(?:m|\.m\.)(?=[\s,;:.)!?]|$)"#) { m, s in
+                s.substring(with: m.range(at: 1)).lowercased() == "a" ? " A M" : " P M"
+            },
+            SpokenRule(#"\be\.g\.(?=\s|,|$)"#) { _, _ in "for example" },
+            SpokenRule(#"\bi\.e\.(?=\s|,|$)"#) { _, _ in "that is" },
+            SpokenRule(#"\betc\.(?=\s+[a-z])"#) { _, _ in "et cetera" },
+            SpokenRule(#"\betc\b"#) { _, _ in "et cetera" },
+            SpokenRule(#"\bvs\b\.?"#) { _, _ in "versus" },
+            SpokenRule(#"\bapprox\b\.?"#) { _, _ in "approximately" },
+            SpokenRule(#"\bw/(?=\s)"#) { _, _ in "with" },
+            SpokenRule(#"\b(Dr|Mr|Mrs|Ms|Prof)\.(?=\s+[A-Z])"#,
+                       words: ["Dr": "Doctor", "Mr": "Mister", "Mrs": "Missus", "Ms": "Miz", "Prof": "Professor"]),
+            SpokenRule(#"\bNo\.(?=\s*\d)"#) { _, _ in "number" },
+        ]
+    }()
 
     /// Word markers from a voice that reports each sentence's word starts (Piper) rather than
     /// positions in the text: the text's words (runs of non-space, UTF-16 locations) are split into
@@ -229,16 +294,19 @@ nonisolated enum OverseerSpeechTiming {
     /// where the sentence counts differ, the whole reply does.
     /// Past this many characters a sentence is spoken in parts, split at its next clause mark.
     static let longPart = 90
+    /// A part shorter than this joins the next sentence (the voice makes short ones flat).
+    static let shortPart = 40
 
-    static func sentenceMarkers(_ text: String, sentences: [[Double]]) -> [(location: Int, seconds: Double)] {
-        // Grouped as the voice helper splits its parts (voice_mlx.py split_parts): at . ! ?, at
+    static func sentenceMarkers(_ text: String, sentences: [[Double]], parts: Bool = false) -> [(location: Int, seconds: Double)] {
+        // With `parts` (the Qwen voice), grouped as its helper splits them (voice_mlx.py
+        // split_parts): at . ! ? once `shortPart` characters long, at
         // each line break, and in a long sentence (`longPart` characters) at its next , ; : —.
         let ns = text as NSString
         let regex = try! NSRegularExpression(pattern: #"\S+"#)
         var groups: [[Int]] = [[]]
         var length = 0, previousEnd = 0
         for m in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            if ns.substring(with: NSRange(location: previousEnd, length: m.range.location - previousEnd)).contains("\n") {
+            if parts, ns.substring(with: NSRange(location: previousEnd, length: m.range.location - previousEnd)).contains("\n") {
                 groups.append([]); length = 0
             }
             previousEnd = m.range.location + m.range.length
@@ -246,8 +314,8 @@ nonisolated enum OverseerSpeechTiming {
             let word = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\"')]}”’*_"))
             groups[groups.count - 1].append(m.range.location)
             length += raw.count + 1
-            let ends = word.hasSuffix(".") || word.hasSuffix("!") || word.hasSuffix("?")
-            let clause = length >= longPart && [",", ";", ":", "—"].contains { word.hasSuffix($0) }
+            let ends = (word.hasSuffix(".") || word.hasSuffix("!") || word.hasSuffix("?")) && (!parts || length >= shortPart)
+            let clause = parts && length >= longPart && [",", ";", ":", "—"].contains { word.hasSuffix($0) }
             if ends || clause { groups.append([]); length = 0 }
         }
         groups.removeAll { $0.isEmpty }

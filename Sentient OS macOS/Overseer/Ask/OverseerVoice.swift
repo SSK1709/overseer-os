@@ -355,7 +355,7 @@ final class OverseerVoice {
                 end = start + Double(file.length) / rate
                 known[index] = ((part["words"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.map { $0 + start }
                 let sentences = (0..<max(count, index + 1)).map { known[$0] ?? [OverseerSpeechTiming.pending] }
-                let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences)
+                let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences, parts: true)
                 let onsets = OverseerSpeechTiming.wordOnsets(script, markers: markers.map {
                     (spoken.map[min(max(0, $0.location), spoken.map.count - 1)], $0.seconds)
                 })
@@ -452,7 +452,7 @@ final class OverseerVoice {
             }
             let seconds = (reply["seconds"] as? Double) ?? 0
             let sentences = (reply["sentences"] as? [[Any]])?.map { $0.compactMap { ($0 as? NSNumber)?.doubleValue } } ?? []
-            let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences)
+            let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences, parts: model.engine == .mlx)
             guard !markers.isEmpty else {
                 // No word timings: the reply's own pace, stretched to the audio.
                 let scale = script.duration > 0 ? seconds / script.duration : 1

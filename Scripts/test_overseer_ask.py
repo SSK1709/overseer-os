@@ -144,6 +144,11 @@ import Foundation
         check(said.map[(said.text as NSString).range(of: "hours").location] == typedText.range(of: "3h").location,
               "a rewritten word maps to the start of what was typed")
         check(T.spoken("1990s and 4h20").text == "1990s and 4h20", "no rewrite inside other words")
+        let dates = T.spoken("CICS 210 is Thu Dec 17 at 3:30 pm, then Fri, 18 Dec. at 6 p.m. and Mon–Fri e.g. labs vs. lectures.").text
+        check(dates == "CICS 210 is Thursday December 17 at 3:30 P M, then Friday, 18 December at 6 P M and Monday–Friday for example labs versus lectures.",
+              "months, weekdays, am/pm and abbreviations are said in full: \(dates)")
+        check(T.spoken("We sat in the sun on Sat. Then I am 5% sure; mar the plan.").text == "We sat in the sun on Sat. Then I am 5 percent sure; mar the plan.",
+              "words that look like abbreviations stay unless next to a date: \(T.spoken("We sat in the sun on Sat. Then I am 5% sure; mar the plan.").text)")
         MainActor.assumeIsolated {
             let speech = OverseerSpeech.shared
             speech.held = true
@@ -270,7 +275,8 @@ def sources() -> None:
         and "OverseerCharacter.load(from: vaultRoot)" in (APP / "Notch Magic/CommandRunModel.swift").read_text(), \
         "Sidekick's full-path replies are written as the Overseer, in his character"
     assert "static let longPart = 90" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text() \
-        and "LONG = 90" in mlx and "def split_parts(text):" in mlx, \
+        and "LONG = 90" in mlx and "def split_parts(text):" in mlx \
+        and "SHORT = 40" in mlx and "static let shortPart = 40" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
         "long sentences and line breaks split into parts the same way in the helper and the app"
     assert "OverseerVoice.shared.preparingReply {" in (APP / "Overseer/OverseerStage.swift").read_text() \
         and "say(text(b), greeting: true)" in (APP / "Overseer/Ask/OverseerWidgets.swift").read_text(), \

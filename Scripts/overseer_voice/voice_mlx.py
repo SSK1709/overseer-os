@@ -67,12 +67,15 @@ GAP = 0.09            # a silence this long inside a sentence is a pause (a comm
 
 
 CLOSERS = "\"')]}”’*_"
+SHORT = 40            # a part this short joins the next sentence (short ones come out flat and robotic)
 LONG = 90             # past this many characters, a sentence also breaks at its next , ; : —
 
 
 def split_parts(text):
     """(part, ends_sentence): at . ! ? (a closing quote or bracket may follow), at each line break,
-    and in a long sentence at the next clause mark, so no part takes long to make (a bullet list
+    never shorter than SHORT characters (a short sentence joins the next one: the model makes
+    short ones flat and robotic), and in a long sentence at the next clause mark, so no part takes
+    long to make (a bullet list
     with no full stops was one part, and the next one arrived 8 s late). The app groups the typed
     words the same way (OverseerSpeechTiming.sentenceMarkers): keep the two in step."""
     out = []
@@ -83,6 +86,8 @@ def split_parts(text):
             n += len(w) + 1
             core = w.rstrip(CLOSERS)
             end = core.endswith((".", "!", "?"))
+            if end and n < SHORT:
+                continue
             if end or (n >= LONG and core.endswith((",", ";", ":", "—"))):
                 out.append((" ".join(words), end))
                 words, n = [], 0

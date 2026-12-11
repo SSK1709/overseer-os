@@ -254,6 +254,10 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   `fallback`) goes into `OverseerQuickReply.prompt` as "WHO YOU ARE", after the rules, which it
   shapes the sound of but can't override. `VaultGenerator.swapStagingIntoVault` calls
   `OverseerCharacter.preserve` before every swap; `KnowledgeInsights` skips the file.
+  `OverseerSpeech.spoken` applies `spokenRules` (regex → replacement, earliest first, overlaps
+  skipped), keeping the UTF-16 map back to the typed text. Parts are at least `SHORT`/`shortPart`
+  (40) characters; `sentenceMarkers(..., parts: true)` groups that way for the Qwen voice only
+  (Piper and Kokoro still split at every sentence).
   Full path: `CommandRunModel.commandPrompt(..., character:)` adds `OverseerCharacter.replyBlock`
   before the STATUS block. Parts: `voice_mlx.split_parts` and `OverseerSpeechTiming.sentenceMarkers`
   split identically (`.!?`, line breaks, a clause mark past `LONG`/`longPart` = 90 characters);
