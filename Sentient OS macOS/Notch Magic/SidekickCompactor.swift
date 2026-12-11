@@ -27,7 +27,9 @@ nonisolated enum SidekickCompactor {
 
     /// Does not run on the caller's actor. Foreground never awaits this operation; the
     /// app-owned debounce task does, allowing Stop/reset to cancel and drain its child.
-    static func compactIfNeeded(store: Store, summarize: Summarizer? = nil) async throws {
+    /// `minimumTasks`: summarize only once at least this many finished tasks wait past the last
+    /// summary (outside the recent ones kept whole), as one segment. The app batches 10.
+    static func compactIfNeeded(store: Store, minimumTasks: Int = 1, summarize: Summarizer? = nil) async throws {
         try Task.checkCancellation()
         let backend = ModelBackend.current
         let worker = Task.detached(priority: .utility) {
@@ -36,7 +38,7 @@ nonisolated enum SidekickCompactor {
                     try await SidekickToolServer.$connection.withValue(nil) {
                         try await ResearchToolServer.$connection.withValue(nil) {
                             try await DirectMCPRuntime.$current.withValue([]) {
-                                try await perform(store: store, backend: backend, summarize: summarize)
+                                try await perform(store: store, backend: backend, minimumTasks: minimumTasks, summarize: summarize)
                             }
                         }
                     }
@@ -48,10 +50,11 @@ nonisolated enum SidekickCompactor {
         } onCancel: { worker.cancel() }
     }
 
-    private static func snapshot(_ store: Store) throws -> Snapshot? {
+    private static func snapshot(_ store: Store, minimumTasks: Int = 1) throws -> Snapshot? {
         let generation = try store.generation
         let previous = try store.summary?.throughSequence ?? 0
-        guard let boundary = try store.compactionBoundary(keepingRecentTasks: 15), boundary > previous else { return nil }
+        guard let boundary = try store.compactionBoundary(keepingRecentTasks: 15), boundary > previous,
+              try store.finishedTaskCount(after: previous, through: boundary) >= minimumTasks else { return nil }
         var records: [Store.Record] = [], open = Set<UUID>()
         var cursor = previous, sourceBytes = 0, completedCount = 0
         while cursor < boundary, records.count < maximumRecords, sourceBytes < maximumSourceBytes {
@@ -96,11 +99,11 @@ nonisolated enum SidekickCompactor {
                         throughSequence: through, records: records, method: method)
     }
 
-    private static func perform(store: Store, backend: ModelBackend, summarize: Summarizer?) async throws {
+    private static func perform(store: Store, backend: ModelBackend, minimumTasks: Int, summarize: Summarizer?) async throws {
         let diagnosticBackend = SidekickDiagnostics.Backend(rawValue: backend.rawValue) ?? .unknown
         let began = Date()
         do {
-            guard let snapshot = try snapshot(store) else { return }
+            guard let snapshot = try snapshot(store, minimumTasks: minimumTasks) else { return }
             try Task.checkCancellation()
             var counts: [SidekickDiagnostics.Count: Int] = [.events: snapshot.records.count,
                 .coveredSequence: Int(snapshot.throughSequence)]

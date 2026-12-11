@@ -490,6 +490,14 @@ nonisolated final class SidekickConversationStore: @unchecked Sendable {
     /// Highest completed prefix before both the retained recent tasks and any unfinished task.
     /// The NOT EXISTS clause also handles interleaved attempts: a later task's end cannot split
     /// an earlier task. A single statement observes one SQLite snapshot across open handles.
+    /// Tasks finished after `after` and up to `through` (a summary's candidate span).
+    func finishedTaskCount(after: Int64, through: Int64) throws -> Int {
+        try locked {
+            Int(try integer("SELECT COUNT(*) FROM tasks WHERE finished_sequence > ? AND finished_sequence <= ?",
+                            [.integer(after), .integer(through)]))
+        }
+    }
+
     func compactionBoundary(keepingRecentTasks: Int = 15) throws -> Int64? {
         try locked {
             let sequence = try integer("""

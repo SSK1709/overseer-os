@@ -255,6 +255,8 @@ final class SidekickConversation {
         onRefresh?()
     }
 
+    static let summaryBatch = 10
+
     private func scheduleCompaction() {
         guard !maintenance, compactTask == nil, let store else { return }
         compactTask = Task { [weak self] in
@@ -262,7 +264,12 @@ final class SidekickConversation {
             do {
                 try await Task.sleep(for: .seconds(2))
                 try Task.checkCancellation()
-                try await SidekickCompactor.compactIfNeeded(store: store)
+                // In batches: one summary per 10 tasks that have left the recent 15. One per task
+                // was a model call after every message once past 15 (127 in a few days), and
+                // only the last 8 summaries reach the context, so its memory past the 30 recent
+                // tasks (sent whole) spanned 8 tasks; batched, about 80. Until a batch is due,
+                // those tasks are still among the 30 sent whole.
+                try await SidekickCompactor.compactIfNeeded(store: store, minimumTasks: Self.summaryBatch)
             } catch is CancellationError { }
             catch { SidekickDiagnostics.failure(.compaction, reason: .providerFailure, source: .compactor) }
         }

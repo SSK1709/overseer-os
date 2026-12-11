@@ -379,6 +379,11 @@ def sources() -> None:
     assert "func stopEngineLater(after delay: TimeInterval)" in snd and "engine.stop()" in snd \
         and "pauseEngine" not in snd and "loop?.pause()" not in snd, \
         "the Starchart's sounds let the audio hardware go in the background and after 20 s without a sound"
+    convo = (APP / "Notch Magic/SidekickConversation.swift").read_text()
+    compactor = (APP / "Notch Magic/SidekickCompactor.swift").read_text()
+    assert "minimumTasks: Self.summaryBatch" in convo and "static let summaryBatch = 10" in convo \
+        and "store.finishedTaskCount(after: previous, through: boundary) >= minimumTasks" in compactor, \
+        "older conversation is summarized 10 tasks at a time, not after every message"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"
