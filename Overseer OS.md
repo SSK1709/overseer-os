@@ -1060,6 +1060,15 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **Abbreviations said in full.** He said "Dec" as "deck". Before speaking, the reply's spoken
+    copy expands months and weekdays next to a date ("Thu Dec 17" → "Thursday December 17";
+    "Sat" and "Mar" alone are left, being words too), "am"/"pm" after a time (as letters, not
+    the verb), units after a number (h, min, sec, wk, yr), "%", "e.g.", "i.e.", "etc.", "vs",
+    "approx", "w/", "No. 5" and titles before a name (Dr., Mr., Mrs., Ms., Prof.). The typed text
+    is unchanged.
+  - **No short parts.** The model makes very short pieces flat and robotic, and splitting at
+    commas made more of them ("and sleep."). A part is now at least 40 characters: a short
+    sentence joins the next.
   - **No gaps in long replies.** Full-path replies have bullet lists and long sentences; one part
     took longer to make than the last took to say, leaving pauses of up to 8 s. Now:
     - parts break at each line break, and a sentence past 90 characters also breaks at its next
