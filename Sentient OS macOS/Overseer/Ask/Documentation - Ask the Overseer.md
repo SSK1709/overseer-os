@@ -257,7 +257,9 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   at the audio's start, when the window becomes key while still speaking. `busy` (preparing, or
   before `speakingUntil`) stops `OverseerGreeting.greetIfNew` from cutting off a reply. A large
   MLX voice stops after `idleStopLarge` (3 min) and isn't loaded by `warm()` (it loads with the
-  first reply).
+  first reply). `OverseerVoice.init` watches `UserDefaults.didChangeNotification`: when silenced
+  (`enabledKey` off, or `StarchartSound.storedVolume()` 0) `unloadIfSilenced()` stops the audio,
+  ends the helper and cancels the idle timer.
 - **Kokoro.** `voice_kokoro.py`: `KModel` (local `config.json` + `kokoro*.pth`, weights-only),
   `KPipeline` "b" (British) or "a" (American voices), voice style files loaded on first use. Word
   starts are the tokens' `start_ts` (plus earlier chunks' length), split at `.!?` tokens; 6 ms

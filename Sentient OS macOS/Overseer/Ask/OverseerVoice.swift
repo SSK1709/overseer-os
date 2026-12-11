@@ -26,6 +26,25 @@ import Foundation
 @MainActor @Observable
 final class OverseerVoice {
     static let shared = OverseerVoice()
+
+    /// Silenced (Speak replies off in Settings, or the Starchart's sound muted): whatever he's saying
+    /// stops and the voice model is unloaded at once, so a large one gives its memory back.
+    private init() {
+        silencedWatch = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { OverseerVoice.shared.unloadIfSilenced() }
+        }
+    }
+    @ObservationIgnored private var silencedWatch: NSObjectProtocol?
+    private var silenced: Bool { !enabled || StarchartSound.storedVolume() <= 0 }
+
+    private func unloadIfSilenced() {
+        guard silenced, helperProcess != nil || busy else { return }
+        stopAudio()
+        stopHelper()
+        idleTask?.cancel()
+        Log("🗣️ voice: silenced, model unloaded")
+    }
     /// Settings → Sidekick → Ask the Overseer → Speak replies.
     static let enabledKey = "overseer.voice"
     /// The notch's speaker button: answers to questions asked from the notch are spoken (never

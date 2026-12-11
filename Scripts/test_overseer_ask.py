@@ -255,6 +255,9 @@ def sources() -> None:
         "a reply arriving while the window isn't in front is spoken, and typed only once it is (caught up)"
     assert "idleStopLarge" in voice and "Self.model?.engine != .mlx else { return }" in voice, \
         "the large voice isn't loaded ahead (3 GB), and lets go after 3 idle minutes"
+    assert "UserDefaults.didChangeNotification" in voice and "!enabled || StarchartSound.storedVolume() <= 0" in voice \
+        and "stopHelper()\n        idleTask?.cancel()" in voice, \
+        "turning Speak replies off or muting the Starchart unloads the voice model at once"
     sky = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
     assert "|| !windowVisible)) { tl in" in sky and "SidekickWindowPresence(requiresActiveApp: false) { windowVisible = $0 }" in sky, \
         "the Starchart stops drawing while its window can't be seen"
