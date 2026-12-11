@@ -258,6 +258,14 @@ def sources() -> None:
     assert "min((next - times[i]) * 0.85, slowest + slowestPerChar * Double(count))" in \
         (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
         "a sentence's last word isn't typed slowly over the pause or the silence after it"
+    character = (APP / "Overseer/Ask/OverseerCharacter.swift").read_text()
+    assert 'static let fileName = "Overseer.md"' in character \
+        and "character.isEmpty ? OverseerCharacter.fallback : character" in (APP / "Overseer/Ask/OverseerQuickReply.swift").read_text() \
+        and "OverseerCharacter.load(from: root)" in (APP / "Overseer/Ask/OverseerFastPath.swift").read_text(), \
+        "quick replies follow the user's character sheet, Overseer.md (a built-in short one without it)"
+    assert "try OverseerCharacter.preserve(in: staging, from: root)" in (APP / "Vault/VaultGenerator.swift").read_text() \
+        and "OverseerCharacter.fileName" in (APP / "Overseer/Insights/KnowledgeInsights.swift").read_text(), \
+        "knowledge rebuilds keep Overseer.md, and Insights don't treat it as a note"
     assert "OverseerVoice.shared.preparingReply {" in (APP / "Overseer/OverseerStage.swift").read_text() \
         and "say(text(b), greeting: true)" in (APP / "Overseer/Ask/OverseerWidgets.swift").read_text(), \
         "loading the voice for the greeting on entering the Starchart doesn't show the thinking heartbeat"
@@ -327,7 +335,7 @@ def main() -> None:
         binary = directory / "checks"
         subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-parse-as-library",
                         str(APP / "Overseer/Ask/OverseerSpeech.swift"),
-                        str(APP / "Overseer/Ask/OverseerQuickReply.swift"),
+                        str(APP / "Overseer/Ask/OverseerQuickReply.swift"), str(APP / "Overseer/Ask/OverseerCharacter.swift"),
                         str(APP / "Overseer/Ask/OverseerReplyPlacement.swift"), str(fixture), "-o", str(binary)],
                        check=True, timeout=180)
         subprocess.run([str(binary)], check=True, timeout=30)

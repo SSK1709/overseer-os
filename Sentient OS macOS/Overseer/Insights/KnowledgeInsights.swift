@@ -55,7 +55,9 @@ nonisolated enum KnowledgeInsights {
                   (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
             let path = String(full.dropFirst(prefix.count))
             let top = path.split(separator: "/").first.map { $0.lowercased() } ?? ""
-            guard path.contains("/") ? !skip.contains(top) : path.caseInsensitiveCompare(WritingStyle.fileName) != .orderedSame,
+            guard path.contains("/") ? !skip.contains(top)
+                    : path.caseInsensitiveCompare(WritingStyle.fileName) != .orderedSame
+                        && path.caseInsensitiveCompare(OverseerCharacter.fileName) != .orderedSame,
                   let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             notes.append(Note(path: path, text: text))
         }

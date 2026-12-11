@@ -44,8 +44,10 @@ final class OverseerFastPath {
         Task { @MainActor in
             let memory = CustomInstructions.sidekickSnapshot().text
             let readme = await Self.readme()
+            let root = VaultGenerator.vaultRoot
+            let character = await Task.detached(priority: .userInitiated) { OverseerCharacter.load(from: root) }.value
             var invocation = CodexCLI.Invocation(prompt: OverseerQuickReply.prompt(
-                message: value, conversation: context, memory: memory, readme: readme, now: Date()))
+                message: value, conversation: context, memory: memory, readme: readme, character: character, now: Date()))
             invocation.model = .gpt6luna; invocation.effort = .low
             invocation.sandbox = .readOnly; invocation.toolsDisabled = true
             invocation.webSearch = false; invocation.includeUserConfig = false

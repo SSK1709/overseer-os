@@ -258,7 +258,7 @@ def main() -> None:
             str(APP / "Overseer/Agents/AgentContract.swift"), str(APP / "Overseer/Agents/AgentDisplay.swift"), str(APP / "Overseer/Agents/AgentBrowser.swift"), str(APP / "Overseer/Agents/OutsideAgentSource.swift"),
             str(APP / "Overseer/Agents/AgentObelisk.swift"),
             str(APP / "Overseer/Projects/ProjectSkySource.swift"),
-            str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/Insights/RelatedNotes.swift"),
+            str(APP / "Overseer/Insights/KnowledgeInsights.swift"), str(APP / "Overseer/Ask/OverseerCharacter.swift"), str(APP / "Overseer/Insights/RelatedNotes.swift"),
             str(APP / "Overseer/Insights/InsightFixes.swift"), str(APP / "Chronicle/Chronicle.swift"),
             str(APP / "Chronicle/ChronicleDatabase.swift"), str(APP / "Chronicle/LineDiff.swift"),
             str(support), str(fixture), "-o", str(binary),

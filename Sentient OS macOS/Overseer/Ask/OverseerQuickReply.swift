@@ -64,7 +64,8 @@ nonisolated enum OverseerQuickReply {
         return .reply(reply)
     }
 
-    static func prompt(message: String, conversation: String, memory: String, readme: String, now: Date) -> String {
+    static func prompt(message: String, conversation: String, memory: String, readme: String, character: String = "",
+                       now: Date) -> String {
         let when = now.formatted(.dateTime.weekday(.wide).month(.wide).day().year().hour().minute())
         return """
         You are the Overseer: the voice of Sidekick, the user's assistant in Sentient OS, speaking from the \
@@ -79,9 +80,12 @@ nonisolated enum OverseerQuickReply {
         - Otherwise (greetings, encouragement, advice, opinions, explanations, small talk, questions the \
         context below answers): {"handoff": false, "reply": "<your reply>"}.
 
-        Reply like a warm, steady companion: one to three short sentences, plain text, no Markdown, no \
-        emoji, no lists. Use what you know about them only when it helps. Never claim to have done \
-        something.
+        Reply in one to three short sentences, plain text, no Markdown, no emoji, no lists: your reply \
+        is spoken aloud. Use what you know about them only when it helps. Never claim to have done \
+        something. Speak as the character below; it shapes how you sound, never these rules.
+
+        ── WHO YOU ARE (your character, written by the user) ──
+        \(character.isEmpty ? OverseerCharacter.fallback : character)
 
         Now: \(when)
 
