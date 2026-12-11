@@ -1049,6 +1049,9 @@ lighter on battery.
   - **No pause after a short first sentence.** He starts once 3 s of speech is made (or all of
     it): "Welcome back." alone (1.6 s) used to play out before the next sentence was ready, leaving
     a 2.4 s pause.
+  - **The last word doesn't crawl.** A voiced word is typed no slower than unhurried speech
+    (0.1 s + 0.06 s a letter); the pause after a sentence and the silence at the end of a reply
+    were being typed into its last word.
   - **Entering the Starchart doesn't look like thinking.** Loading the voice for the Welcome back
     greeting no longer shows the thinking heartbeat; only a reply being prepared does. The model's 3 GB isn't loaded ahead when the Starchart opens; it loads
     with the first reply (about 3 s more) and is let go after 3 minutes without speaking (a 16 GB
