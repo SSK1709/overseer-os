@@ -1080,12 +1080,19 @@ lighter on battery.
     and shows the rest of the reply at once; the line then fades as usual. The click does
     nothing else (normally it opens the root note).
   - **He starts talking a little sooner.** The voice is made in parts. The first part now ends
-    at the first comma or full stop past 16 characters, so it's made quickly, and he starts once
+    at the first full stop past 16 characters, so it's made quickly, and he starts once
     about a second of speech is ready (it was 3 s) and the next part will arrive in time. Every
     later part keeps the usual lengths. (A version with short parts throughout started in 2.6–5.7 s
     but sounded flatter and about 14% slower, because each part is read as a whole sentence; it
     was dropped.) Measured with the voice loaded: about 3.5–6.5 s from the reply to his first word,
     no gaps. The app places each part's words by count, so it doesn't copy the helper's rules.
+    The first part ends at a comma only in a sentence longer than 90 characters, past 40
+    characters, where at least 25 characters of the sentence are left and they don't start with a
+    joining word ("and", "which", "so"…). Each part is made on its own and read as a whole
+    utterance, so cutting "Welcome back. You were away 15 hours," off left the fragment "and 3
+    things changed while you were gone." on its own: it came out robotic, about 4–5 semitones
+    lower, with the widest pitch swing in every take. The greeting's first sentence is now one
+    part.
   - **Keys in the sky.** "/" opens the Ask the Overseer box and puts you in it. Esc stops him if
     he's talking, then closes whatever panel is open (Welcome back, cards, Workspaces, Quick
     Notes, Insights), then does what it did before (the obelisk, the selection, the solar system).
