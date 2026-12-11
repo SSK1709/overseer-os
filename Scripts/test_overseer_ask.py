@@ -83,11 +83,15 @@ import Foundation
         for action in ["tell adnan im hyped", "Can you send this to Danish", "please open Spotify", "remind me at 5",
                        "Schedule a study block tomorrow", "what's on my calendar today", "check my email",
                        "search for flights to Boston", "hey, play some lofi", "look up the weather in Amherst",
-                       "What did my notes say about Pigeon Forge?"] {
+                       "What did my notes say about Pigeon Forge?", "brief me on what changed last night",
+                       "did senhao email my business email yet?", "In two sentences, is it a good night for stargazing? what's the weather like",
+                       "catch me up", "what's new?"] {
             check(Q.obviousAction(action), "an action goes straight to the full path: " + action)
         }
         for chat in ["wish me luck on my finals", "how are you?", "What should I do tonight to unwind?",
-                     "explain recursion simply", "I'm stressed about calc 3", "thanks!", "hey"] {
+                     "explain recursion simply", "I'm stressed about calc 3", "thanks!", "hey",
+                     "I'm so behind on everything", "any suggestions", "tell me about stars", "how is everything",
+                     "tell me about the derelict"] {
             check(!Q.obviousAction(chat), "plain conversation may take the quick path: " + chat)
         }
         check(Q.parse(#"{"handoff":false,"reply":"You've got this."}"#) == .reply("You've got this."), "a reply is taken")
@@ -384,6 +388,8 @@ def sources() -> None:
     assert "minimumTasks: Self.summaryBatch" in convo and "static let summaryBatch = 10" in convo \
         and "store.finishedTaskCount(after: previous, through: boundary) >= minimumTasks" in compactor, \
         "older conversation is summarized 10 tasks at a time, not after every message"
+    assert "func prepareForReply()" in voice and "if !fromNotch || notchSpeaks { prepareForReply() }" in voice, \
+        "the voice starts loading when a question is sent, not when its answer arrives"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"

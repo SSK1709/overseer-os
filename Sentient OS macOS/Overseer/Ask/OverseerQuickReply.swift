@@ -27,7 +27,11 @@ nonisolated enum OverseerQuickReply {
                       "schedule", "book", "buy", "order", "remind", "draft", "write", "edit", "fix",
                       "search", "find", "look up", "google", "download", "install", "share", "post",
                       "summarize", "summarise", "read", "check", "update", "cancel", "start", "stop",
-                      "go to", "show me", "take", "click", "type", "fill", "sign", "upload", "run", "join"]
+                      "go to", "show me", "take", "click", "type", "fill", "sign", "upload", "run", "join",
+                      // Briefings need the live state (what changed, the nightly update): the light
+                      // model handed these off after ~2.6 s every time.
+                      "brief", "catch me up", "fill me in", "what changed", "what's changed", "what has changed",
+                      "what's new", "what happened"]
         let lead = t.drop(while: { $0 == " " })
         let polite = ["please ", "can you ", "could you ", "would you ", "will you ", "pls ", "hey, ", "hey ",
                       "hi, ", "hi ", "overseer, ", "overseer ", "sidekick, ", "sidekick "]
@@ -37,11 +41,19 @@ nonisolated enum OverseerQuickReply {
             stripped = false
             for p in polite where body.hasPrefix(p) { body = body.dropFirst(p.count); stripped = true }
         }
-        if starts.contains(where: { body.hasPrefix($0 + " ") || body.hasPrefix($0 + ",") || body == Substring($0 + " ") }) { return true }
+        // "Tell me about…" is conversation ("tell Adnan…" is the action); anything in it that needs
+        // a lookup is still caught by the phrases below.
+        let telling = body.hasPrefix("tell me ") || body.hasPrefix("tell us ")
+        if !telling, starts.contains(where: { body.hasPrefix($0 + " ") || body.hasPrefix($0 + ",") || body.hasPrefix($0 + "?")
+            || body == Substring($0 + " ") }) { return true }
         let anywhere = [" my calendar", " my email", " my inbox", " my messages", " my schedule", " today's schedule",
                         " the weather", " on my screen", " this page", " this window", "http://", "https://", " imessage",
                         " whatsapp", " gmail", " slack", " what time is it", " latest news",
-                        " my notes", " my note ", " my vault", " knowledge base", " what did i write", " in my files"]
+                        " my notes", " my note ", " my vault", " knowledge base", " what did i write", " in my files",
+                        // Mail, weather and news are live lookups the light model can't do.
+                        " email", " emailed", " inbox", " weather", " forecast", " news ",
+                        " changed last night", " changed today", " changed overnight", " overnight update",
+                        " nightly update", " did anyone", " has anyone", " did i get", " any new "]
         return anywhere.contains { t.contains($0) }
     }
 

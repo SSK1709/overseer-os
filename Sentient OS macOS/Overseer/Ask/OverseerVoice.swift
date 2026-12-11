@@ -133,6 +133,19 @@ final class OverseerVoice {
     func noteAsk(fromNotch: Bool) {
         askedFromNotch = fromNotch
         if fromNotch { stop() }
+        if !fromNotch || notchSpeaks { prepareForReply() }
+    }
+
+    /// A question was just sent, so a reply is coming: start the voice now, so it loads while the
+    /// AI thinks (3–10 s) instead of after the reply arrives. A large voice model isn't held ahead
+    /// otherwise (warm()), and once loaded it still goes after 3 idle minutes. Most answers
+    /// started speaking about 7.7 s after they arrived, ~2 s of it loading the model.
+    func prepareForReply() {
+        guard enabled, installed else { return }
+        Task { @MainActor in
+            guard await ensureHelper() else { return }
+            if !isTalking { scheduleIdleStop() }
+        }
     }
 
     /// The notch's speaker button was turned off: the answer being spoken stops (nothing is typed).
