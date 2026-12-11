@@ -1043,6 +1043,10 @@ lighter on battery.
     (hitches roughly halved). The model's 3 GB isn't loaded ahead when the Starchart opens; it loads
     with the first reply (about 3 s more) and is let go after 3 minutes without speaking (a 16 GB
     Mac was swapping heavily with it held).
+  - **Silence him to free the memory.** Turning **Speak replies** off (Settings → Sidekick → Ask
+    the Overseer) or muting the Starchart's speaker stops whatever he's saying and unloads the
+    voice model at once: measured, Sentient went from about 3.4 GB to 158 MB. Replies are typed
+    silently while he's silenced; turn it back on and the voice loads with the next reply.
 - **The Starchart rests when you can't see it.** With its window on another desktop, minimized
   or covered, the sky and the gradient rim on the Reader View button stop drawing, and pick up
   where they were when it's seen again (it still animates beside another app in front). Measured:
