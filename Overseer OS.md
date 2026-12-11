@@ -1064,6 +1064,13 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **Background summaries in batches.** To keep each reply's context short, Sidekick
+    summarizes the conversation that has left the 15 most recent exchanges. It did that one
+    exchange at a time: a Sonnet call after every message once past 15 (127 calls in a few days,
+    about 3 s each). It now waits until 10 exchanges are due and summarizes them together: about
+    a tenth of the calls. Nothing is lost meanwhile: every reply already carries the 30 latest
+    exchanges word for word. It also remembers further back: replies carry only the last 8
+    summaries (within 12 KB), which covered 8 exchanges; batched they cover roughly 40.
   - **Much less power while idle.** With its window hidden the app used about 13% CPU doing
     nothing; it now uses under 1%. Three things ran for no reason:
     - The reply line under the Overseer redrew 60 times a second forever after any reply, even
