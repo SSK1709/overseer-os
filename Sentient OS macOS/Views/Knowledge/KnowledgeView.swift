@@ -912,6 +912,7 @@ struct KnowledgeView: View {
             }
         }
         .buttonStyle(SettingsActionStyle())
+        .environment(\.bubblyButtons, true)
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(Color(white: 0.035))

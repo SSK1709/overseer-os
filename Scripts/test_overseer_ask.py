@@ -43,8 +43,13 @@ import Foundation
               "emoji (with skin tones and joins) are dropped")
         check(T.plain("#1 © 2026 → next™") == "#1 © 2026 → next™", "text symbols stay")
         check(T.opacity(s, at: s.duration + T.hold - 0.01) == 1, "the line holds for 7 s after the last word")
-        check(abs(T.opacity(s, at: s.duration + T.hold + T.fade / 2) - 0.5) < 0.01 && T.opacity(s, at: s.shownFor) == 0,
-              "then fades over 0.8 s")
+        let fadeAt = s.duration + T.hold
+        check(T.wordOpacity(s, position: 0, at: fadeAt + T.wordFade / 2) < 0.6
+              && T.wordOpacity(s, position: 1, at: fadeAt + T.wordFade / 2) == 1
+              && T.wordOpacity(s, position: 1, at: fadeAt + T.fadeSpread + T.wordFade) == 0,
+              "then fades word by word, the oldest first and the newest last")
+        check(T.opacity(s, at: fadeAt + T.fadeSpread - 0.01) == 1 && T.opacity(s, at: s.shownFor) == 0,
+              "the line (and its glow) goes with its last words")
         check(T.talk(s, at: s.words[1].onset + 0.04) > 0.3, "the Overseer flashes on a word")
         check(T.talk(s, at: s.words[1].onset - 0.001) < T.talk(s, at: s.words[1].onset + 0.04), "the flash rises with the word")
         check(T.talk(s, at: s.duration + 1) == 0 && T.talk(s, at: -0.5) == 0, "no flashes before or after")
@@ -350,6 +355,21 @@ def sources() -> None:
         "a click on the reply line opens the conversation; the last reply can be replayed"
     assert "private static func drawRogue(" in renderer and "if n.domain < 0 && n.kind == .note {" in renderer, \
         "rogue planets are dark worlds with an icy rim and trail, not points lost in the glare"
+    composer = (APP / "Views/Sidekick/SidekickComposer.swift").read_text()
+    assert "editor.setSelectedRange(NSRange(location: end, length: 0))" in composer and "guard !had else { return }" in composer, \
+        "taking the keyboard with a draft already there puts the caret after it (typing never lands in front)"
+    speech_src = (APP / "Overseer/Ask/OverseerSpeech.swift").read_text()
+    line_src = (APP / "Overseer/Ask/OverseerReplyLine.swift").read_text()
+    assert "static func wordOpacity(" in speech_src and "static let fade: Double = fadeSpread + wordFade" in speech_src \
+        and "static func fadingText(" in line_src, "the reply fades word by word, oldest first"
+    assert "struct BubbleMotion: ViewModifier" in (APP / "Views/BackButtonStyle.swift").read_text() \
+        and ".environment(\\.bubblyButtons, true)" in (APP / "Views/Knowledge/KnowledgeView.swift").read_text() \
+        and ".overlay { SkyDoorRim() }          // inside" in sky_src_all, \
+        "the Starchart header's buttons swell and squash like the Overseer's bubbles"
+    metal = (APP / "Views/Knowledge/Graph/StarchartSpace.metal").read_text()
+    assert "float3 skyTint" in metal and "SkyHour.argument(tl.date)" in sky_src_all and "enum SkyHour" in sky_src_all \
+        and ".float3(1, 1, 1))" in (APP / "Views/Knowledge/Graph/StarchartWarmup.swift").read_text(), \
+        "the sky's indigo and nebulae change with the time of day"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"

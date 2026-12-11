@@ -98,7 +98,8 @@ struct NightSkyView: View {
                                     .float(model.holeBeat),            // the heartbeat: Sidekick working or waiting
                                     .float4(model.waveUniform.x, model.waveUniform.y, model.waveUniform.z, model.waveUniform.w),
                                     .float3(model.waveColor.x, model.waveColor.y, model.waveColor.z),
-                                    StarchartNebula.argument, StarchartNebula.rectArgument))
+                                    StarchartNebula.argument, StarchartNebula.rectArgument,
+                                    SkyHour.argument(tl.date)))
                             // Ask the Overseer: its reply, set into the sky (behind the stars and their names).
                             if showsHUD, interactive, isActive && entranceReady {
                                 OverseerReplyLine(model: model, size: geo.size)
@@ -504,7 +505,39 @@ struct SkyDoor: View {
         .labelStyle(.titleAndIcon)
         .buttonStyle(SkyDoorStyle())
         .keyboardShortcut("g", modifiers: [.command, .shift])
-        .overlay { SkyDoorRim() }
+    }
+}
+
+/// The sky through the day: the indigo and nebulae (never the stars) turn a little warmer around
+/// sunset, cooler and deeper late at night, and soft rose at dawn; plain by day. Keyframes by hour
+/// of the local clock, eased between, worked out once a minute.
+enum SkyHour {
+    /// (hour, tint): multipliers on red, green, blue.
+    static let keys: [(Double, SIMD3<Float>)] = [
+        (0, [0.86, 0.94, 1.18]), (4.5, [0.88, 0.95, 1.15]), (6.5, [1.10, 0.98, 0.98]),
+        (9, [1, 1, 1]), (16.5, [1, 1, 1]), (19, [1.22, 0.96, 0.84]), (21.5, [1.08, 0.93, 1.00]),
+        (23, [0.90, 0.95, 1.14]), (24, [0.86, 0.94, 1.18])]
+
+    static func tint(hour h: Double) -> SIMD3<Float> {
+        let h = h.truncatingRemainder(dividingBy: 24)
+        for k in 1..<keys.count where h <= keys[k].0 {
+            let (h0, a) = keys[k - 1], (h1, b) = keys[k]
+            let x = Float((h - h0) / (h1 - h0))
+            return a + (b - a) * (x * x * (3 - 2 * x))
+        }
+        return keys[0].1
+    }
+
+    @MainActor private static var cached: (minute: Int, tint: SIMD3<Float>)?
+
+    @MainActor static func argument(_ date: Date) -> Shader.Argument {
+        let minute = Int(date.timeIntervalSinceReferenceDate / 60)
+        if cached?.minute != minute {
+            let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+            cached = (minute, tint(hour: Double(c.hour ?? 12) + Double(c.minute ?? 0) / 60))
+        }
+        let t = cached!.tint
+        return .float3(t.x, t.y, t.z)
     }
 }
 
@@ -527,6 +560,8 @@ private struct SkyDoorStyle: ButtonStyle {
             .brightness(configuration.isPressed ? 0.08 : 0)
             .opacity(isEnabled ? 1 : 0.4)
             .onHover { hovered = $0 }
+            .overlay { SkyDoorRim() }          // inside, so it swells and squashes with the door
+            .modifier(BubbleMotion(pressed: configuration.isPressed))
     }
 }
 

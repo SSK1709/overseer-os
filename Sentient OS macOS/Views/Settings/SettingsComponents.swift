@@ -252,19 +252,23 @@ struct SettingsActionStyle: ButtonStyle {
     var tint: Color = Theme.Ink.bright
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.settingsCompactLayout) private var compactLayout
+    @Environment(\.bubblyButtons) private var bubbly
 
     func makeBody(configuration: Configuration) -> some View {
+        // In the Starchart's header: a capsule, like the doors and the Overseer's bubbles.
+        let shape = RoundedRectangle(cornerRadius: bubbly ? 100 : 8, style: .continuous)
         configuration.label
             .font(.system(size: compactLayout ? 13 : 14, weight: .medium))
             .foregroundStyle(tint)
-            .padding(.horizontal, compactLayout ? 12 : 14)
+            .padding(.horizontal, compactLayout ? 12 : (bubbly ? 16 : 14))
             .frame(minHeight: compactLayout ? 30 : 36)
-            .background(hovered && isEnabled ? Color(white: 0.12) : SettingsStyle.control, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.16), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .background(hovered && isEnabled ? Color(white: 0.12) : SettingsStyle.control, in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.16), lineWidth: 1))
+            .contentShape(shape)
             .brightness(configuration.isPressed ? 0.08 : 0)
             .opacity(isEnabled ? 1 : 0.4)
             .onHover { hovered = $0 }
+            .modifier(BubbleMotion(pressed: configuration.isPressed))
     }
 }
 

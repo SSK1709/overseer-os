@@ -232,7 +232,19 @@ struct SidekickComposer: View {
 
     private func focusComposer() {
         guard isPresented, !notchHasKeyboard, !coordinator.run.isClearingChat else { return }
+        let had = focused
         focused = true
+        guard !had else { return }
+        // Taking the keyboard with a draft already there: the caret goes after it. AppKit could put
+        // it at the start, so what was typed next went in front ("lled an all-nighter againI pu").
+        DispatchQueue.main.async {
+            guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable,
+                  editor.string == text.wrappedValue, !editor.string.isEmpty else { return }
+            let end = (editor.string as NSString).length
+            if editor.selectedRange() != NSRange(location: end, length: 0) {
+                editor.setSelectedRange(NSRange(location: end, length: 0))
+            }
+        }
     }
 
     private func recoveryHeader(_ content: SidekickRecoveryContent) -> some View {

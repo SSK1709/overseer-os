@@ -35,7 +35,7 @@ enum StarchartWarmup {
         let space = ShaderLibrary.starchartSpace(
             f, .float2(0, 0), .float(1), .float(2), .float2(0, 0), f, .float(0.78), .float(1),
             .float3(0, 0, 0), f, f, f, .float4(-1, 0, -1, 0), .float3(0, 0, 0),
-            StarchartNebula.argument, StarchartNebula.rectArgument)
+            StarchartNebula.argument, StarchartNebula.rectArgument, .float3(1, 1, 1))
         Task(priority: .utility) {
             try? await space.compile(as: .colorEffect)
         }

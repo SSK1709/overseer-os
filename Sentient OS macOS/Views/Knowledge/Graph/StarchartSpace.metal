@@ -126,9 +126,11 @@ float3 sampleNebula(texture2d<half> tex, float4 rect, float2 p) {
     return float3(tex.sample(s, uv).rgb) * 0.25;
 }
 
-float3 sky(float2 p, float2 pan, texture2d<half> nebulaTex, float4 nebulaRect) {
-    float3 c = float3(0.018, 0.012, 0.050);                     // deep indigo
-    c += sampleNebula(nebulaTex, nebulaRect, p + pan * 0.05);
+/// tint: the time of day (NightSkyView's SkyHour): warmer in the evening, cooler late at night.
+/// It colours the indigo and the nebulae only, never the stars.
+float3 sky(float2 p, float2 pan, texture2d<half> nebulaTex, float4 nebulaRect, float3 tint) {
+    float3 c = float3(0.018, 0.012, 0.050) * tint;              // deep indigo
+    c += sampleNebula(nebulaTex, nebulaRect, p + pan * 0.05) * tint;
     c += starLayer(p + pan * 0.03, 9.0, 0.30, 0.50, 0.35, 0.60);
     c += starLayer(p + pan * 0.07, 23.0, 0.45, 0.85, 0.45, 0.90);
     c += starLayer(p + pan * 0.14, 70.0, 0.55, 2.00, 0.55, 1.20);
@@ -210,16 +212,17 @@ using namespace starchart;
 /// vortex while a solar system is open, so its planets stay readable · beat: 0…1, the hole's
 /// heartbeat while Sidekick thinks, works or waits for the user · waves: two rings of light travelling out from the
 /// shadow (radius in shadow radii, strength; radius < 0 = off) in waveColor (finish, fail, waiting) ·
-/// nebulaTex, nebulaRect: the baked nebula and the points it covers (origin xy, size zw).
+/// nebulaTex, nebulaRect: the baked nebula and the points it covers (origin xy, size zw) ·
+/// skyTint: the time of day's colour for the indigo and nebulae (1,1,1 by day).
 [[ stitchable ]] half4 starchartSpace(float2 position, half4 color, float time, float2 hole,
                                       float shadowR, float outerR, float2 pan, float roll, float squash,
                                       float energy, float3 halo, float haloStrength, float veil,
                                       float beat, float4 waves, float3 waveColor,
-                                      texture2d<half> nebulaTex, float4 nebulaRect) {
+                                      texture2d<half> nebulaTex, float4 nebulaRect, float3 skyTint) {
     float2 o = position - hole;
     float rpx = max(length(o), 1e-3);
     float rs = rpx / shadowR;
-    float3 col = sky(position, pan, nebulaTex, nebulaRect);
+    float3 col = sky(position, pan, nebulaTex, nebulaRect, skyTint);
 
     // The plane the notes live in (for the waves): undo the roll, then the tilt's foreshortening.
     float cr = cos(roll), sr = sin(roll);

@@ -19,8 +19,10 @@ nonisolated enum OverseerSpeechTiming {
     /// The most of a reply typed and spoken under the Overseer (a safety cap well past any normal
     /// reply: at 600 a two-paragraph answer stopped partway through).
     static let maxChars = 3000
-    /// How long the line stays after its last word, then how long it takes to fade.
-    static let hold: Double = 7, fade: Double = 0.8
+    /// How long the line stays after its last word, then how long it takes to fade: word by word,
+    /// oldest first, each word over `wordFade`, the last starting `fadeSpread` after the first.
+    static let hold: Double = 7, wordFade: Double = 0.5, fadeSpread: Double = 1.3
+    static let fade: Double = fadeSpread + wordFade
     /// A word's pace: a base plus a little per letter, and pauses after punctuation.
     static let baseWord = 0.07, perChar = 0.017
     static let sentencePause = 0.2, clausePause = 0.1, linePause = 0.18
@@ -373,10 +375,24 @@ nonisolated enum OverseerSpeechTiming {
     }
 
     /// The line's opacity: whole while typing and for `hold` after, then fading.
+    /// The whole line (and its glow): whole until its last words start fading, gone with them.
     static func opacity(_ s: Script, at elapsed: Double) -> Double {
-        let fadeStart = s.duration + hold
-        if elapsed < fadeStart { return 1 }
-        return max(0, 1 - (elapsed - fadeStart) / fade)
+        let lastStart = s.duration + hold + fadeSpread
+        if elapsed < lastStart { return 1 }
+        return max(0, 1 - (elapsed - lastStart) / wordFade)
+    }
+
+    /// Whether the words have started fading.
+    static func fading(_ s: Script, at elapsed: Double) -> Bool { elapsed > s.duration + hold }
+
+    /// A word's opacity while the line fades: the words fade in reading order, oldest first.
+    /// `position` is where the word starts among the words still on view (0 the first, 1 the last;
+    /// words already slid out of view count as 0).
+    static func wordOpacity(_ s: Script, position: Double, at elapsed: Double) -> Double {
+        let start = s.duration + hold + fadeSpread * min(1, max(0, position))
+        guard elapsed > start else { return 1 }
+        let x = min(1, (elapsed - start) / wordFade)
+        return 1 - x * x * (3 - 2 * x)
     }
 
     /// The Overseer's flash `elapsed` seconds in: a quick rise and a ~0.12 s fall on every word.

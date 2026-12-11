@@ -54,7 +54,9 @@ struct OverseerReplyLine: View {
                 Color.clear
                     .frame(width: width, height: Self.height)
                     .overlay(alignment: .top) {
-                        line(script.text, typed: typed, width: width, leading: fullHeight > Self.twoLines)
+                        line(script.text, typed: typed, width: width, leading: fullHeight > Self.twoLines,
+                             fade: OverseerSpeechTiming.fading(script, at: elapsed)
+                                ? { OverseerSpeechTiming.wordOpacity(script, position: $0, at: elapsed) } : nil)
                             .offset(y: -overflow)
                             .animation(speech.still ? nil : Self.slide, value: overflow)
                     }
@@ -96,15 +98,52 @@ struct OverseerReplyLine: View {
 
     /// The typed letters, plus the rest of the word being typed drawn clear, so a word never jumps
     /// to the next line halfway through. Its height grows a line at a time as it types.
-    private func line(_ text: String, typed: Int, width: CGFloat, leading: Bool) -> some View {
-        let shown = text.prefix(typed)
-        let rest = text.dropFirst(typed).prefix(while: { $0 != " " && $0 != "\n" })
-        return styled(Text(shown).foregroundStyle(.white) + Text(rest).foregroundStyle(.clear))
+    /// Fading, `fade` gives each word's opacity from its place among the words on view.
+    private func line(_ text: String, typed: Int, width: CGFloat, leading: Bool,
+                      fade: ((Double) -> Double)? = nil) -> some View {
+        let content: Text
+        if let fade {
+            content = Self.fadingText(text, width: width, fade: fade)
+        } else {
+            let shown = text.prefix(typed)
+            let rest = text.dropFirst(typed).prefix(while: { $0 != " " && $0 != "\n" })
+            content = Text(shown).foregroundStyle(.white) + Text(rest).foregroundStyle(.clear)
+        }
+        return styled(content)
             .multilineTextAlignment(leading ? .leading : .center)
             .shadow(color: .black.opacity(0.5), radius: 10)
             .frame(width: width, alignment: leading ? .leading : .center)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+    }
+
+    /// The whole reply, each word at its own opacity as the line fades, oldest first. Only the
+    /// last four lines or so are on view (the rest slid out the top), so the order is spread over
+    /// those; neighbouring words at the same opacity are set as one run.
+    static func fadingText(_ text: String, width: CGFloat, fade: (Double) -> Double) -> Text {
+        let chars = Array(text)
+        let onView = Int(width / 8) * 4            // about 55 characters a line at 440 pt, 4 lines
+        let from = max(0, chars.count - onView)
+        let span = Double(max(1, chars.count - from))
+        var out = Text("")
+        var run = "", runOpacity = -1.0
+        func flush() {
+            guard !run.isEmpty else { return }
+            out = out + Text(run).foregroundStyle(.white.opacity((runOpacity * 50).rounded() / 50))
+            run = ""
+        }
+        var i = 0
+        while i < chars.count {
+            var j = i
+            while j < chars.count, chars[j] != " ", chars[j] != "\n" { j += 1 }
+            while j < chars.count, chars[j] == " " || chars[j] == "\n" { j += 1 }
+            let o = (fade(Double(max(0, i - from)) / span) * 50).rounded() / 50
+            if o != runOpacity { flush(); runOpacity = o }
+            run += String(chars[i..<j])
+            i = j
+        }
+        flush()
+        return out
     }
 
     /// The line's type: the notes' heading serif. The measured copy uses the same, so they agree.

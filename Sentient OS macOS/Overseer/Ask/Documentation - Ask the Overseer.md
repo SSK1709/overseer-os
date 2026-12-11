@@ -399,3 +399,9 @@ still click on empty sky, so stars in front of the line still win) bumps
 `OverseerKeys.conversationRequest`, and the box calls `setChat(true)`. `OverseerVoice.lastSaid` is
 the last typed line passed to `say`; `replay()` says it again. The ↻ button sits beside the tab.
 
+The line fades word by word: `OverseerSpeechTiming.wordOpacity(_:position:at:)` (position 0…1
+among the words on view, about the last four lines; `fadeSpread` 1.3 s, `wordFade` 0.5 s) and
+`OverseerReplyLine.fadingText`, which sets neighbouring words at the same opacity as one run.
+`opacity(_:at:)` is now the whole line's (and glow's), gone with the last words; `fade` is
+`fadeSpread + wordFade`.
+

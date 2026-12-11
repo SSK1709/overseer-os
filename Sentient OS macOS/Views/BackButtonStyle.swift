@@ -17,6 +17,35 @@ struct BackButtonStyle: ButtonStyle {
             .background(.white, in: Capsule())
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.4)
+            .modifier(BubbleMotion(pressed: configuration.isPressed))
+    }
+}
+
+extension EnvironmentValues {
+    /// Buttons in the Starchart's header move like the Overseer's bubbles (BubbleMotion), and the
+    /// rounded action buttons there become capsules.
+    @Entry var bubblyButtons = false
+}
+
+/// The Overseer's bubble motion for a button: it swells a touch under the pointer and squashes
+/// when pressed, springing back with a small overshoot (the dock nodes' springs). Only where
+/// `bubblyButtons` is set; still with Reduce Motion.
+struct BubbleMotion: ViewModifier {
+    var pressed: Bool
+    @State private var hovered = false
+    @Environment(\.bubblyButtons) private var bubbly
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var systemReduced
+    @Environment(\.sidekickReduceMotionOverride) private var motionOverride
+
+    func body(content: Content) -> some View {
+        let still = !bubbly || !isEnabled || (motionOverride ?? systemReduced)
+        content
+            .scaleEffect(still ? 1 : pressed ? 0.93 : hovered ? 1.045 : 1)
+            .animation(pressed ? .spring(response: 0.18, dampingFraction: 0.8)
+                               : .spring(response: 0.38, dampingFraction: 0.58), value: pressed)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hovered)
+            .onHover { hovered = $0 }
     }
 }
 
