@@ -488,8 +488,31 @@ struct SkyDoor: View {
             Label(label, systemImage: icon)
         }
         .labelStyle(.titleAndIcon)
+        .buttonStyle(SkyDoorStyle())
         .keyboardShortcut("g", modifiers: [.command, .shift])
         .overlay { SkyDoorRim() }
+    }
+}
+
+/// The door's own shape: its neighbours' font, height, fill and hover (SettingsActionStyle), but a
+/// capsule with no square frame, so the rim is its only edge. Inside the toolbar's rounded-rectangle
+/// style the capsule rim sat in a rectangle of its own.
+private struct SkyDoorStyle: ButtonStyle {
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.settingsCompactLayout) private var compactLayout
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: compactLayout ? 13 : 14, weight: .medium))
+            .foregroundStyle(Theme.Ink.bright)
+            .padding(.horizontal, compactLayout ? 14 : 16)
+            .frame(minHeight: compactLayout ? 30 : 36)
+            .background(hovered && isEnabled ? Color(white: 0.12) : SettingsStyle.control, in: Capsule(style: .continuous))
+            .contentShape(Capsule(style: .continuous))
+            .brightness(configuration.isPressed ? 0.08 : 0)
+            .opacity(isEnabled ? 1 : 0.4)
+            .onHover { hovered = $0 }
     }
 }
 

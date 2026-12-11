@@ -289,6 +289,8 @@ def sources() -> None:
     assert "let data = try? Data(contentsOf: url), let player = try? AVAudioPlayer(data: data)" in sound \
         and "def gentle_disk():" in mlx and "    gentle_disk()\n" in mlx and 'speak("Ready.")' not in mlx, \
         "the music plays from memory and the voice loads with low disk priority and no warm-up"
+    assert ".buttonStyle(SkyDoorStyle())" in sky and "in: Capsule(style: .continuous))" in sky, \
+        "the Starchart / Reader View door is a capsule, with no rectangular frame around its rim"
     assert "static let longPart = 90" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text() \
         and "LONG = 90" in mlx and "def split_parts(text):" in mlx \
         and "SHORT = 40" in mlx and "static let shortPart = 40" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
