@@ -1064,6 +1064,19 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **Faster quick answers.** The quick path now asks the model for its JSON answer in the
+    prompt instead of through `--json-schema`, which made Claude take a second turn. Replays:
+    median 4.0 s before, 1.7 s after. Anything that isn't valid JSON still hands off to the full run.
+  - **He starts talking about 1 s into a long reply.** A first sentence of 45 characters or more is
+    now made and played in pieces of about a second, instead of waiting for the whole sentence
+    (3.6–5 s before). He only starts on a piece when the rest of that sentence and the next one
+    will be ready before what's in hand runs out, so there's no gap mid-reply; otherwise he waits
+    as before. Word timing on the reply line is estimated until the sentence is done, then
+    corrected. Measured on "tell me about stars": sound after 1.1 s instead of 3.8–5.3 s, no gaps.
+    Short first sentences ("Welcome back, Shay.") are still made whole.
+  - **The voice loads on your first keystroke** in the Ask box (no AI call), then warms up both
+    ways of making speech (about 3 s, hidden while you type and he thinks). Without the warm-up
+    the first reply after loading could pause about 1 s between sentences.
   - **Prompt-cache logging.** Every Claude run now logs a "claude usage:" line in the dev log:
     how much of its prompt came from the cache, how much was written to it, and how long it took.
     Use it to check whether a prompt change actually gets cached.

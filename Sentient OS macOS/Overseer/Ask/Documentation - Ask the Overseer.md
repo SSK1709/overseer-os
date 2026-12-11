@@ -206,6 +206,21 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   voice speaks it untyped; a hand-off re-submits with `quick: false`. `quickReplyFinished` clears
   the status and closes a notch left in `.running` with nothing running after 1.5 s. The box's
   quick path marks its question `noteAsk(fromNotch: false)`.
+- **Loading ahead.** `prepareForReply()` (from `noteAsk`, and from `OverseerChatBox` when the draft
+  stops being empty) starts the helper and, for MLX, sends `{"warm": true}`: the helper makes a
+  throwaway phrase whole and in pieces once per lifetime (each path is slow the first time),
+  skipping what's left if a real request is waiting. The idle stop still unloads it after 3 min.
+- **First sentence in pieces.** With `stream`, a first part of `PIECES_FROM` (45) characters or
+  more is made with the model's own streaming (`streaming_interval` 1 s). Each piece is a
+  `{"part": 0, "chunk": k, "go", "words"}` line: `words` is `spread_words`' estimate over
+  `CHAR_SECONDS` per character, and `go` is `may_start`: the first sentence plus its pause must
+  outlast making the rest of it and the next part at the measured rate, with `GO_MARGIN` spare.
+  The pause is its own silent chunk; then `{"part": 0, "timing": true, "words"}` brings the real
+  word timing. `sayStreamed` starts on a piece once `go` and `pieceLead` (0.5 s) agree, otherwise
+  on the timing line by the old rule. One gain for the reply comes from the first piece
+  (`piece_gain`, at most 2.5×), with `soft_limit` rounding later peaks instead of rescaling.
+- **Quick path output.** No `outputSchema`: the prompt asks for the JSON on one line (the schema
+  cost Claude a second turn, 4.0 s vs 1.7 s median); `jsonResult` and `parse` take it from there.
 - **Spoken form.** `OverseerSpeechTiming.spoken` rewrites "3h"/"2 hrs"/"45 min"/"&" into words for
   the engine and returns a map from each spoken UTF-16 offset back to the typed text, so markers
   still land on typed words.
