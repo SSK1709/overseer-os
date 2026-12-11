@@ -74,6 +74,8 @@ final class OverseerVoice {
     /// A streamed reply starts once this much speech is made (or all of it), so a short first
     /// sentence doesn't leave a pause before the second.
     static let lead: Double = 3.0
+    /// Seconds to make a second of speech with the Starchart drawing (measured about 0.7).
+    static let makeRate: Double = 0.8
     /// Semitones an RVC model sings above the speech engine (higher is brighter).
     static let pitch = 4.0
     /// Settings → Sidekick → Ask the Overseer → Voice: a folder name in Voice/models.
@@ -362,9 +364,11 @@ final class OverseerVoice {
                 lastTimed = timed
                 if !playing {
                     // A short first sentence ("Welcome back.") plays out before the next is made:
-                    // he starts once there's `lead` seconds of speech in hand (or it's all made), so
-                    // there's no pause mid-reply. Until then the parts queue back to back.
-                    guard end >= Self.lead || index + 1 >= count else { continue }
+                    // he starts once there's `lead` seconds of speech in hand, and enough to cover
+                    // making the next part (the helper's "next" estimate; a long one took 8 s), or
+                    // it's all made, so there's no pause mid-reply. Until then the parts queue.
+                    let next = (part["next"] as? NSNumber)?.doubleValue ?? 0
+                    guard end >= max(Self.lead, next * Self.makeRate) || index + 1 >= count else { continue }
                     guard await startPlaying(node, timed) else { break }
                 } else {
                     speakingUntil = playStart.addingTimeInterval(end)

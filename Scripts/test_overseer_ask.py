@@ -236,7 +236,7 @@ def sources() -> None:
     kokoro = (ROOT / "Scripts/overseer_voice/voice_kokoro.py").read_text()
     assert '"weights_only": True' in kokoro and "SENTENCE_END" in kokoro, "Kokoro loads weights-only and reports word starts per sentence"
     mlx = (ROOT / "Scripts/overseer_voice/voice_mlx.py").read_text()
-    assert "split_sentences(req[\"text\"])" in mlx and "def word_starts(sentence, a, sr, offset)" in mlx, \
+    assert "split = split_parts(req[\"text\"])" in mlx and "def word_starts(sentence, a, sr, offset)" in mlx, \
         "a large MLX voice speaks sentence by sentence and times each sentence's words"
     assert 'ref_audio=ref_audio, ref_text=voice["reference_text"]' in mlx and '"base" if locked else "model"' in mlx, \
         "a designed voice is locked to one reference clip, cloned by the Base model, so every sentence is the same man"
@@ -246,12 +246,12 @@ def sources() -> None:
         "a streamed reply isn't cut off after its first sentence when the first-part timeout is cancelled"
     assert "node.scheduleBuffer(buffer" in voice and "scheduleFile(" not in voice, \
         "streamed sentences play from memory (a file read on the audio thread can stall and click)"
-    assert '"yield": self.windowActive' in voice and "background(offset - (time.time() - first_out) > AHEAD)" in mlx and "background(False)" in mlx, \
+    assert '"yield": self.windowActive' in voice and "bg = ahead - len(sentence) * 0.065 * slow[True] > MARGIN" in mlx and "background(False)" in mlx, \
         "after the first sentence the voice yields the GPU to the Starchart while it's in front"
     assert "0.95 / peak if peak > 0.95" in mlx and "np.clip" not in mlx, "a loud sentence is turned down, never clipped"
     assert "!OverseerVoice.shared.busy" in (ROOT / "Sentient OS macOS/Overseer/Ask/OverseerWidgets.swift").read_text(), \
         "the Welcome back greeting never cuts off a reply being spoken"
-    assert "guard end >= Self.lead || index + 1 >= count else { continue }" in voice, \
+    assert "guard end >= max(Self.lead, next * Self.makeRate) || index + 1 >= count else { continue }" in voice, \
         "a streamed reply starts once 3 s of speech are made, so a short first sentence leaves no pause"
     assert '{"temperature": 0.7, "top_p": 0.8, **voice.get("options", {})}' in mlx, \
         "the designed voice samples calmly (temperature 0.7, top-p 0.8): fewer robotic takes"
@@ -266,6 +266,12 @@ def sources() -> None:
     assert "try OverseerCharacter.preserve(in: staging, from: root)" in (APP / "Vault/VaultGenerator.swift").read_text() \
         and "OverseerCharacter.fileName" in (APP / "Overseer/Insights/KnowledgeInsights.swift").read_text(), \
         "knowledge rebuilds keep Overseer.md, and Insights don't treat it as a note"
+    assert "OverseerCharacter.replyBlock(character)" in (APP / "Notch Magic/CommandRunModel.swift").read_text() \
+        and "OverseerCharacter.load(from: vaultRoot)" in (APP / "Notch Magic/CommandRunModel.swift").read_text(), \
+        "Sidekick's full-path replies are written as the Overseer, in his character"
+    assert "static let longPart = 90" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text() \
+        and "LONG = 90" in mlx and "def split_parts(text):" in mlx, \
+        "long sentences and line breaks split into parts the same way in the helper and the app"
     assert "OverseerVoice.shared.preparingReply {" in (APP / "Overseer/OverseerStage.swift").read_text() \
         and "say(text(b), greeting: true)" in (APP / "Overseer/Ask/OverseerWidgets.swift").read_text(), \
         "loading the voice for the greeting on entering the Starchart doesn't show the thinking heartbeat"

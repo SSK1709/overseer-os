@@ -254,6 +254,12 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   `fallback`) goes into `OverseerQuickReply.prompt` as "WHO YOU ARE", after the rules, which it
   shapes the sound of but can't override. `VaultGenerator.swapStagingIntoVault` calls
   `OverseerCharacter.preserve` before every swap; `KnowledgeInsights` skips the file.
+  Full path: `CommandRunModel.commandPrompt(..., character:)` adds `OverseerCharacter.replyBlock`
+  before the STATUS block. Parts: `voice_mlx.split_parts` and `OverseerSpeechTiming.sentenceMarkers`
+  split identically (`.!?`, line breaks, a clause mark past `LONG`/`longPart` = 90 characters);
+  each part message carries `"next"` (estimated seconds of the next part), and playback starts
+  once `end >= max(lead, next × makeRate)`. The helper backgrounds a part only if
+  `ahead − est × slow[bg] > MARGIN`, with `slow` learnt per reply.
   `OverseerSpeechTiming.voiced` caps each word's typing span at `slowest + slowestPerChar × letters`
   (0.1 s + 0.06 s), so a sentence's last word isn't spread over the gap after it.
   `"yield": windowActive`: before each sentence the helper calls

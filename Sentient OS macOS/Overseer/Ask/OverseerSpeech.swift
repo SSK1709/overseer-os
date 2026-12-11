@@ -227,18 +227,28 @@ nonisolated enum OverseerSpeechTiming {
     /// sentences at . ! ? and paired with the voice's sentences. Where a sentence's word counts
     /// differ ("3:30" may be two spoken words), its words take the voice's starts in proportion;
     /// where the sentence counts differ, the whole reply does.
+    /// Past this many characters a sentence is spoken in parts, split at its next clause mark.
+    static let longPart = 90
+
     static func sentenceMarkers(_ text: String, sentences: [[Double]]) -> [(location: Int, seconds: Double)] {
+        // Grouped as the voice helper splits its parts (voice_mlx.py split_parts): at . ! ?, at
+        // each line break, and in a long sentence (`longPart` characters) at its next , ; : —.
         let ns = text as NSString
-        var words: [(location: Int, endsSentence: Bool)] = []
         let regex = try! NSRegularExpression(pattern: #"\S+"#)
-        for m in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            let word = ns.substring(with: m.range).trimmingCharacters(in: CharacterSet(charactersIn: "\"')]}”’*_"))
-            words.append((m.range.location, word.hasSuffix(".") || word.hasSuffix("!") || word.hasSuffix("?")))
-        }
         var groups: [[Int]] = [[]]
-        for w in words {
-            groups[groups.count - 1].append(w.location)
-            if w.endsSentence { groups.append([]) }
+        var length = 0, previousEnd = 0
+        for m in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            if ns.substring(with: NSRange(location: previousEnd, length: m.range.location - previousEnd)).contains("\n") {
+                groups.append([]); length = 0
+            }
+            previousEnd = m.range.location + m.range.length
+            let raw = ns.substring(with: m.range)
+            let word = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\"')]}”’*_"))
+            groups[groups.count - 1].append(m.range.location)
+            length += raw.count + 1
+            let ends = word.hasSuffix(".") || word.hasSuffix("!") || word.hasSuffix("?")
+            let clause = length >= longPart && [",", ";", ":", "—"].contains { word.hasSuffix($0) }
+            if ends || clause { groups.append([]); length = 0 }
         }
         groups.removeAll { $0.isEmpty }
         let spoken = sentences.filter { !$0.isEmpty }

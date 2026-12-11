@@ -21,8 +21,8 @@ Streamed ("stream": true): each sentence is written as soon as it's made, so the
 talking after the first one instead of the whole reply:
     {"part": 0, "of": 3, "out": "/path/voice-0.wav", "seconds": 2.1, "words": [0.02, 0.4, ...]}
 (seconds includes the pause after it; words are from the part's own start; with "yield": true,
-a sentence is made at background priority, so the Starchart keeps the GPU, whenever more than
-AHEAD seconds of speech are already made and not yet played),
+a part is made at background priority, so the Starchart keeps the GPU, whenever enough speech is
+already made and not yet played to cover making it at background speed, plus MARGIN),
 then the answer as
 above (without a whole-reply file). A new line arriving mid-reply (another reply, or
 {"cancel": true}) stops the current one: it answers {"ok": false, "cancelled": true}; a cancel
@@ -58,17 +58,41 @@ def background(on):
         pass
 
 
-AHEAD = 4.0          # seconds of speech made but not yet played before yielding the GPU
+MARGIN = 1.5         # seconds of speech still in hand when a part made in the background is done
 PAUSE = 0.32          # seconds between sentences
+CLAUSE_PAUSE = 0.12   # between the parts of a long sentence split at a comma
 PEAK = 0.9
 QUIET_DB = -38        # below this (relative to the sentence's peak) is silence
 GAP = 0.09            # a silence this long inside a sentence is a pause (a comma)
 
 
+CLOSERS = "\"')]}”’*_"
+LONG = 90             # past this many characters, a sentence also breaks at its next , ; : —
+
+
+def split_parts(text):
+    """(part, ends_sentence): at . ! ? (a closing quote or bracket may follow), at each line break,
+    and in a long sentence at the next clause mark, so no part takes long to make (a bullet list
+    with no full stops was one part, and the next one arrived 8 s late). The app groups the typed
+    words the same way (OverseerSpeechTiming.sentenceMarkers): keep the two in step."""
+    out = []
+    for line in text.split("\n"):
+        words, n = [], 0
+        for w in line.split():
+            words.append(w)
+            n += len(w) + 1
+            core = w.rstrip(CLOSERS)
+            end = core.endswith((".", "!", "?"))
+            if end or (n >= LONG and core.endswith((",", ";", ":", "—"))):
+                out.append((" ".join(words), end))
+                words, n = [], 0
+        if words:
+            out.append((" ".join(words), True))
+    return out
+
+
 def split_sentences(text):
-    # At . ! ? (and a closing quote or bracket after one), as the app splits the typed words.
-    parts = re.split(r"(?<=[.!?])\s+|(?<=[.!?][\"')\]}”’*_])\s+", text.strip())
-    return [p for p in parts if p.strip()]
+    return [p for p, _ in split_parts(text)]
 
 
 def frames_db(a, sr, hop=0.01):
@@ -168,20 +192,30 @@ def main(model_dir):
                 continue
             t0 = time.time()
             stream = bool(req.get("stream"))
-            sentences = split_sentences(req["text"])
+            split = split_parts(req["text"])
+            sentences = [p for p, _ in split]
             audio, starts, offset, gain, cancelled = [], [], 0.0, None, False
             first_out = None
+            slow = {False: 0.8, True: 2.5}     # seconds to make a second of speech, normal / background
             for i, sentence in enumerate(sentences):
                 if stream and lines.pending():
                     cancelled = True
                     break
-                # Yield the GPU to the Starchart only while there's speech in hand: once what's made
-                # is AHEAD seconds past what's been played (playback starts with the first part).
-                # Yielding straight after a short first sentence ("Welcome back.") left the next one
-                # late: a 2.4 s pause.
+                # Yield the GPU to the Starchart only when there's speech enough in hand to make the
+                # next part at background speed and still have MARGIN left (playback starts with the
+                # first part). Background speed is learnt as it goes: with the Starchart drawing it
+                # can be several times slower, and a fixed 4 s lead left an 8 s pause.
+                bg = False
                 if stream and req.get("yield") and first_out is not None:
-                    background(offset - (time.time() - first_out) > AHEAD)
+                    ahead = offset - (time.time() - first_out)
+                    bg = ahead - len(sentence) * 0.065 * slow[True] > MARGIN
+                    background(bg)
+                began_at = time.time()
                 a = speak(sentence)
+                made = len(a) / sr
+                if made > 0.3:
+                    took = (time.time() - began_at) / made
+                    slow[bg] = max(took, 0.6 * slow[bg] + 0.4 * took) if bg else 0.6 * slow[bg] + 0.4 * took
                 if stream:
                     # One gain for the whole reply, from its first sentence (later ones can't be waited for).
                     if gain is None:
@@ -192,15 +226,19 @@ def main(model_dir):
                     part = a * gain * (0.95 / peak if peak > 0.95 else 1.0)
                     last = i == len(sentences) - 1
                     if not last:
-                        part = np.concatenate([part, np.zeros(int(PAUSE * sr), dtype=np.float32)])
+                        pause = PAUSE if split[i][1] else CLAUSE_PAUSE
+                        part = np.concatenate([part, np.zeros(int(pause * sr), dtype=np.float32)])
                     stem, ext = os.path.splitext(req["out"])
                     path = f"{stem}-{i}{ext}"
                     sf.write(path, part, sr, subtype="PCM_16")
                     words = word_starts(sentence, a, sr, 0.0)
                     starts.append([round(offset + w, 3) for w in words])
                     seconds = len(part) / sr
+                    # "next": about how long the next part will be, so the app can hold its start
+                    # until there's enough speech in hand to cover making it.
+                    nxt = round(len(sentences[i + 1]) * 0.065, 2) if i + 1 < len(sentences) else 0
                     print(json.dumps({"part": i, "of": len(sentences), "out": path, "seconds": round(seconds, 3),
-                                      "words": words}), flush=True)
+                                      "words": words, "next": nxt}), flush=True)
                     if first_out is None:
                         first_out = time.time()
                     offset += seconds
