@@ -1046,7 +1046,7 @@ lighter on battery.
     benchmark, against 4 small ones otherwise). While the window is in front, a sentence is made at
     background priority whenever more than 4 s of speech is already made and not yet played
     (hitches roughly halved), and at full speed otherwise, so he never runs dry.
-  - **No pause after a short first sentence.** He starts once 3 s of speech is made (or all of
+  - **No pause after a short first sentence.** He starts once 3 s (now 1 s) of speech is made (or all of
     it): "Welcome back." alone (1.6 s) used to play out before the next sentence was ready, leaving
     a 2.4 s pause.
   - **His character is a note you write.** `Overseer.md` at the top of your knowledge base is his
@@ -1060,6 +1060,18 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **Stop him talking.** Esc, or a click on the Overseer while he's talking, stops the voice
+    and shows the rest of the reply at once; the line then fades as usual. The click does
+    nothing else (normally it opens the root note).
+  - **He starts talking sooner.** The voice is made in parts, and the first parts are now short
+    (about 20–50 characters, ending at a comma or before a phrase start such as "and", "who" or
+    "at") and grow from there, so he starts once about a second of speech is ready and the next
+    part comes in before it runs out. Measured with the voice loaded: 2.6–5.7 s from the reply to
+    his first word, no gaps (it was 7–9 s). The app now places each part's words by count, so it
+    no longer has to copy the helper's splitting rules.
+  - **Keys in the sky.** "/" opens the Ask the Overseer box and puts you in it. Esc stops him if
+    he's talking, then closes whatever panel is open (Welcome back, cards, Workspaces, Quick
+    Notes, Insights), then does what it did before (the obelisk, the selection, the solar system).
   - **The Starchart's text, tidied.**
     - *System names* are brighter (about 55% instead of 26%), with a soft dark halo baked in so
       they read over the flares and rays. A name that would sit on the Overseer's horizontal flare
