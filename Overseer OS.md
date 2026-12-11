@@ -1089,8 +1089,10 @@ lighter on battery.
     something): a window-level key monitor catches it while he's talking.
   - **The Starchart's text, tidied.**
     - *System names* are brighter (about 55% instead of 26%), with a soft dark halo baked in so
-      they read over the flares and rays. A name that would sit on the Overseer's horizontal flare
-      moves just below it, and names brighten as the cursor nears them (within about 240 pt).
+      they read over the flares and rays, including the Overseer's horizontal flare, which names
+      pass straight through (an earlier version pushed them off it, which held them at its edge and
+      then flipped them across, so they looked like they snapped to it). Names brighten as the
+      cursor nears them (within about 240 pt).
     - *Two typefaces in the sky:* the Overseer's serif for "Your life, from above." (and a solar
       system's name and summary when zoomed in), tracked capitals for the map: names, counts,
       hints and now "Private by design". Sans is kept for controls.
