@@ -1060,6 +1060,19 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **The Starchart's text, tidied.**
+    - *System names* are brighter (about 55% instead of 26%), with a soft dark halo baked in so
+      they read over the flares and rays. A name that would sit on the Overseer's horizontal flare
+      moves just below it, and names brighten as the cursor nears them (within about 240 pt).
+    - *Two typefaces in the sky:* the Overseer's serif for "Your life, from above." (and a solar
+      system's name and summary when zoomed in), tracked capitals for the map: names, counts,
+      hints and now "Private by design". Sans is kept for controls.
+    - *The counts* (notes, threads, solar systems) sit under the subtitle instead of in the
+      bottom-left corner. The hints on the right are at most 400 pt wide, so in a narrow window
+      they wrap instead of running into "Private by design".
+    - *The reply under the Overseer* is about 60 characters a line (440 pt), with more line
+      spacing. Past two lines it sets flush left, decided before it starts typing so it never
+      jumps. A soft dark glow sits behind it, as tall as what's showing.
   - **Workspaces has a Dismiss button.** Opened from its node by the box (or from Home), the panel
     had no way to close it except clicking its node again; a Dismiss beside "Hide other apps when
     restoring" closes it, as the cards panel's does.
