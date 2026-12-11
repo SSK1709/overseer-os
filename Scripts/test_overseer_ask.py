@@ -319,11 +319,13 @@ def sources() -> None:
         "opening the conversation shows messages that arrived while it was closed"
     assert ".buttonStyle(SkyDoorStyle())" in sky and "in: Capsule(style: .continuous))" in sky, \
         "the Starchart / Reader View door is a capsule, with no rectangular frame around its rim"
-    assert "LONG = 90" in mlx and "SHORT = 40" in mlx and "OPENING = 32" in mlx and "GROW = 1.3" in mlx \
+    assert "LONG = 90" in mlx and "SHORT = 40" in mlx and "FIRST = 16" in mlx and "PHRASE_STARTS" not in mlx \
         and "static let longPart" not in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
-        "the helper starts with a short part and grows them; the app needn't mirror its split"
+        "only the helper's first part is short (later ones keep the old limits); the app needn't mirror its split"
     assert "static let lead: Double = 1.0" in voice and "func hush()" in voice and "OverseerSpeech.shared.finishNow()" in voice, \
         "he starts after about a second of speech, and can be told to stop"
+    assert "NSEvent.addLocalMonitorForEvents(matching: .keyDown)" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text(), \
+        "Esc stops him even when the keyboard is in the Ask box"
     sky_src = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
     assert "OverseerVoice.shared.hush()" in sky_src and "OverseerKeys.shared.closePanel()" in sky_src \
         and "OverseerKeys.shared.focusRequest" in sky_src, \

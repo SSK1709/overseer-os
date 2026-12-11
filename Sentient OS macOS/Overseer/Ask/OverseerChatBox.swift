@@ -93,6 +93,9 @@ struct OverseerChatBox: View {
     @State private var hoverNode: String?
     @State private var barWidth: CGFloat = 640
     @State private var localFocus = 0
+    /// Esc while he's talking, wherever the keyboard is (after a question it's in the field, so
+    /// the sky never saw the key).
+    @State private var escMonitor: Any?
     /// Past the first frame on screen (before that the box takes its state without animating).
     @State private var settled = false
     /// Anything that keeps the bar open whatever the pointer does.
@@ -147,6 +150,17 @@ struct OverseerChatBox: View {
             }
             updateFocus()
             Task { @MainActor in settled = true }
+            if escMonitor == nil {
+                let coordinator = coordinator
+                escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    guard event.keyCode == 53 else { return event }
+                    return MainActor.assumeIsolated {
+                        // Only with the Starchart in front and him talking; otherwise Esc does what it did.
+                        guard coordinator.starchartChatFocused, OverseerVoice.shared.hush() else { return event }
+                        return nil
+                    }
+                }
+            }
             // Esc in the sky closes the box's panel (Welcome back, cards, Workspaces) first.
             OverseerKeys.shared.closers["box"] = {
                 guard panel != nil else { return false }
@@ -170,6 +184,8 @@ struct OverseerChatBox: View {
         .onChange(of: presentation.windowActive) { _, _ in greet() }
         .onDisappear {
             OverseerKeys.shared.closers["box"] = nil
+            if let escMonitor { NSEvent.removeMonitor(escMonitor) }
+            escMonitor = nil
             coordinator.starchartChatFocused = false
             if chatOpen { conversation.isVisible = false }
         }

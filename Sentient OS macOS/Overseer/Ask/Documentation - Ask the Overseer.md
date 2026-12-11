@@ -266,12 +266,10 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   app never mirrors the helper's split.
   Full path: `CommandRunModel.commandPrompt(..., character:)` adds `OverseerCharacter.replyBlock`
   before the STATUS block. Parts: `voice_mlx.split_parts` splits at `.!?`, line breaks and a clause mark past `LONG` (90),
-  but ramps: the first part ends at a clause or sentence mark past `FIRST` (16) characters, or
-  before a phrase start (`PHRASE_STARTS`: and, but, so, who, which, that, at, with…) past
-  0.6 × `OPENING` (32); each later part's limits are `min(SHORT, cap/2)` and `min(LONG, cap)`,
-  with `cap = max(cap, length, 40) × GROW` (1.3), and phrase-start splits only while `cap < LONG`.
-  Measured with the voice loaded: replies start 2.6–5.7 s after the request, with no gaps
-  (they started 7–9 s after it before);
+  but its first part ends at the first clause or sentence mark past `FIRST` (16) characters, so
+  it's made quickly; later parts keep the limits above. (Short, growing parts cut before phrase
+  starts were tried: 2.6–5.7 s to the first word, but flatter and about 14% slower, so dropped.)
+  Measured with the voice loaded: about 3.5–6.5 s to the first word, no gaps;
   each part message carries `"next"` (estimated seconds of the next part), and playback starts
   once `end >= max(lead, next × makeRate)`. The helper backgrounds a part only if
   `ahead − est × slow[bg] > MARGIN`, with `slow` learnt per reply.
@@ -387,7 +385,9 @@ A row inside the box's glass, between the conversation and the field, shown whil
 calls `stopAudio()` (cancels the helper's stream), types the reply if it hadn't started
 (`replying`), and `OverseerSpeech.finishNow()` sets every word and letter onset to `min(onset,
 now)`, so the rest appears at once and the line holds 7 s and fades. Called by Esc in the sky
-(`SkyEventCatcher.keyDown`, first) and by a click within `max(30, 1.3 × radius)` of the Overseer
+(`SkyEventCatcher.keyDown`, first), by Esc anywhere in the window while he's talking and the
+Starchart is in front (`OverseerChatBox.escMonitor`, an `NSEvent` local monitor: after a question
+the keyboard is in the field, so the sky never sees Esc) and by a click within `max(30, 1.3 × radius)` of the Overseer
 while talking (that click does nothing else). `OverseerKeys` (in `OverseerSpeech.swift`): "/" with
 no modifier bumps `focusRequest` (the box opens via `engaged`, or focuses via `localFocus`); Esc then
 calls `closePanel()`, which tries the registered `closers` ("box": the box's panel; "sky": Quick
