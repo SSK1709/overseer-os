@@ -390,6 +390,8 @@ def sources() -> None:
         "older conversation is summarized 10 tasks at a time, not after every message"
     assert "func prepareForReply()" in voice and "if !fromNotch || notchSpeaks { prepareForReply() }" in voice, \
         "the voice starts loading when a question is sent, not when its answer arrives"
+    assert 'Log("claude usage: in' in (APP / "Cloud/ClaudeCLI.swift").read_text(), \
+        "every Claude run logs how much of its prompt came from the cache"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"

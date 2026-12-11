@@ -843,6 +843,13 @@ actor ClaudeCLI {
             $0 + (usage?["cache_creation_input_tokens"] as? Int ?? 0)
                 + (usage?["cache_read_input_tokens"] as? Int ?? 0)
         }
+        // Prompt caching, per run (all its turns): how much of the input was read from the cache
+        // and how much was written to it. Logged just before the run's "ok" line, so the two pair up.
+        if let usage {
+            let fresh = usage["input_tokens"] as? Int ?? 0, read = usage["cache_read_input_tokens"] as? Int ?? 0
+            let wrote = usage["cache_creation_input_tokens"] as? Int ?? 0
+            Log("claude usage: in \(fresh + read + wrote) (cached \(read), cache writes \(wrote), uncached \(fresh)) · out \(usage["output_tokens"] as? Int ?? 0) · turns \(resultObj?["num_turns"] as? Int ?? -1) · \(durationMS)ms")
+        }
         return CodexCLI.Envelope(
             result: text,
             sessionID: (resultObj?["session_id"] as? String) ?? sessionID,
