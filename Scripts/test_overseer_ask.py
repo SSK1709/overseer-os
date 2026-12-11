@@ -348,6 +348,22 @@ def sources() -> None:
     long = [p for p, _ in ns["split_parts"]("Shay, you're a 19-year-old computer science student at UMass Amherst, "
                                             "an F-1 international student who describes yourself as Pakistani-South African.")]
     assert len(long) == 2 and long[1].startswith("an F-1"), "a long first sentence still breaks early, at a clause mark"
+    keep = [n for n in tree.body if (isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+            and n.targets[0].id in {"GO_MARGIN", "CHAR_SECONDS"})
+            or (isinstance(n, ast.FunctionDef) and n.name in {"may_start", "spread_words"})]
+    ns2 = {"re": __import__("re")}
+    exec(compile(ast.Module(body=keep, type_ignores=[]), "voice_mlx", "exec"), ns2)
+    may = ns2["may_start"]
+    # The stars reply: a 6.5 s first sentence, an 8.5 s second, made at 0.5 s per second of speech.
+    assert 'if req.get("warm"):' in mlx and 'request(["warm": true])' in voice and "PIECES_FROM = 45" in mlx, \
+        "the voice warms both ways of speaking ahead of a reply; short first sentences are made whole"
+    assert not may(1.0, 6.5, 0.32, 8.5, 0.5) and may(2.0, 6.5, 0.32, 8.5, 0.5), \
+        "a long first sentence starts partway through being made, once the rest and the next will be ready in time"
+    assert not may(1.0, 6.5, 0.32, 8.5, 0.8), "made slowly, it waits rather than leave a gap before the next sentence"
+    assert not may(0.9, 1.0, 0.32, 6.0, 0.5), "a short first sentence waits (it would play out before the next is made)"
+    assert may(1.0, 4.0, 0, 0, 0.5), "a one-sentence reply starts as soon as there's a piece"
+    w = ns2["spread_words"]("one two three four", 2.0)
+    assert len(w) == 4 and w[0] == 0 and all(a < b for a, b in zip(w, w[1:])) and w[-1] < 2.0, "estimated word starts"
     assert "static let lead: Double = 1.0" in voice and "func hush()" in voice and "OverseerSpeech.shared.finishNow()" in voice, \
         "he starts after about a second of speech, and can be told to stop"
     assert "NSEvent.addLocalMonitorForEvents(matching: .keyDown)" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text(), \
@@ -392,6 +408,13 @@ def sources() -> None:
         "the voice starts loading when a question is sent, not when its answer arrives"
     assert 'Log("claude usage: in' in (APP / "Cloud/ClaudeCLI.swift").read_text(), \
         "every Claude run logs how much of its prompt came from the cache"
+    box = (APP / "Overseer/Ask/OverseerChatBox.swift").read_text()
+    assert "onChange(of: conversation.draft.isEmpty)" in box and "OverseerVoice.shared.prepareForReply()" in box, \
+        "the voice starts loading on the first keystroke"
+    fast = (APP / "Overseer/Ask/OverseerFastPath.swift").read_text()
+    assert "invocation.outputSchema" not in fast, "the quick path asks for its JSON in the prompt (no second model turn)"
+    assert 'part["go"] as? Bool == true' in voice and 'part["timing"] as? Bool == true' in voice, \
+        "the first sentence plays in pieces, then takes its real word timing"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"

@@ -175,6 +175,11 @@ struct OverseerChatBox: View {
             updateFocus()
         }
         .onChange(of: isPresented) { _, _ in updateFocus(); greet() }
+        // The first keystroke of a question: start loading the voice while it's typed (no AI call;
+        // it unloads again after 3 idle minutes if nothing is sent).
+        .onChange(of: conversation.draft.isEmpty) { _, empty in
+            if !empty, isPresented { OverseerVoice.shared.prepareForReply() }
+        }
         // A click on the reply line under the Overseer: the conversation opens.
         .onChange(of: OverseerKeys.shared.conversationRequest) { _, _ in
             guard isPresented else { return }

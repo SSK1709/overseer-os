@@ -51,7 +51,9 @@ final class OverseerFastPath {
             invocation.model = .gpt6luna; invocation.effort = .low
             invocation.sandbox = .readOnly; invocation.toolsDisabled = true
             invocation.webSearch = false; invocation.includeUserConfig = false
-            invocation.outputSchema = OverseerQuickReply.schema; invocation.timeout = 25
+            // No outputSchema: on Claude it adds a second model turn (median 4.0 s vs 1.7 s with the
+            // JSON asked for in the prompt). parse() hands off anything that isn't the JSON.
+            invocation.timeout = 25
             invocation.feature = "overseer-quick"
             let decision: OverseerQuickReply.Decision
             do { decision = OverseerQuickReply.parse(try await FrontierRun.run(invocation).jsonResult) }

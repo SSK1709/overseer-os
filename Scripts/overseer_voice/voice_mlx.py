@@ -73,6 +73,11 @@ MARGIN = 1.5         # seconds of speech still in hand when a part made in the b
 PAUSE = 0.32          # seconds between sentences
 CLAUSE_PAUSE = 0.12   # between the parts of a long sentence split at a comma
 PEAK = 0.9
+CHUNK = 1.0          # seconds of speech per piece while the first sentence is streamed
+CHAR_SECONDS = 0.065  # about how long a character takes to say
+PIECES_FROM = 45     # characters: a shorter first sentence is made whole (it's quick, and pieces cost
+                     # more than they save cold: "Welcome back, Shay." took 7.0 s in pieces, 3.7 s whole)
+GO_MARGIN = 0.3      # seconds of speech to spare when deciding the voice can start on a piece
 QUIET_DB = -38        # below this (relative to the sentence's peak) is silence
 GAP = 0.09            # a silence this long inside a sentence is a pause (a comma)
 
@@ -155,6 +160,42 @@ def frames_db(a, sr, hop=0.01):
     return 20 * np.log10(rms / (rms.max() + 1e-12)), hop
 
 
+def piece_gain(a):
+    """One gain for the whole reply, from its first piece: a quiet start isn't boosted past 2.5x."""
+    return PEAK / max(float(np.abs(a).max()), PEAK / 2.5)
+
+
+def soft_limit(a, knee=0.8):
+    """Peaks above the knee are rounded off towards 0.95, never clipped (a clip clicks), and the
+    level below the knee is untouched, so pieces of one sentence don't change volume."""
+    over = np.abs(a) > knee
+    if not over.any():
+        return a
+    out = a.copy()
+    m = np.abs(a[over])
+    out[over] = np.sign(a[over]) * (knee + 0.15 * np.tanh((m - knee) / 0.15))
+    return out
+
+
+def may_start(have, estimate, pause, nxt, rate):
+    """Can the voice start now, on a piece of the first sentence, without a gap before the next?
+    The rest of this sentence (estimated) and the next one are made at `rate` seconds per second
+    of speech; the first sentence and its pause must last that long, with GO_MARGIN to spare."""
+    rest = max(0.0, estimate - have)
+    return estimate + pause >= (rest + nxt) * rate + GO_MARGIN
+
+
+def spread_words(sentence, seconds):
+    """Rough word starts for a sentence still being made: spread by length over its estimated length."""
+    words = sentence.split()
+    weights = [max(1, len(re.sub(r"\W", "", w))) + 1 for w in words]
+    total, t, starts = sum(weights) or 1, 0.0, []
+    for w in weights:
+        starts.append(round(t, 3))
+        t += seconds * w / total
+    return starts
+
+
 def word_starts(sentence, a, sr, offset):
     """Each word's start: words spread by length over the voiced span, clause by clause."""
     words = sentence.split()
@@ -224,25 +265,42 @@ def main(model_dir):
     # came out flat and robotic; the user preferred these by ear. voice.json's "options" override.
     options = {"temperature": 0.7, "top_p": 0.8, **voice.get("options", {})}
 
-    def speak(text):
+    def speak(text, pieces=False):
+        extra = {"stream": True, "streaming_interval": CHUNK} if pieces else {}
         if locked:
             results = model.generate(text=text, ref_audio=ref_audio, ref_text=voice["reference_text"],
                                      lang_code=voice.get("lang_code", "auto"), split_pattern="\n\n\n",
-                                     **options)
+                                     **options, **extra)
         else:
             results = model.generate(text=text, instruct=voice.get("instruct", ""), lang_code=voice.get("lang_code", "auto"),
-                                     split_pattern="\n\n\n", **options)
+                                     split_pattern="\n\n\n", **options, **extra)
+        if pieces:
+            return (np.asarray(r.audio, dtype=np.float32) for r in results)
         chunks = [np.asarray(r.audio, dtype=np.float32) for r in results]
         return np.concatenate(chunks) if chunks else np.zeros(1, dtype=np.float32)
 
-    # No warm-up: the helper only starts when a reply is waiting (it isn't pre-loaded), and the
-    # first reply warms it as well as a throwaway sentence would, a second sooner.
+    # No warm-up of its own: the app asks for one ({"warm": true}) when it loads the voice ahead of
+    # a reply (while a question is typed or the AI thinks). Each way of making speech (whole, in
+    # pieces) is slow the first time; unwarmed, the first reply could pause ~1 s between sentences.
     print(json.dumps({"ready": True, "engine": "mlx", "locked": bool(locked), "sr": sr}), flush=True)
     lines = Lines()
+    warmed = set()
     while (line := lines.next()) is not None:
         try:
             req = json.loads(line)
             if req.get("cancel"):
+                continue
+            if req.get("warm"):
+                t0 = time.time()
+                for pieces in (True, False):
+                    if pieces in warmed or lines.pending():
+                        continue
+                    out = speak("Hm, all right then.", pieces=pieces)
+                    for _ in (out if pieces else [out]):
+                        pass
+                    warmed.add(pieces)
+                mx.clear_cache()
+                print(json.dumps({"ok": True, "warm": len(warmed) == 2, "ms": int((time.time() - t0) * 1000)}), flush=True)
                 continue
             t0 = time.time()
             stream = bool(req.get("stream"))
@@ -265,6 +323,58 @@ def main(model_dir):
                     bg = ahead - len(sentence) * 0.065 * slow[True] > MARGIN
                     background(bg)
                 began_at = time.time()
+                if stream and i == 0 and len(sentence) >= PIECES_FROM:
+                    # The first sentence goes out in ~1 s pieces as it's made: a whole long sentence
+                    # took 3.6-5 s before any sound; the first piece is ready in about 0.6 s.
+                    stem, ext = os.path.splitext(req["out"])
+                    last = len(sentences) == 1
+                    pause = 0 if last else (PAUSE if split[0][1] else CLAUSE_PAUSE)
+                    nxt = round(len(sentences[1]) * CHAR_SECONDS, 2) if not last else 0
+                    estimate = len(sentence) * CHAR_SECONDS
+                    made_pieces, k, first_piece = [], 0, None
+                    for c in speak(sentence, pieces=True):
+                        if lines.pending():
+                            cancelled = True
+                            break
+                        if gain is None:
+                            gain = piece_gain(c)
+                        made_pieces.append(c)
+                        part = soft_limit(c * gain)
+                        path = f"{stem}-0-{k}{ext}"
+                        sf.write(path, part, sr, subtype="PCM_16")
+                        seconds = len(part) / sr
+                        offset += seconds
+                        now = time.time()
+                        if first_piece is None:
+                            first_piece, first_len = now, seconds
+                            rate = slow[False]
+                        else:
+                            rate = (now - first_piece) / max(offset - first_len, 0.1)
+                        print(json.dumps({"part": 0, "chunk": k, "of": len(sentences), "out": path,
+                                          "seconds": round(seconds, 3), "next": nxt,
+                                          "go": may_start(offset, estimate, pause, nxt, rate),
+                                          "words": spread_words(sentence, estimate)}), flush=True)
+                        if first_out is None:
+                            first_out = now
+                        k += 1
+                    if cancelled:
+                        break
+                    a = np.concatenate(made_pieces) if made_pieces else np.zeros(1, dtype=np.float32)
+                    made = len(a) / sr
+                    if made > 0.3:
+                        slow[False] = 0.6 * slow[False] + 0.4 * (time.time() - began_at) / made
+                    if pause:
+                        path = f"{stem}-0-{k}{ext}"
+                        sf.write(path, np.zeros(int(pause * sr), dtype=np.float32), sr, subtype="PCM_16")
+                        offset += pause
+                        print(json.dumps({"part": 0, "chunk": k, "of": len(sentences), "out": path,
+                                          "seconds": pause, "next": nxt, "go": False}), flush=True)
+                    # The sentence's real word timing, now that all of it is made (pieces carried an estimate).
+                    words = word_starts(sentence, a, sr, 0.0)
+                    starts.append(words)
+                    print(json.dumps({"part": 0, "of": len(sentences), "out": f"{stem}-0{ext}", "timing": True,
+                                      "words": words, "next": nxt}), flush=True)
+                    continue
                 a = speak(sentence)
                 made = len(a) / sr
                 if made > 0.3:

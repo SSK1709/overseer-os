@@ -57,7 +57,6 @@ nonisolated enum OverseerQuickReply {
         return anywhere.contains { t.contains($0) }
     }
 
-    static let schema = #"{"type":"object","properties":{"handoff":{"type":"boolean"},"reply":{"type":"string"}},"required":["handoff","reply"],"additionalProperties":false}"#
 
     enum Decision: Equatable { case reply(String), handoff }
 
@@ -112,6 +111,8 @@ nonisolated enum OverseerQuickReply {
 
         ── THE MESSAGE ──
         \(message)
+
+        Answer with ONLY the JSON object, on one line, nothing before or after it.
         """
     }
 }

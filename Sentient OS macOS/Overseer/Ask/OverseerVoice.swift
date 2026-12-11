@@ -79,6 +79,8 @@ final class OverseerVoice {
     /// growing (voice_mlx.py split_parts), so about a second is enough (it was 3 s, with long
     /// first parts: he started 7–9 s after the reply).
     static let lead: Double = 1.0
+    /// Speech in hand before he starts on pieces of the first sentence (the helper's "go" also has to agree).
+    static let pieceLead: Double = 0.5
     /// Seconds to make a second of speech with the Starchart drawing (measured about 0.7).
     static let makeRate: Double = 0.8
     /// Semitones an RVC model sings above the speech engine (higher is brighter).
@@ -145,6 +147,11 @@ final class OverseerVoice {
         Task { @MainActor in
             guard await ensureHelper() else { return }
             if !isTalking { scheduleIdleStop() }
+            // Warm both ways of making speech while there's time (the helper does it once, and
+            // stops early if the real reply arrives).
+            if Self.model?.engine == .mlx, let reply = await request(["warm": true]), let ms = reply["ms"] as? Int, ms > 0 {
+                Log("🗣️ voice: warmed up in \(ms) ms")
+            }
         }
     }
 
@@ -335,6 +342,18 @@ final class OverseerVoice {
             var known: [Int: [Double]] = [:]
             var count = 0, end = 0.0, playing = false, playStart = Date(), queued = false
             var lastTimed: OverseerSpeechTiming.Script?
+            @MainActor func retime() -> OverseerSpeechTiming.Script? {
+                guard count > 0 || !known.isEmpty else { return nil }
+                let sentences = (0..<max(count, (known.keys.max() ?? 0) + 1)).map { known[$0] ?? [OverseerSpeechTiming.pending] }
+                let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences, parts: true)
+                let onsets = OverseerSpeechTiming.wordOnsets(script, markers: markers.map {
+                    (spoken.map[min(max(0, $0.location), spoken.map.count - 1)], $0.seconds)
+                })
+                let waiting = onsets.firstIndex { ($0 ?? 0) >= OverseerSpeechTiming.pending }
+                let timed = OverseerSpeechTiming.voiced(script, onsets: onsets, duration: end, pendingFrom: waiting)
+                lastTimed = timed
+                return timed
+            }
             @MainActor func startPlaying(_ node: AVAudioPlayerNode, _ timed: OverseerSpeechTiming.Script) async -> Bool {
                 preparing = false
                 // The sky is still arriving: the line waits, so the voice does too.
@@ -349,14 +368,30 @@ final class OverseerVoice {
                 Log("🗣️ voice: speaking (sentence by sentence), started in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
                 return true
             }
+            // Where each sentence starts (its first piece, for the streamed first sentence).
+            var sentenceStart: [Int: Double] = [:]
             for await part in parts {
                 timeout.cancel()
                 guard token == current else { break }
-                guard let index = part["part"] as? Int, let path = part["out"] as? String,
-                      let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)),
+                guard let index = part["part"] as? Int, let path = part["out"] as? String else { continue }
+                // The first sentence arrives in ~1 s pieces ("chunk", with estimated word timing),
+                // then a timing-only message with the real timing once all of it is made.
+                let piece = part["chunk"] != nil
+                count = max(count, part["of"] as? Int ?? 0)
+                if part["timing"] as? Bool == true {
+                    let base = sentenceStart[index] ?? 0
+                    known[index] = ((part["words"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.map { $0 + base }
+                    if let timed = retime() {
+                        if playing { if typed { setLine(timed, start: playStart, first: false) } }
+                        else if end >= max(Self.lead, ((part["next"] as? NSNumber)?.doubleValue ?? 0) * Self.makeRate) || index + 1 >= count {
+                            if queued, let node = streamNode { guard await startPlaying(node, timed) else { break } }
+                        }
+                    }
+                    continue
+                }
+                guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)),
                       let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
                       (try? file.read(into: buffer)) != nil else { continue }
-                count = max(count, part["of"] as? Int ?? 0)
                 guard let node = queued ? streamNode : streamNode(for: file.processingFormat) else { break }
                 queued = true
                 let rate = file.processingFormat.sampleRate
@@ -373,16 +408,19 @@ final class OverseerVoice {
                 node.scheduleBuffer(buffer, at: playing ? AVAudioTime(sampleTime: AVAudioFramePosition(start * rate), atRate: rate) : nil,
                                     options: [], completionHandler: nil)
                 end = start + Double(file.length) / rate
-                known[index] = ((part["words"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.map { $0 + start }
-                let sentences = (0..<max(count, index + 1)).map { known[$0] ?? [OverseerSpeechTiming.pending] }
-                let markers = OverseerSpeechTiming.sentenceMarkers(spoken.text, sentences: sentences, parts: true)
-                let onsets = OverseerSpeechTiming.wordOnsets(script, markers: markers.map {
-                    (spoken.map[min(max(0, $0.location), spoken.map.count - 1)], $0.seconds)
-                })
-                let waiting = onsets.firstIndex { ($0 ?? 0) >= OverseerSpeechTiming.pending }
-                let timed = OverseerSpeechTiming.voiced(script, onsets: onsets, duration: end, pendingFrom: waiting)
-                lastTimed = timed
-                if !playing {
+                if sentenceStart[index] == nil { sentenceStart[index] = start }
+                // A piece's words are an estimate until the timing message replaces them.
+                if let words = part["words"] as? [Any], !piece || known[index] == nil {
+                    known[index] = words.compactMap { ($0 as? NSNumber)?.doubleValue }.map { $0 + (sentenceStart[index] ?? start) }
+                }
+                guard let timed = retime() else { continue }
+                if !playing, piece {
+                    // A piece: start once the helper says the rest of this sentence and the next one
+                    // will be made before what's in hand runs out ("go"); otherwise keep queuing.
+                    if part["go"] as? Bool == true, end >= Self.pieceLead {
+                        guard await startPlaying(node, timed) else { break }
+                    }
+                } else if !playing {
                     // A short first sentence ("Welcome back.") plays out before the next is made:
                     // he starts once there's `lead` seconds of speech in hand, and enough to cover
                     // making the next part (the helper's "next" estimate; a long one took 8 s), or
