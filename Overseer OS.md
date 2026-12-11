@@ -1060,6 +1060,9 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **Workspaces has a Dismiss button.** Opened from its node by the box (or from Home), the panel
+    had no way to close it except clicking its node again; a Dismiss beside "Hide other apps when
+    restoring" closes it, as the cards panel's does.
   - **Long replies are spoken whole.** The line under the Overseer used to stop at about 600
     characters, so a two-paragraph answer ("tell me about myself", 1,018 characters) was cut off
     mid-reply. The cap is now 3,000, a safety limit only.
