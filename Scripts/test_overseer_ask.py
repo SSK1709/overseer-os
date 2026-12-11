@@ -253,8 +253,13 @@ def sources() -> None:
         "the Welcome back greeting never cuts off a reply being spoken"
     assert "OverseerVoice.shared.windowActive = active" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text() and "func showPendingLine()" in voice, \
         "a reply arriving while the window isn't in front is spoken, and typed only once it is (caught up)"
-    assert "idleStopLarge" in voice and "if await ensureHelper() { scheduleIdleStop() }" in voice, \
-        "the large voice lets its 3 GB go after 3 idle minutes, even if it was only warmed"
+    assert "idleStopLarge" in voice and "Self.model?.engine != .mlx else { return }" in voice, \
+        "the large voice isn't loaded ahead (3 GB), and lets go after 3 idle minutes"
+    sky = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
+    assert "|| !windowVisible)) { tl in" in sky and "SidekickWindowPresence(requiresActiveApp: false) { windowVisible = $0 }" in sky, \
+        "the Starchart stops drawing while its window can't be seen"
+    assert "|| !visible }" in sky and "SidekickWindowPresence(requiresActiveApp: false) { visible = $0 }" in sky, \
+        "the door's gradient rim stops while its window can't be seen"
     welcome = (ROOT / "Sentient OS macOS/Views/Sessions/WelcomeBackView.swift").read_text()
     widgets = (ROOT / "Sentient OS macOS/Overseer/Ask/OverseerWidgets.swift").read_text()
     assert "keepsOnDismiss: true" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text() and "if !keepsOnDismiss { SessionRecorder.shared.dismiss() }" in welcome, \

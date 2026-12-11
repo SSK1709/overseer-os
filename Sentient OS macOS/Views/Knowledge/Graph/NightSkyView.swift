@@ -65,6 +65,9 @@ struct NightSkyView: View {
     /// The Quick Notes drop-down under "The Starchart" capsule (QuickNotesPanel).
     @State private var quickNotesOpen = false
     @State private var insightsOpen = false
+    /// The window can be seen (on this Space, not minimized or covered). Hidden, the sky stops
+    /// drawing: it cost about half a CPU core on another desktop. It picks up where it was.
+    @State private var windowVisible = true
 
     private func readObeliskReport() {
         obeliskReport = model.obeliskOpen ? AgentObelisk.report(root: VaultGenerator.vaultRoot,
@@ -75,7 +78,7 @@ struct NightSkyView: View {
         GeometryReader { geo in
             ZStack {
                 if let graph = model.graph, !graph.nodes.isEmpty {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive || !entranceReady || !animationsEnabled)) { tl in
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive || !entranceReady || !animationsEnabled || !windowVisible)) { tl in
                         let hole = model.singularity(size: geo.size)
                         ZStack {
                             // Deep space + the black hole's vortex, rendered per pixel.
@@ -204,6 +207,7 @@ struct NightSkyView: View {
             if on { model.installZoomBench() }
             #endif
         }
+        .background(SidekickWindowPresence(requiresActiveApp: false) { windowVisible = $0 }.frame(width: 0, height: 0))
         .onChange(of: attention, initial: true) { _, urls in model.setAttention(urls) }
         // The Starchart's entrance and exit (sounds and music), whenever it comes and goes.
         .onChange(of: isActive && entranceReady, initial: true) { _, inside in
@@ -462,7 +466,9 @@ private struct SkyDoorRim: View {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var systemReducedMotion
     @Environment(\.sidekickReduceMotionOverride) private var motionOverride
-    private var paused: Bool { !enabled || (motionOverride ?? systemReducedMotion) }
+    /// Its window can be seen: hidden (another desktop, minimized, covered), the rim stops.
+    @State private var visible = true
+    private var paused: Bool { !enabled || (motionOverride ?? systemReducedMotion) || !visible }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: paused)) { ctx in
@@ -481,6 +487,7 @@ private struct SkyDoorRim: View {
             .padding(4).drawingGroup().padding(-4)      // room for the blur inside the group
         }
         .allowsHitTesting(false)
+        .background(SidekickWindowPresence(requiresActiveApp: false) { visible = $0 }.frame(width: 0, height: 0))
     }
 }
 

@@ -381,9 +381,11 @@ final class OverseerVoice {
 
     /// The Starchart is on screen: load the models now, so the first reply isn't slowed.
     func warm() {
-        guard enabled, installed else { return }
-        // Loaded but never used, a large voice still holds its memory: it's let go when idle too.
-        Task { if await ensureHelper() { scheduleIdleStop() } }
+        // A large MLX voice (about 3 GB) isn't loaded ahead: on a 16 GB Mac, holding it just in case
+        // pushed other apps into swap. It loads with the first reply (about 3 s more), then stays
+        // until 3 idle minutes pass.
+        guard enabled, installed, Self.model?.engine != .mlx else { return }
+        Task { _ = await ensureHelper() }
     }
 
     // MARK: Speech engine → voice model
