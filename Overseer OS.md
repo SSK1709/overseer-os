@@ -1038,9 +1038,14 @@ lighter on battery.
     being spoken (it's said next time instead).
   - **Smooth zooms while he talks.** Making speech uses the GPU, which the Starchart needs too:
     zooming while a reply was being made dropped frames (29 hitches up to 800 ms in the zoom
-    benchmark, against 4 small ones otherwise). The first sentence is made at full speed; the rest,
-    already ahead of the voice, are made at background priority while the window is in front
-    (hitches roughly halved). The model's 3 GB isn't loaded ahead when the Starchart opens; it loads
+    benchmark, against 4 small ones otherwise). While the window is in front, a sentence is made at
+    background priority whenever more than 4 s of speech is already made and not yet played
+    (hitches roughly halved), and at full speed otherwise, so he never runs dry.
+  - **No pause after a short first sentence.** He starts once 3 s of speech is made (or all of
+    it): "Welcome back." alone (1.6 s) used to play out before the next sentence was ready, leaving
+    a 2.4 s pause.
+  - **Entering the Starchart doesn't look like thinking.** Loading the voice for the Welcome back
+    greeting no longer shows the thinking heartbeat; only a reply being prepared does. The model's 3 GB isn't loaded ahead when the Starchart opens; it loads
     with the first reply (about 3 s more) and is let go after 3 minutes without speaking (a 16 GB
     Mac was swapping heavily with it held).
   - **Silence him to free the memory.** Turning **Speak replies** off (Settings → Sidekick → Ask
