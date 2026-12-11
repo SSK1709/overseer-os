@@ -20,12 +20,18 @@ import SwiftUI
 struct OverseerReplyLine: View {
     let model: NightSkyModel
     var size: CGSize
+    /// The sky can be seen (its window on screen, the Starchart in front): otherwise nothing draws.
+    var visible = true
     @State private var speech = OverseerSpeech.shared
     /// The typed text's height, measured; past the box it pushes the text up.
     @State private var contentHeight: CGFloat = 0
     /// The whole reply's height at the box's width, measured before it's typed: past two lines it
     /// sets flush left (a centred paragraph is hard to follow), decided up front so it never jumps.
     @State private var fullHeight: CGFloat = 0
+    /// The line that has finished fading (its start time and text), so the timeline stops for good
+    /// instead of ticking at 60 fps until the next reply (it ran on after every reply, hidden
+    /// window or not: about 13 % CPU doing nothing).
+    @State private var finished: String?
 
     /// How see-through the line is, and its invisible box: four lines of 17 pt serif, about 60
     /// characters a line.
@@ -42,8 +48,9 @@ struct OverseerReplyLine: View {
     static let slide = Animation.easeOut(duration: 0.22)
 
     var body: some View {
-        let live = speech.script != nil && !speech.lineHidden
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !live)) { context in
+        let key = speech.script.map { "\(speech.startedAt)|\($0.text)" }
+        let live = key != nil && !speech.lineHidden && finished != key
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !live || !visible)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             if live, let script = speech.script, speech.showing(at: t) {
                 let elapsed = speech.elapsed(at: t)
@@ -80,6 +87,9 @@ struct OverseerReplyLine: View {
                     }
                     .opacity(Self.opacity * OverseerSpeechTiming.opacity(script, at: elapsed))
                     .position(anchor())
+            } else if live, speech.script != nil, !speech.showing(at: t) {
+                // Faded out: stop the timeline (see `finished`).
+                Color.clear.onAppear { finished = key }
             }
         }
         .background {

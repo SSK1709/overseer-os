@@ -391,12 +391,14 @@ final class OverseerVoice {
             if !playing { return fail(lastError ?? "timed out") }
             Log("🗣️ voice: spoke \(String(format: "%.1f", end)) s in \(known.count) of \(count) sentences")
             scheduleIdleStop()
+            releaseOutputWhenDone()
         }
     }
 
     /// One engine and player node for streamed replies, (re)connected for the parts' format; reset
     /// (nothing queued) for each new reply.
     private func streamNode(for format: AVAudioFormat) -> AVAudioPlayerNode? {
+        releaseTask?.cancel()
         if let node = streamNode, let engine = streamEngine, engine.isRunning, streamFormat == format {
             node.stop()
             return node
@@ -410,9 +412,35 @@ final class OverseerVoice {
         return node
     }
 
+    /// The audio output is switched off a few seconds after he stops talking. Left running, the
+    /// engine kept the Mac's audio hardware awake and its I/O thread waking ~100 times a second
+    /// until the app quit; starting it again for the next reply takes a few milliseconds.
+    private var releaseTask: Task<Void, Never>?
+    static let releaseAfter: Double = 4
+
+    private func releaseOutputWhenDone() {
+        releaseTask?.cancel()
+        // A new reply cancels this when it takes the output (streamNode(for:)).
+        releaseTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled {
+                let wait = max(0, self.speakingUntil.timeIntervalSinceNow) + Self.releaseAfter
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                if self.streaming || self.speakingUntil > Date() { continue }
+                guard let engine = self.streamEngine else { return }
+                self.streamNode?.stop()
+                engine.stop()
+                self.streamEngine = nil; self.streamNode = nil; self.streamFormat = nil
+                Log("🗣️ voice: audio output released")
+                return
+            }
+        }
+    }
+
     /// A streamed reply stops: its audio, and the helper (so the next reply isn't queued behind it).
     private func stopStream() {
         streamNode?.stop()
+        releaseOutputWhenDone()
         guard streaming, let input = helperInput, var line = try? JSONSerialization.data(withJSONObject: ["cancel": true]) else { return }
         streaming = false
         line.append(0x0A)

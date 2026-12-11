@@ -14,8 +14,10 @@
 //  into PCM buffers and played through an AVAudioEngine whose player nodes are already attached and
 //  connected, so a play is a buffer schedule. Starting audio hardware is slow (an AVAudioPlayer's
 //  first play() blocked for ~210 ms on the entrance frame), so every audio call runs on one serial
-//  queue, and the engine is woken when the Starchart opens (before its graph has loaded) and paused
-//  a few seconds after it closes. The music streams from its file through an AVAudioPlayer, also
+//  queue, and the engine is woken when the Starchart opens (before its graph has loaded) and
+//  stopped a few seconds after it closes, when the app goes to the background, and after 20 s
+//  without a sound (the next sound starts it again), so it never holds the audio hardware awake
+//  for nothing. The music streams from its file through an AVAudioPlayer, also
 //  driven only from that queue.
 //  Files: Views/Knowledge/Graph/Sounds/ (bundled). Called from NightSkyModel and NightSkyView.
 //  Doc: Views/Knowledge/Documentation - Knowledge Window (Starchart & Reader).md
@@ -77,6 +79,12 @@ final class StarchartSound {
     private var loopGeneration = 0
     private var preloaded = false
     private var sleepGeneration = 0
+    /// The Starchart is open (between wake and sleepSoon).
+    private var awake = false
+    /// No sound for this long with no music playing, in front: the engine stops (the next sound
+    /// starts it again). Left running, it held the audio hardware awake (headphones too) for as
+    /// long as the Starchart was open, the app in the background included.
+    static let idleStop: TimeInterval = 20
     private var observers: [NSObjectProtocol] = []
 
     /// The three things with their own volume.
@@ -124,7 +132,7 @@ final class StarchartSound {
             a.setLevel(fx)
             a.musicLevel = music
             if fx <= 0 { a.stopAllCues() }
-            if music <= 0 { a.loop?.pause() }
+            if music <= 0 { a.loop?.stop() }
             else if let loop = a.loop, loop.isPlaying { loop.setVolume(StarchartSound.loopVolume * music, fadeDuration: 0.12) }
         }
         if music > 0, !musicWasOn, wantsLoop { resumeLoop() }
@@ -164,11 +172,24 @@ final class StarchartSound {
 
     private init() {
         let center = NotificationCenter.default
+        // In the background the music fades and stops and the engine stops with it; back in
+        // front (the Starchart still open), both start again.
         observers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { StarchartSound.shared.fadeLoop(to: 0, pauseAfter: true) }
+            MainActor.assumeIsolated {
+                let sound = StarchartSound.shared
+                sound.fadeLoop(to: 0, pauseAfter: true)
+                sound.stopEngineLater(after: 1.5)
+            }
         })
         observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { if StarchartSound.shared.wantsLoop { StarchartSound.shared.resumeLoop() } }
+            MainActor.assumeIsolated {
+                let sound = StarchartSound.shared
+                guard sound.awake else { return }
+                sound.sleepGeneration += 1
+                sound.audio.run { $0.startEngine() }
+                if sound.wantsLoop { sound.resumeLoop() }
+                sound.stopEngineLater(after: Self.idleStop)
+            }
         })
     }
 
@@ -184,18 +205,34 @@ final class StarchartSound {
     /// The Starchart is opening: start the audio hardware now, so the entrance plays on time.
     func wake() {
         sleepGeneration += 1
+        awake = true
         preload()
         audio.run { $0.startEngine() }
+        stopEngineLater(after: Self.idleStop)
+    }
+
+    /// Stop the engine after `delay` unless a sound needs it by then (each sound and wake pushes it
+    /// back). The music has its own player, so it doesn't need the engine.
+    private func stopEngineLater(after delay: TimeInterval) {
+        sleepGeneration += 1
+        let generation = sleepGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.sleepGeneration == generation else { return }
+                self.audio.run { $0.stopEngine() }
+            }
+        }
     }
 
     /// The Starchart closed: let the exit sound and the music's fade finish, then pause the engine.
     func sleepSoon() {
+        awake = false
         sleepGeneration += 1
         let generation = sleepGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.sleepGeneration == generation, !self.wantsLoop else { return }
-                self.audio.run { $0.pauseEngine() }
+                self.audio.run { $0.stopEngine() }
             }
         }
     }
@@ -206,6 +243,7 @@ final class StarchartSound {
         if let last = lastPlayed[cue], now.timeIntervalSince(last) < cue.minimumGap { return }
         lastPlayed[cue] = now
         audio.run { $0.play(cue) }
+        stopEngineLater(after: Self.idleStop)
     }
 
     /// Start (or keep) the background music, fading in.
@@ -242,7 +280,9 @@ final class StarchartSound {
         DispatchQueue.main.asyncAfter(deadline: .now() + fade + 0.05) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.loopGeneration == generation else { return }
-                self.audio.run { $0.loop?.pause() }
+                // Stopped, not paused (a paused player can keep its audio stream open); it keeps
+                // its place, and play() picks up from there.
+                self.audio.run { $0.loop?.stop() }
             }
         }
     }
@@ -306,9 +346,10 @@ final class StarchartSound {
             try? engine.start()
         }
 
-        nonisolated func pauseEngine() {
+        /// Stops the engine and lets the audio hardware go (paused, it can stay claimed).
+        nonisolated func stopEngine() {
             stopAllCues()
-            if engine.isRunning { engine.pause() }
+            if engine.isRunning { engine.stop() }
         }
 
         nonisolated func play(_ cue: Cue) {

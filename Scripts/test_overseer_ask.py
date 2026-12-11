@@ -370,6 +370,15 @@ def sources() -> None:
     assert "float3 skyTint" in metal and "SkyHour.argument(tl.date)" in sky_src_all and "enum SkyHour" in sky_src_all \
         and ".float3(1, 1, 1))" in (APP / "Views/Knowledge/Graph/StarchartWarmup.swift").read_text(), \
         "the sky's indigo and nebulae change with the time of day"
+    assert "paused: !live || !visible" in line_src and "finished = key" in line_src \
+        and "OverseerReplyLine(model: model, size: geo.size, visible: windowVisible)" in sky_src_all, \
+        "the reply line's timeline stops once the line has faded, and while the sky can't be seen"
+    assert "func releaseOutputWhenDone()" in voice and "engine.stop()" in voice and "releaseTask?.cancel()" in voice, \
+        "the audio output is switched off a few seconds after he stops talking"
+    snd = (APP / "Views/Knowledge/Graph/StarchartSound.swift").read_text()
+    assert "func stopEngineLater(after delay: TimeInterval)" in snd and "engine.stop()" in snd \
+        and "pauseEngine" not in snd and "loop?.pause()" not in snd, \
+        "the Starchart's sounds let the audio hardware go in the background and after 20 s without a sound"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"

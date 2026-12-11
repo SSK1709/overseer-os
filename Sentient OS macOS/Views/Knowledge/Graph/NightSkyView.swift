@@ -102,7 +102,7 @@ struct NightSkyView: View {
                                     SkyHour.argument(tl.date)))
                             // Ask the Overseer: its reply, set into the sky (behind the stars and their names).
                             if showsHUD, interactive, isActive && entranceReady {
-                                OverseerReplyLine(model: model, size: geo.size)
+                                OverseerReplyLine(model: model, size: geo.size, visible: windowVisible)
                                     .opacity(model.arriving ? 0 : 1)
                             }
                             // Rasterized off the main thread: encoding the sky for the GPU on the main
