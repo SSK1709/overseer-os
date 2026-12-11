@@ -1040,8 +1040,14 @@ lighter on battery.
     zooming while a reply was being made dropped frames (29 hitches up to 800 ms in the zoom
     benchmark, against 4 small ones otherwise). The first sentence is made at full speed; the rest,
     already ahead of the voice, are made at background priority while the window is in front
-    (hitches roughly halved). The model's 3 GB is let go after 3 minutes without speaking, even if
-    it was only loaded (a 16 GB Mac was swapping heavily with it held for 15 minutes).
+    (hitches roughly halved). The model's 3 GB isn't loaded ahead when the Starchart opens; it loads
+    with the first reply (about 3 s more) and is let go after 3 minutes without speaking (a 16 GB
+    Mac was swapping heavily with it held).
+- **The Starchart rests when you can't see it.** With its window on another desktop, minimized
+  or covered, the sky and the gradient rim on the Reader View button stop drawing, and pick up
+  where they were when it's seen again (it still animates beside another app in front). Measured:
+  Sentient went from about 53 % of a CPU core to about 5 % while hidden (the rest is the physical
+  tap sensor).
   - **No clicks.** Each sentence is played from memory (a file read during playback can stall when
     the Mac is short of memory, and stutter), and a sentence louder than the first is turned down
     to fit rather than clipped. A sentence that arrives after the one before has finished is
