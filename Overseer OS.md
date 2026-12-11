@@ -825,7 +825,7 @@ until it builds and passes the tests.
   it works.
 - **Replies appear under the Overseer.** Its reply is typed out letter by letter just below it, in
   the serif of the notes' headings, set into the sky (stars pass in front of it). The Overseer
-  flashes and swells a little with each word. The line fades 7 seconds after the last word. While it
+  flashes and swells a little with each syllable. The line fades 7 seconds after the last word. While it
   works, the Overseer beats like a heart (as in change 10). The heartbeat stops while it speaks.
 - **Quick replies.** Plain conversation from the box ("wish me luck", "any advice for calc 3?")
   gets a light, fast answer in about 3.5 seconds instead of 6 to 9. Anything that does something
@@ -912,8 +912,8 @@ lighter on battery.
   turns slowly at 30 frames a second, and only while it shows.
 - **The reply under the Overseer.** It types letter by letter, a little quicker than speech: a
   word takes 0.07 s plus 0.017 s a letter, its letters spread evenly over that time, and a comma adds
-  0.1 s, a full stop 0.2 s, a new line 0.18 s. A 15-word sentence takes about 2.5 s. Every word gives the Overseer a quick flash (rising in about
-  25 ms, falling over about 0.12 s), stronger for longer words, and the same signal swells it
+  0.1 s, a full stop 0.2 s, a new line 0.18 s. A 15-word sentence takes about 2.5 s. Every syllable gives the Overseer a quick flash (rising in about
+  20 ms, falling over about 0.08 s), a word's first syllable a little stronger, and the same signal swells it
   slightly, as its heartbeat does. The line holds for 7 s after the last word, then fades over
   0.8 s, and goes as soon as you send something new.
 - **Set into the sky.** The line is drawn between deep space and the stars, so stars and their names
@@ -928,7 +928,7 @@ lighter on battery.
   fade out behind the box's top edge (a 24 pt fade). A word being typed keeps its place, so it
   never jumps to the next line halfway through.
 - **Plain text only.** Markdown is shown as plain text, emoji are left out (text symbols such as ©
-  and → stay), and the line stops at about 600 characters. Only fresh replies appear, never ones
+  and → stay), and the line stops only past 3,000 characters (a safety cap; long replies are spoken and typed whole). Only fresh replies appear, never ones
   loaded from history. It never takes clicks, and while the conversation is open the line isn't
   shown (the Overseer still flashes). Under Reduce Motion the line appears whole and the Overseer
   doesn't flash.
@@ -1060,6 +1060,16 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **Long replies are spoken whole.** The line under the Overseer used to stop at about 600
+    characters, so a two-paragraph answer ("tell me about myself", 1,018 characters) was cut off
+    mid-reply. The cap is now 3,000, a safety limit only.
+  - **The conversation shows what arrived while it was closed.** Asked from the box with the
+    conversation closed, the new question and answer were saved but the conversation, opened
+    afterwards, still showed the old page. It now checks on opening whether anything is newer
+    than what it last read, and fetches it.
+  - **The Overseer flashes on every syllable**, not once a word: "unbelievably" is five flashes.
+    Syllables are counted from vowel groups (silent endings left out, abbreviations such as
+    "CICS" letter by letter) and placed where the voice says them.
   - **The Starchart / Reader View door is a clean capsule.** Its glowing capsule rim sat inside
     the toolbar buttons' rounded-rectangle frame; the door now has its own capsule style (same font,
     height, fill and hover), so the rim is its only edge.
