@@ -263,6 +263,6 @@ enum OverseerGreeting {
         // Never over a reply being spoken: it's said next time the window comes forward.
         guard let b, greeted != b.away.from, !OverseerVoice.shared.busy else { return }
         greeted = b.away.from
-        OverseerVoice.shared.say(text(b))
+        OverseerVoice.shared.say(text(b), greeting: true)
     }
 }

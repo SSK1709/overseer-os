@@ -71,6 +71,9 @@ final class OverseerVoice {
     static let idleStopLarge: Duration = .seconds(3 * 60)
     /// Silence after an empty buffer that means the speech engine has really finished.
     static let chunkGap: TimeInterval = 0.8
+    /// A streamed reply starts once this much speech is made (or all of it), so a short first
+    /// sentence doesn't leave a pause before the second.
+    static let lead: Double = 3.0
     /// Semitones an RVC model sings above the speech engine (higher is brighter).
     static let pitch = 4.0
     /// Settings → Sidekick → Ask the Overseer → Voice: a folder name in Voice/models.
@@ -81,6 +84,10 @@ final class OverseerVoice {
 
     /// Being prepared (speech engine, then conversion): the Overseer shows it's thinking.
     private(set) var preparing = false
+    /// Preparing a reply (not the greeting): the Overseer shows it's still thinking. Loading the
+    /// voice for "Welcome back" on entering the Starchart isn't thinking.
+    var preparingReply: Bool { preparing && !greeting }
+    private var greeting = false
     private(set) var lastError: String?
 
     var enabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -215,7 +222,8 @@ final class OverseerVoice {
 
     /// Speak a reply (or type it silently when the voice can't). `typed: false` (an answer to the
     /// notch) is only spoken: nothing under the Overseer, and nothing at all if it can't be.
-    func say(_ markdown: String, typed: Bool = true) {
+    func say(_ markdown: String, typed: Bool = true, greeting: Bool = false) {
+        self.greeting = greeting
         if !typed && !notchSpeaks { return }
         token &+= 1
         let current = token
@@ -303,7 +311,22 @@ final class OverseerVoice {
                 timeout.cancel()
             }
             var known: [Int: [Double]] = [:]
-            var count = 0, end = 0.0, playing = false, playStart = Date()
+            var count = 0, end = 0.0, playing = false, playStart = Date(), queued = false
+            var lastTimed: OverseerSpeechTiming.Script?
+            @MainActor func startPlaying(_ node: AVAudioPlayerNode, _ timed: OverseerSpeechTiming.Script) async -> Bool {
+                preparing = false
+                // The sky is still arriving: the line waits, so the voice does too.
+                for _ in 0..<100 where typed && OverseerSpeech.shared.held { try? await Task.sleep(for: .milliseconds(100)) }
+                guard token == current, !(!typed && !notchSpeaks) else { return false }
+                node.volume = Float(StarchartSound.storedVolume())
+                node.play()
+                playing = true
+                playStart = Date()
+                speakingUntil = playStart.addingTimeInterval(end)
+                if typed { setLine(timed, start: playStart, first: true) }
+                Log("🗣️ voice: speaking (sentence by sentence), started in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+                return true
+            }
             for await part in parts {
                 timeout.cancel()
                 guard token == current else { break }
@@ -312,14 +335,9 @@ final class OverseerVoice {
                       let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
                       (try? file.read(into: buffer)) != nil else { continue }
                 count = max(count, part["of"] as? Int ?? 0)
-                guard let node = playing ? streamNode : streamNode(for: file.processingFormat) else { break }
+                guard let node = queued ? streamNode : streamNode(for: file.processingFormat) else { break }
+                queued = true
                 let rate = file.processingFormat.sampleRate
-                if !playing {
-                    preparing = false
-                    // The sky is still arriving: the line waits, so the voice does too.
-                    for _ in 0..<100 where typed && OverseerSpeech.shared.held { try? await Task.sleep(for: .milliseconds(100)) }
-                    guard token == current, !(!typed && !notchSpeaks) else { break }
-                }
                 // Right after the last part, or as soon as it can if it's late.
                 var start = end
                 if playing, let now = node.lastRenderTime.flatMap({ node.playerTime(forNodeTime: $0) }) {
@@ -341,18 +359,21 @@ final class OverseerVoice {
                 })
                 let waiting = onsets.firstIndex { ($0 ?? 0) >= OverseerSpeechTiming.pending }
                 let timed = OverseerSpeechTiming.voiced(script, onsets: onsets, duration: end, pendingFrom: waiting)
+                lastTimed = timed
                 if !playing {
-                    node.volume = Float(StarchartSound.storedVolume())
-                    node.play()
-                    playing = true
-                    playStart = Date()
-                    speakingUntil = playStart.addingTimeInterval(end)
-                    if typed { setLine(timed, start: playStart, first: true) }
-                    Log("🗣️ voice: speaking (sentence by sentence), first ready in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
+                    // A short first sentence ("Welcome back.") plays out before the next is made:
+                    // he starts once there's `lead` seconds of speech in hand (or it's all made), so
+                    // there's no pause mid-reply. Until then the parts queue back to back.
+                    guard end >= Self.lead || index + 1 >= count else { continue }
+                    guard await startPlaying(node, timed) else { break }
                 } else {
                     speakingUntil = playStart.addingTimeInterval(end)
                     if typed { setLine(timed, start: playStart, first: false) }
                 }
+            }
+            // Every part made (or the rest failed) before the lead was reached: play what there is.
+            if !playing, queued, token == current, let node = streamNode, let timed = lastTimed {
+                _ = await startPlaying(node, timed)
             }
             guard token == current else { return }
             streaming = false

@@ -246,11 +246,16 @@ def sources() -> None:
         "a streamed reply isn't cut off after its first sentence when the first-part timeout is cancelled"
     assert "node.scheduleBuffer(buffer" in voice and "scheduleFile(" not in voice, \
         "streamed sentences play from memory (a file read on the audio thread can stall and click)"
-    assert '"yield": self.windowActive' in voice and "background(True)" in mlx and "background(False)" in mlx, \
+    assert '"yield": self.windowActive' in voice and "background(offset - (time.time() - first_out) > AHEAD)" in mlx and "background(False)" in mlx, \
         "after the first sentence the voice yields the GPU to the Starchart while it's in front"
     assert "0.95 / peak if peak > 0.95" in mlx and "np.clip" not in mlx, "a loud sentence is turned down, never clipped"
     assert "!OverseerVoice.shared.busy" in (ROOT / "Sentient OS macOS/Overseer/Ask/OverseerWidgets.swift").read_text(), \
         "the Welcome back greeting never cuts off a reply being spoken"
+    assert "guard end >= Self.lead || index + 1 >= count else { continue }" in voice, \
+        "a streamed reply starts once 3 s of speech are made, so a short first sentence leaves no pause"
+    assert "OverseerVoice.shared.preparingReply {" in (APP / "Overseer/OverseerStage.swift").read_text() \
+        and "say(text(b), greeting: true)" in (APP / "Overseer/Ask/OverseerWidgets.swift").read_text(), \
+        "loading the voice for the greeting on entering the Starchart doesn't show the thinking heartbeat"
     assert "OverseerVoice.shared.windowActive = active" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text() and "func showPendingLine()" in voice, \
         "a reply arriving while the window isn't in front is spoken, and typed only once it is (caught up)"
     assert "idleStopLarge" in voice and "Self.model?.engine != .mlx else { return }" in voice, \

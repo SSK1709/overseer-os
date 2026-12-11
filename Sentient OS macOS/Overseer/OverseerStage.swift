@@ -115,7 +115,7 @@ extension OverseerPresence {
             inputs.questionPending = coordinator.run.recovery.isPending
         }
         // Ask the Overseer's quick path thinks outside Sidekick's run.
-        if OverseerFastPath.shared.thinking || OverseerVoice.shared.preparing { inputs.runRunning = true; inputs.runStarting = true }
+        if OverseerFastPath.shared.thinking || OverseerVoice.shared.preparingReply { inputs.runRunning = true; inputs.runStarting = true }
         switch ProcessingCoordinator.shared.state {
         case .processing, .preparing, .loadingModel: inputs.knowledgeUpdating = true
         default: break

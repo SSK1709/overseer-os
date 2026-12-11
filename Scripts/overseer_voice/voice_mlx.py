@@ -20,7 +20,8 @@ Streamed ("stream": true): each sentence is written as soon as it's made, so the
 talking after the first one instead of the whole reply:
     {"part": 0, "of": 3, "out": "/path/voice-0.wav", "seconds": 2.1, "words": [0.02, 0.4, ...]}
 (seconds includes the pause after it; words are from the part's own start; with "yield": true,
-the sentences after the first are made at background priority, so the Starchart keeps the GPU),
+a sentence is made at background priority, so the Starchart keeps the GPU, whenever more than
+AHEAD seconds of speech are already made and not yet played),
 then the answer as
 above (without a whole-reply file). A new line arriving mid-reply (another reply, or
 {"cancel": true}) stops the current one: it answers {"ok": false, "cancelled": true}; a cancel
@@ -56,6 +57,7 @@ def background(on):
         pass
 
 
+AHEAD = 4.0          # seconds of speech made but not yet played before yielding the GPU
 PAUSE = 0.32          # seconds between sentences
 PEAK = 0.9
 QUIET_DB = -38        # below this (relative to the sentence's peak) is silence
@@ -163,10 +165,17 @@ def main(model_dir):
             stream = bool(req.get("stream"))
             sentences = split_sentences(req["text"])
             audio, starts, offset, gain, cancelled = [], [], 0.0, None, False
+            first_out = None
             for i, sentence in enumerate(sentences):
                 if stream and lines.pending():
                     cancelled = True
                     break
+                # Yield the GPU to the Starchart only while there's speech in hand: once what's made
+                # is AHEAD seconds past what's been played (playback starts with the first part).
+                # Yielding straight after a short first sentence ("Welcome back.") left the next one
+                # late: a 2.4 s pause.
+                if stream and req.get("yield") and first_out is not None:
+                    background(offset - (time.time() - first_out) > AHEAD)
                 a = speak(sentence)
                 if stream:
                     # One gain for the whole reply, from its first sentence (later ones can't be waited for).
@@ -187,10 +196,8 @@ def main(model_dir):
                     seconds = len(part) / sr
                     print(json.dumps({"part": i, "of": len(sentences), "out": path, "seconds": round(seconds, 3),
                                       "words": words}), flush=True)
-                    # The first sentence is made at full speed; the rest, already ahead of the voice,
-                    # yield the GPU to the Starchart while it's on screen ("yield").
-                    if i == 0 and req.get("yield"):
-                        background(True)
+                    if first_out is None:
+                        first_out = time.time()
                     offset += seconds
                     continue
                 if audio:

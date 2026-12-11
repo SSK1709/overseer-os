@@ -249,9 +249,13 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   its own pace. `OverseerSpeech.retime(script:)` swaps the script without restarting its clock.
   The 15 s timeout applies to the first part only. Parts are read into an `AVAudioPCMBuffer` and
   scheduled with `scheduleBuffer` (no file reads on the audio thread). The request carries
-  `"yield": windowActive`: after the first part the helper calls
-  `setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)` and restores it after the reply, so the
-  Starchart keeps the GPU. Each part's gain is the first part's, turned down to a 0.95 peak if
+  `"yield": windowActive`: before each sentence the helper calls
+  `setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)` if more than `AHEAD` (4 s) of speech is
+  made but not yet played (playback counted from the first part), else back to normal, and
+  restores it after the reply, so the Starchart keeps the GPU. The app queues parts unplayed until
+  `OverseerVoice.lead` (3 s) is made or the last part arrives, then plays. `say(_:typed:greeting:)`:
+  the greeting's preparation isn't `preparingReply`, which is what `OverseerStage` and the chat
+  box's glow read as thinking. Each part's gain is the first part's, turned down to a 0.95 peak if
   louder (no clipping). `OverseerVoice.windowActive` (from the chat box's window probe) holds the
   line: `setLine` types it only while the window is key, else `showPendingLine()` shows it, started
   at the audio's start, when the window becomes key while still speaking. `busy` (preparing, or

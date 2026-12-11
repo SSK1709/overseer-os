@@ -74,7 +74,7 @@ struct OverseerChatBox: View {
     @State private var ownSend = false
     private var conversation: SidekickConversation { coordinator.run.conversation }
     /// Full when a reply lands; softer while the Overseer works.
-    private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning || OverseerFastPath.shared.thinking || OverseerVoice.shared.preparing ? 0.45 : 0) }
+    private var glow: Double { replyGlow ? 1 : (coordinator.run.isRunning || OverseerFastPath.shared.thinking || OverseerVoice.shared.preparingReply ? 0.45 : 0) }
 
     @AppStorage(Dock.pressKey) private var pressToExpand = false
     @Namespace private var glassSpace
