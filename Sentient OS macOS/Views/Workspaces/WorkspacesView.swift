@@ -75,8 +75,15 @@ struct WorkspacesPanel: View {
                         .font(.system(size: 12))
                         .help("Every app with a window, where the windows are and what they show, and the notes you opened in Knowledge in the last 3 hours")
                 }
-                Toggle("Hide other apps when restoring", isOn: $hideOthers)
-                    .toggleStyle(.checkbox).font(.system(size: 11)).foregroundStyle(Theme.Ink.label)
+                HStack(spacing: 10) {
+                    Toggle("Hide other apps when restoring", isOn: $hideOthers)
+                        .toggleStyle(.checkbox).font(.system(size: 11)).foregroundStyle(Theme.Ink.label)
+                    Spacer()
+                    // Like the cards panel's: closes the panel, nothing else.
+                    Button("Dismiss", action: close)
+                        .buttonStyle(.borderless).font(.system(size: 12))
+                        .help("Close Workspaces")
+                }
                 if !AXIsProcessTrusted() {
                     Text("Allow Accessibility for Sentient (System Settings → Privacy & Security) so windows can be saved and put back.")
                         .font(.system(size: 11)).foregroundStyle(Theme.Ink.amber)

@@ -298,6 +298,8 @@ def sources() -> None:
     assert "let data = try? Data(contentsOf: url), let player = try? AVAudioPlayer(data: data)" in sound \
         and "def gentle_disk():" in mlx and "    gentle_disk()\n" in mlx and 'speak("Ready.")' not in mlx, \
         "the music plays from memory and the voice loads with low disk priority and no warm-up"
+    assert 'Button("Dismiss", action: close)' in (APP / "Views/Workspaces/WorkspacesView.swift").read_text(), \
+        "the Workspaces panel has a Dismiss button"
     transcript = (APP / "Views/Sidekick/SidekickTranscript.swift").read_text()
     assert "presentation.loadedRevision != conversation.revision" in transcript, \
         "opening the conversation shows messages that arrived while it was closed"
