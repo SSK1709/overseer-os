@@ -58,6 +58,34 @@ nonisolated enum OverseerQuickReply {
     }
 
 
+    /// A request to send someone a message (text, iMessage, WhatsApp, email…): the Overseer says
+    /// "Sending message." when Sidekick starts on it and a short line when it's sent, instead of
+    /// reading Sidekick's account of it. "Tell me…" and "send the file…" aren't messages.
+    static func messageRequest(_ text: String) -> Bool {
+        var body = Substring(text.lowercased().replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces))
+        let polite = ["please ", "can you ", "could you ", "would you ", "will you ", "pls ", "hey, ", "hey ",
+                      "hi, ", "hi ", "overseer, ", "overseer ", "sidekick, ", "sidekick "]
+        var stripped = true
+        while stripped {
+            stripped = false
+            for p in polite where body.hasPrefix(p) { body = body.dropFirst(p.count); stripped = true }
+        }
+        func starts(_ word: String) -> Bool { body.hasPrefix(word + " ") || body.hasPrefix(word + ",") }
+        if starts("tell") { return !(body.hasPrefix("tell me") || body.hasPrefix("tell us")) }
+        if ["text", "message", "msg", "dm", "imessage", "whatsapp", "email", "e-mail", "reply to", "respond to"]
+            .contains(where: starts) { return true }
+        if starts("send") || starts("shoot") || starts("drop") {
+            let words = [" message", " text", " msg", " dm", " email", " e-mail", " imessage", " whatsapp",
+                         " saying", " that says", " telling", " asking", " a note"]
+            return words.contains { body.contains($0) }
+        }
+        return false
+    }
+
+    static let sendingLine = "Sending message."
+    static let sentLine = "Message sent. Let me know if I should send others."
+
     enum Decision: Equatable { case reply(String), handoff }
 
     /// The light model's answer, checked: anything malformed, empty or too long hands off.

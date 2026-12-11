@@ -130,6 +130,55 @@ final class OverseerVoice {
         OverseerSpeech.shared.say(script: line.script, now: line.start)
     }
 
+    /// A message being sent for the user (OverseerQuickReply.messageRequest): he says
+    /// "Sending message." at Sidekick's first action, and "Message sent…" in place of Sidekick's
+    /// answer when the run succeeds. Whichever of the answer and the run's end comes second speaks.
+    private struct MessageTask {
+        var announced = false
+        var held: (text: String, typed: Bool)?
+        var succeeded: Bool?
+    }
+    private var messageTask: MessageTask?
+
+    /// A request went to Sidekick's full run (CommandCoordinator.submit).
+    func noteRequest(_ text: String) {
+        messageTask = OverseerQuickReply.messageRequest(text) ? MessageTask() : nil
+    }
+
+    /// Sidekick took its first action on the current request.
+    func noteActing() {
+        guard var task = messageTask, !task.announced else { return }
+        task.announced = true
+        messageTask = task
+        // Only where his answer would be spoken: the notch (its speaker on) or the Starchart in front.
+        guard enabled, askedFromNotch ? notchSpeaks : windowActive else { return }
+        say(OverseerQuickReply.sendingLine, typed: !askedFromNotch)
+    }
+
+    /// Sidekick's answer, to be spoken (the Ask box and the notch call this rather than say()).
+    func sayAnswer(_ text: String, typed: Bool = true) {
+        guard var task = messageTask else { return say(text, typed: typed) }
+        if let ok = task.succeeded {
+            messageTask = nil
+            say(ok ? OverseerQuickReply.sentLine : text, typed: typed)
+        } else {
+            task.held = (text, typed)
+            messageTask = task
+        }
+    }
+
+    /// The full run ended.
+    func noteRunFinished(success: Bool) {
+        guard var task = messageTask else { return }
+        if let held = task.held {
+            messageTask = nil
+            say(success ? OverseerQuickReply.sentLine : held.text, typed: held.typed)
+        } else {
+            task.succeeded = success
+            messageTask = task
+        }
+    }
+
     /// A question was accepted (CommandCoordinator.submit). From the notch: whatever the Overseer
     /// is saying or typing stops.
     func noteAsk(fromNotch: Bool) {

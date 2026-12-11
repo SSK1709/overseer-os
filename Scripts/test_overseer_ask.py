@@ -88,6 +88,17 @@ import Foundation
                        "catch me up", "what's new?"] {
             check(Q.obviousAction(action), "an action goes straight to the full path: " + action)
         }
+        for request in ["tell adnan im highkey hyped for the nabeelvlogs posts", "text mom that I landed",
+                        "Can you send Danish a message saying I'll be late", "send me a message", "email my professor about the extension",
+                        "please reply to Sara, ok sounds good", "message the group chat", "shoot ali a text"] {
+            check(Q.messageRequest(request), "a message request: " + request)
+        }
+        for other in ["tell me about stars", "send the pdf to adnan", "open messages", "check my email",
+                      "what did adnan text me?", "summarize my messages"] {
+            check(!Q.messageRequest(other), "not a message request: " + other)
+        }
+        check(Q.sendingLine == "Sending message." && Q.sentLine == "Message sent. Let me know if I should send others.",
+              "the two spoken lines")
         for chat in ["wish me luck on my finals", "how are you?", "What should I do tonight to unwind?",
                      "explain recursion simply", "I'm stressed about calc 3", "thanks!", "hey",
                      "I'm so behind on everything", "any suggestions", "tell me about stars", "how is everything",
@@ -457,7 +468,7 @@ def sources() -> None:
         "an answer to the notch is spoken without typing, and not at all with the notch's speaker off"
     coordinator = (APP / "Notch Magic/CommandCoordinator.swift").read_text()
     assert "OverseerVoice.shared.noteAsk(fromNotch: source == .voice || source == .notchTyped)" in coordinator \
-        and "OverseerVoice.shared.say(record.event.text, typed: false)" in coordinator, \
+        and "OverseerVoice.shared.sayAnswer(record.event.text, typed: false)" in coordinator, \
         "the notch records where a question came from and speaks its answer"
     assert "!OverseerVoice.shared.askedFromNotch" in box, "the Starchart doesn't type an answer to the notch"
     speak = (APP / "Overseer/Ask/OverseerNotchSpeakButton.swift").read_text()

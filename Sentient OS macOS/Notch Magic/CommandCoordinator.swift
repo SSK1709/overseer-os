@@ -638,6 +638,7 @@ final class CommandCoordinator {
             setPhase(.running)
             return true
         }
+        OverseerVoice.shared.noteRequest(trimmed)
         proofread.clearPreparedSelection()
         return launch(trimmed, mode: mode, source: source, reply: reply ?? run.conversation.replyReference,
                       onCompletion: onCompletion)
@@ -1406,6 +1407,7 @@ final class CommandCoordinator {
     // MARK: Run completion → the notch's finishing flourish
 
     private func runFinished(_ outcome: CommandRunModel.Outcome) {
+        OverseerVoice.shared.noteRunFinished(success: outcome == .success)
         guard !run.isClearingChat else { return }
         if returningFromRecovery {
             returningFromRecovery = false
@@ -1439,6 +1441,8 @@ final class CommandCoordinator {
     // Presentation consumes only newly committed high-priority messages. Historic unread
     // replies remain reachable without replaying a backlog when the app launches.
     private func routeAttention() {
+        // Overseer OS: Sidekick's first action on a message request ("Sending message.").
+        if run.isRunning, run.conversation.latestActivity != nil { OverseerVoice.shared.noteActing() }
         let store = run.conversation.store
         // A failed read is not permission to display a possibly stale captured message.
         let generation: UUID?
@@ -1467,7 +1471,7 @@ final class CommandCoordinator {
             // the Starchart); the notch's speaker button silences it.
             if record.event.kind == .assistantMessage, OverseerVoice.shared.askedFromNotch,
                Date().timeIntervalSince(record.event.createdAt) < 60 {
-                OverseerVoice.shared.say(record.event.text, typed: false)
+                OverseerVoice.shared.sayAnswer(record.event.text, typed: false)
             }
             clearReadBack()
             setPhase(.message)

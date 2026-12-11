@@ -212,7 +212,7 @@ struct OverseerChatBox: View {
             // The Overseer says it under the light (a fresh reply only, not one loaded from history).
             // An answer to the notch is spoken from the notch instead, and never typed here.
             if isPresented, !OverseerVoice.shared.askedFromNotch, Date().timeIntervalSince(event.createdAt) < 60 {
-                OverseerVoice.shared.say(event.text)
+                OverseerVoice.shared.sayAnswer(event.text)
             }
             replyGlow = true
             glowToken &+= 1
