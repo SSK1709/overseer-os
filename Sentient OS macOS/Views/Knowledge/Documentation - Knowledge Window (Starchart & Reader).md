@@ -222,11 +222,19 @@ nextNode chime sounds with each beat while one is on screen.
 | Hovering a planet, star, rogue planet or the Overseer | `UIStarchartPlanetHoverRedux` (quiet, throttled) |
 
 The music pauses while Sentient is in the background and resumes when it returns. Hovering the speaker
-button at the top right grows a volume slider out of it (scaling from the icon, 0.216 s; only in
-the view tree while open) for everything (`StarchartSound.volume`, remembered
-in `starchart.volume`: the cues' mixer and the music's share); clicking the speaker mutes, and
-clicking again returns to the level before. A Starchart muted with the old switch
-(`starchart.soundMuted`) starts at 0.
+button at the top right cascades three sliders down out of it (`StarchartSound.Channel`: music,
+effects, voice; each in `starchart.volume.<channel>`; the bubble transition, staggered
+`NightSkyView.cascade` = 0.055 s apart, folding from the bottom; only in the view tree while open).
+Effects set the cues' mixer, music the loop's share, and the Overseer's voice reads its own
+(`StarchartSound.effective(.voice)`). The speaker button mutes and unmutes all three
+(`starchart.volume`, now 0 or 1); a slider moved while muted unmutes. `StarchartSound.migrate`
+runs once: the old single level becomes each channel's, the button on (or off if it was 0; a
+Starchart muted with the old switch, `starchart.soundMuted`, counts as 0).
+
+The volume sliders, Quick Notes and Insights share `StarchartBubble.swift`: `.bubble(anchor,
+delay:, outDelay:)` scales from 0.5 at the anchor with a 5 pt blur and fade, on `Animation.bubble`
+(spring 0.42 s, damping 0.66) in and `bubbleOut` (0.28 s, 0.92) out; `BubbleButtonStyle` swells
+1.04 on hover and squeezes 0.92 when pressed.
 
 The optional Home showcase reuses this same view and renderer with `SkyGraph.onboardingExample()`
 and `NightSkyModel.preview(graph:)`. Its `sentient-example:` URLs are in-memory identities, never

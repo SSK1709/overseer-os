@@ -36,9 +36,12 @@ final class OverseerVoice {
         }
     }
     @ObservationIgnored private var silencedWatch: NSObjectProtocol?
-    private var silenced: Bool { !enabled || StarchartSound.storedVolume() <= 0 }
+    private var silenced: Bool { !enabled || StarchartSound.effective(.voice) <= 0 }
 
     private func unloadIfSilenced() {
+        // The Overseer slider moved: what's playing follows it.
+        let level = Float(StarchartSound.effective(.voice))
+        if level > 0 { streamNode?.volume = level; player?.volume = level }
         guard silenced, helperProcess != nil || busy else { return }
         stopAudio()
         stopHelper()
@@ -235,7 +238,7 @@ final class OverseerVoice {
         speakingUntil = .distantPast
         let script = OverseerSpeechTiming.script(markdown)
         guard !script.words.isEmpty else { return }
-        guard enabled, installed, StarchartSound.storedVolume() > 0 else {
+        guard enabled, installed, StarchartSound.effective(.voice) > 0 else {
             if typed { OverseerSpeech.shared.say(script: script) }
             return
         }
@@ -266,7 +269,7 @@ final class OverseerVoice {
                 if token == current && typed { OverseerSpeech.shared.say(script: script) }
                 return
             }
-            audio.volume = Float(StarchartSound.storedVolume())
+            audio.volume = Float(StarchartSound.effective(.voice))
             audio.prepareToPlay()
             player = audio
             let playing = audio.play()
@@ -320,7 +323,7 @@ final class OverseerVoice {
                 // The sky is still arriving: the line waits, so the voice does too.
                 for _ in 0..<100 where typed && OverseerSpeech.shared.held { try? await Task.sleep(for: .milliseconds(100)) }
                 guard token == current, !(!typed && !notchSpeaks) else { return false }
-                node.volume = Float(StarchartSound.storedVolume())
+                node.volume = Float(StarchartSound.effective(.voice))
                 node.play()
                 playing = true
                 playStart = Date()

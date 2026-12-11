@@ -49,7 +49,7 @@ struct NightSkyView: View {
     @State private var scheduler = AgentScheduler.shared
     @State private var volume = StarchartSound.shared.volume
     /// The level to go back to when the speaker is clicked again after muting.
-    @State private var volumeBeforeMute = 1.0
+    @State private var levels = NightSkyView.storedLevels()
     @State private var volumeOpen = false
     private var presence: OverseerPresence { OverseerPresence.current() }
     private struct LoadKey: Equatable {
@@ -305,17 +305,17 @@ struct NightSkyView: View {
         return "\(graph.nodes.count) notes · \(graph.edges.count) threads · \(systems) solar system\(systems == 1 ? "" : "s")"
     }
 
-    /// The volume (remembered), top-right: hover the speaker for its slider, click it to mute or
-    /// unmute; plus the way back out of an open solar system.
-    /// The slider's way out of the speaker and back (0.18 s, slowed 20 %).
-    static let volumeSlide: Double = 0.216
+    /// The volumes (remembered), top-right: hover the speaker and a slider each for the music, the
+    /// effects and the Overseer's voice cascade down out of it, one after another; click it to mute
+    /// or unmute everything; plus the way back out of an open solar system.
 
     private var speakerSymbol: String {
-        switch volume {
-        case ...0: "speaker.slash"
-        case ..<0.34: "speaker.wave.1"
-        case ..<0.67: "speaker.wave.2"
-        default: "speaker.wave.3"
+        let level = volume <= 0 ? 0 : max(levels[.music] ?? 1, levels[.effects] ?? 1, levels[.voice] ?? 1)
+        switch level {
+        case ...0: return "speaker.slash"
+        case ..<0.34: return "speaker.wave.1"
+        case ..<0.67: return "speaker.wave.2"
+        default: return "speaker.wave.3"
         }
     }
 
@@ -326,34 +326,69 @@ struct NightSkyView: View {
         if wasMuted, value > 0, isActive, entranceReady { StarchartSound.shared.startLoop() }
     }
 
+    private func setLevel(_ channel: StarchartSound.Channel, _ value: Double) {
+        levels[channel] = value
+        StarchartSound.shared.setLevel(channel, value)
+        if volume <= 0, value > 0 { setVolume(1) }      // moving a slider while muted turns sound back on
+    }
+
+    private func volumeRow(_ channel: StarchartSound.Channel) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: channel.symbol)
+                .font(.system(size: 10))
+                .frame(width: 14)
+            Text(channel.title)
+                .font(.system(size: 11))
+                .frame(width: 56, alignment: .leading)
+            Slider(value: Binding(get: { levels[channel] ?? 1 }, set: { setLevel(channel, $0) }), in: 0...1)
+                .controlSize(.mini)
+                .frame(width: 96)
+                .tint(Theme.Ink.statusInk)
+                .accessibilityLabel("\(channel.title) volume")
+        }
+        .foregroundStyle(Theme.Ink.label)
+        .opacity(volume <= 0 ? 0.55 : 1)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Theme.Ink.cardBG.opacity(0.85), in: Capsule())
+    }
+
+    /// The gap between one volume slider and the next as they cascade.
+    static let cascade: Double = 0.055
+
+    static func storedLevels() -> [StarchartSound.Channel: Double] {
+        Dictionary(uniqueKeysWithValues: StarchartSound.Channel.allCases.map { ($0, StarchartSound.level($0)) })
+    }
+
     private var muteButton: some View {
         VStack(alignment: .trailing, spacing: 8) {
-            // The slider grows out of the speaker, leftward, its capsule widening with it.
+            // The sliders cascade down out of the speaker while the pointer is over it or them.
             // Only in the view tree while open, so the closed button costs nothing.
-            HStack(spacing: 8) {
-                if volumeOpen {
-                    Slider(value: Binding(get: { volume }, set: { setVolume($0) }), in: 0...1)
-                        .controlSize(.mini)
-                        .frame(width: 96)
-                        .tint(Theme.Ink.statusInk)
-                        .accessibilityLabel("Starchart volume")
-                        .transition(.scale(scale: 0.05, anchor: .trailing).combined(with: .opacity))
-                }
+            VStack(alignment: .trailing, spacing: 6) {
                 Button {
-                    if volume > 0 { volumeBeforeMute = volume; setVolume(0) }
-                    else { setVolume(max(volumeBeforeMute, 0.15)) }
+                    setVolume(volume > 0 ? 0 : 1)
                 } label: {
                     Image(systemName: speakerSymbol)
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.Ink.label)
                         .frame(width: 28, height: 28)
+                        .background(Theme.Ink.cardBG.opacity(0.7), in: Circle())
                 }
-                .buttonStyle(.plain)
-                .help(volume > 0 ? "Mute the Starchart (hover for its volume)" : "Turn the Starchart's sound back on")
+                .buttonStyle(BubbleButtonStyle())
+                .help(volume > 0 ? "Mute the Starchart (hover for its volumes)" : "Turn the Starchart's sound back on")
+                if volumeOpen {
+                    let channels = StarchartSound.Channel.allCases
+                    ForEach(Array(channels.enumerated()), id: \.element) { i, channel in
+                        volumeRow(channel)
+                            .transition(.bubble(.topTrailing, delay: Double(i) * Self.cascade,
+                                                outDelay: Double(channels.count - 1 - i) * Self.cascade * 0.6))
+                    }
+                }
             }
-            .padding(.leading, volumeOpen ? 12 : 0)
-            .background(Theme.Ink.cardBG.opacity(0.7), in: Capsule())
-            .onHover { inside in withAnimation(.easeOut(duration: Self.volumeSlide)) { volumeOpen = inside } }
+            .contentShape(Rectangle())
+            .onHover { inside in
+                withAnimation(.bubble) { volumeOpen = inside }
+                if inside { levels = Self.storedLevels() }
+            }
             if model.focusedSystem != nil {
                 Button { model.leaveSystem() } label: {
                     Label("The Starchart", systemImage: "chevron.backward")
@@ -372,7 +407,7 @@ struct NightSkyView: View {
             }
             if quickNotesOpen {
                 QuickNotesPanel(onClose: { quickNotesOpen = false })
-                    .transition(.quickNotesUnfold)
+                    .transition(.bubble(.topTrailing))
             }
             if commands != nil {
                 KnowledgeInsightsCapsule(open: insightsOpen, count: model.insights?.count ?? 0) {
@@ -383,12 +418,13 @@ struct NightSkyView: View {
                     KnowledgeInsightsPanel(onOpen: { url in insightsOpen = false; model.willOpen(); onOpen(url) },
                                            onShow: { urls in insightsOpen = false; model.spotlight(urls, hold: NightSkyModel.insightSpotlightHold) },
                                            onClose: { insightsOpen = false })
-                        .transition(.quickNotesUnfold)
+                        .transition(.bubble(.topTrailing))
                 }
             }
         }
-        .animation(.spring(duration: 0.32, bounce: 0.12), value: quickNotesOpen)
-        .animation(.spring(duration: 0.32, bounce: 0.12), value: insightsOpen)
+        .animation(.bubble, value: quickNotesOpen)
+        .animation(.bubble, value: insightsOpen)
+        .animation(.bubble, value: volumeOpen)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.top, 14).padding(.trailing, 18)
     }

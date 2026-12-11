@@ -254,6 +254,8 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   `fallback`) goes into `OverseerQuickReply.prompt` as "WHO YOU ARE", after the rules, which it
   shapes the sound of but can't override. `VaultGenerator.swapStagingIntoVault` calls
   `OverseerCharacter.preserve` before every swap; `KnowledgeInsights` skips the file.
+  Volume: the voice plays at `StarchartSound.effective(.voice)` (the Overseer slider, 0 when the
+  speaker button mutes), follows it live while speaking, and unloads at 0.
   `OverseerSpeech.spoken` applies `spokenRules` (regex → replacement, earliest first, overlaps
   skipped), keeping the UTF-16 map back to the typed text. Parts are at least `SHORT`/`shortPart`
   (40) characters; `sentenceMarkers(..., parts: true)` groups that way for the Qwen voice only

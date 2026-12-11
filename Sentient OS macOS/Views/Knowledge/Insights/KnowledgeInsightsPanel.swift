@@ -304,7 +304,7 @@ struct KnowledgeInsightsCapsule: View {
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Theme.Ink.cardBG.opacity(0.85), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BubbleButtonStyle())
         .foregroundStyle(Theme.Ink.statusInk)
         .help(open ? "Hide Insights" : "Insights: what Sentient noticed in your notes")
     }

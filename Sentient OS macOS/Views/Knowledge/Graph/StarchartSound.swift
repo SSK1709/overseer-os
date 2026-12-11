@@ -6,7 +6,9 @@
 //  starts the background music; leaving plays the exit and fades the music out. Zooming into and
 //  out of a solar system, a note that needs the user (it pulses), opening, marking (⌘-click),
 //  deselecting and hovering bodies each have their own sound. The music pauses while Sentient is in the
-//  background. One volume (a slider by the speaker button, remembered) sets it all; 0 is silent.
+//  background. Three volumes, each remembered (sliders that cascade down from the speaker button):
+//  the music, the effects, and the Overseer's voice (OverseerVoice reads its own). The speaker
+//  button itself mutes all three (`volume`, 0 or 1); 0 anywhere is silent.
 //
 //  Nothing here blocks the main thread (it runs every frame of the sky). The cues are decoded once
 //  into PCM buffers and played through an AVAudioEngine whose player nodes are already attached and
@@ -77,32 +79,87 @@ final class StarchartSound {
     private var sleepGeneration = 0
     private var observers: [NSObjectProtocol] = []
 
-    /// 0…1, every sound and the music. Defaults to full; a Starchart muted before the slider existed
-    /// starts at 0.
-    var volume: Double {
-        get { Self.storedVolume() }
-        set {
-            let v = min(max(newValue, 0), 1)
-            let wasMuted = muted
-            UserDefaults.standard.set(v, forKey: Self.volumeKey)
-            let level = Float(v)
-            if v <= 0 {
-                audio.run { $0.setLevel(0); $0.stopAllCues(); $0.loop?.pause() }
-            } else {
-                audio.run { a in
-                    a.setLevel(level)
-                    if let loop = a.loop, loop.isPlaying { loop.setVolume(Self.loopVolume * level, fadeDuration: 0.12) }
-                }
-                if wasMuted, wantsLoop { resumeLoop() }
+    /// The three things with their own volume.
+    nonisolated enum Channel: String, CaseIterable, Sendable {
+        case music, effects, voice
+        var key: String { "starchart.volume.\(rawValue)" }
+        var title: String {
+            switch self {
+            case .music: "Music"
+            case .effects: "Effects"
+            case .voice: "Overseer"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .music: "music.note"
+            case .effects: "sparkles"
+            case .voice: "waveform"
             }
         }
     }
 
+    /// The speaker button: 1 = sound on, 0 = everything muted. (Before the three sliders this was
+    /// the one volume, 0…1; `migrate` carries that level into each channel.)
+    var volume: Double {
+        get { Self.storedVolume() }
+        set {
+            let wasMusic = Self.effective(.music) > 0
+            UserDefaults.standard.set(min(max(newValue, 0), 1), forKey: Self.volumeKey)
+            apply(musicWasOn: wasMusic)
+        }
+    }
+
+    /// One channel's own level, 0…1.
+    func setLevel(_ channel: Channel, _ value: Double) {
+        let wasMusic = Self.effective(.music) > 0
+        UserDefaults.standard.set(min(max(value, 0), 1), forKey: channel.key)
+        apply(musicWasOn: wasMusic)
+    }
+
+    /// The cues' mixer and the music follow the levels now (the voice reads its own).
+    private func apply(musicWasOn: Bool) {
+        let fx = Float(Self.effective(.effects)), music = Float(Self.effective(.music))
+        audio.run { a in
+            a.setLevel(fx)
+            a.musicLevel = music
+            if fx <= 0 { a.stopAllCues() }
+            if music <= 0 { a.loop?.pause() }
+            else if let loop = a.loop, loop.isPlaying { loop.setVolume(StarchartSound.loopVolume * music, fadeDuration: 0.12) }
+        }
+        if music > 0, !musicWasOn, wantsLoop { resumeLoop() }
+    }
+
     var muted: Bool { volume <= 0 }
 
+    /// The speaker button's state, 0 (muted) or 1.
     nonisolated static func storedVolume(_ defaults: UserDefaults = .standard) -> Double {
+        migrate(defaults)
         if defaults.object(forKey: volumeKey) != nil { return min(max(defaults.double(forKey: volumeKey), 0), 1) }
         return defaults.bool(forKey: mutedKey) ? 0 : 1
+    }
+
+    /// A channel's slider, 0…1.
+    nonisolated static func level(_ channel: Channel, _ defaults: UserDefaults = .standard) -> Double {
+        migrate(defaults)
+        guard defaults.object(forKey: channel.key) != nil else { return 1 }
+        return min(max(defaults.double(forKey: channel.key), 0), 1)
+    }
+
+    /// What a channel actually plays at: its slider, unless the speaker button has muted it all.
+    nonisolated static func effective(_ channel: Channel, _ defaults: UserDefaults = .standard) -> Double {
+        storedVolume(defaults) > 0 ? level(channel, defaults) : 0
+    }
+
+    /// Once: the single volume from before becomes each channel's level, and the speaker button on
+    /// (or muted, if it was 0, with the channels at full for when it's turned back on).
+    nonisolated static func migrate(_ defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: Channel.music.key) == nil else { return }
+        let old: Double = defaults.object(forKey: volumeKey) != nil
+            ? min(max(defaults.double(forKey: volumeKey), 0), 1)
+            : (defaults.bool(forKey: mutedKey) ? 0 : 1)
+        for channel in Channel.allCases { defaults.set(old > 0 ? old : 1, forKey: channel.key) }
+        defaults.set(old > 0 ? 1.0 : 0.0, forKey: volumeKey)
     }
 
     private init() {
@@ -120,8 +177,8 @@ final class StarchartSound {
     func preload() {
         guard !preloaded else { return }
         preloaded = true
-        let level = Float(volume)
-        audio.run { $0.setLevel(level); $0.load() }
+        let fx = Float(Self.effective(.effects)), music = Float(Self.effective(.music))
+        audio.run { $0.setLevel(fx); $0.musicLevel = music; $0.load() }
     }
 
     /// The Starchart is opening: start the audio hardware now, so the entrance plays on time.
@@ -144,7 +201,7 @@ final class StarchartSound {
     }
 
     func play(_ cue: Cue) {
-        guard !muted else { return }
+        guard Self.effective(.effects) > 0 else { return }
         let now = Date()
         if let last = lastPlayed[cue], now.timeIntervalSince(last) < cue.minimumGap { return }
         lastPlayed[cue] = now
@@ -164,12 +221,12 @@ final class StarchartSound {
     }
 
     private func resumeLoop() {
-        guard !muted, NSApp.isActive else { return }
+        guard Self.effective(.music) > 0, NSApp.isActive else { return }
         loopGeneration += 1
         audio.run { a in
             guard let loop = a.loop else { return }
             if !loop.isPlaying { loop.volume = 0; loop.play() }
-            loop.setVolume(Self.loopVolume * a.level, fadeDuration: 1.6)
+            loop.setVolume(Self.loopVolume * a.musicLevel, fadeDuration: 1.6)
         }
     }
 
@@ -200,8 +257,10 @@ final class StarchartSound {
         private var nextVoice: [Cue: Int] = [:]
         private(set) var loop: AVAudioPlayer?
         private var loaded = false
-        /// The volume, 0…1: the cues' mixer and the music's share.
+        /// The effects' volume, 0…1 (the cues' mixer).
         private(set) var level: Float = 1
+        /// The music's volume, 0…1 (times loopVolume).
+        var musicLevel: Float = 1
 
         nonisolated func setLevel(_ value: Float) {
             level = value

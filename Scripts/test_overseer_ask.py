@@ -274,6 +274,18 @@ def sources() -> None:
     assert "OverseerCharacter.replyBlock(character)" in (APP / "Notch Magic/CommandRunModel.swift").read_text() \
         and "OverseerCharacter.load(from: vaultRoot)" in (APP / "Notch Magic/CommandRunModel.swift").read_text(), \
         "Sidekick's full-path replies are written as the Overseer, in his character"
+    sound = (APP / "Views/Knowledge/Graph/StarchartSound.swift").read_text()
+    sky = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
+    assert "case music, effects, voice" in sound and "nonisolated static func migrate(" in sound \
+        and "guard Self.effective(.effects) > 0 else { return }" in sound \
+        and "guard Self.effective(.music) > 0, NSApp.isActive else { return }" in sound \
+        and "StarchartSound.effective(.voice)" in voice, \
+        "music, effects and the Overseer's voice each have their own remembered volume; the old one carries over"
+    assert ".transition(.bubble(.topTrailing, delay: Double(i) * Self.cascade," in sky \
+        and sky.count(".transition(.bubble(.topTrailing))") == 2 \
+        and "BubbleButtonStyle()" in (APP / "Views/Knowledge/QuickNotes/QuickNotesPanel.swift").read_text() \
+        and "BubbleButtonStyle()" in (APP / "Views/Knowledge/Insights/KnowledgeInsightsPanel.swift").read_text(), \
+        "the volume sliders cascade, and they, Quick Notes and Insights share the bubble motion"
     assert "static let longPart = 90" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text() \
         and "LONG = 90" in mlx and "def split_parts(text):" in mlx \
         and "SHORT = 40" in mlx and "static let shortPart = 40" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
@@ -285,7 +297,7 @@ def sources() -> None:
         "a reply arriving while the window isn't in front is spoken, and typed only once it is (caught up)"
     assert "idleStopLarge" in voice and "Self.model?.engine != .mlx else { return }" in voice, \
         "the large voice isn't loaded ahead (3 GB), and lets go after 3 idle minutes"
-    assert "UserDefaults.didChangeNotification" in voice and "!enabled || StarchartSound.storedVolume() <= 0" in voice \
+    assert "UserDefaults.didChangeNotification" in voice and "!enabled || StarchartSound.effective(.voice) <= 0" in voice \
         and "stopHelper()\n        idleTask?.cancel()" in voice, \
         "turning Speak replies off or muting the Starchart unloads the voice model at once"
     sky = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
