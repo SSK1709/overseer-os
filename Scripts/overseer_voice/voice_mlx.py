@@ -6,7 +6,8 @@ model in model/ and a voice.json describing the voice.
 For large speech models that design a voice from a description (Qwen3-TTS, Apache 2.0).
 voice.json says who's speaking:
     {"instruct": "A calm, warm British man in his forties...", "lang_code": "auto",
-     "reference": "reference.wav", "reference_text": "Good evening. ...", "options": {}}
+     "reference": "reference.wav", "reference_text": "Good evening. ...",
+     "options": {"temperature": 0.7, "top_p": 0.8}}
 
 A voice-design model invents a new speaker on every call (one per sentence: a different man each
 time), so the voice is locked: a reference clip, made once from the description by the design
@@ -141,14 +142,18 @@ def main(model_dir):
             ref_audio = resample_poly(ref_audio, int(sr) // g, int(ref_sr) // g).astype(np.float32)
         ref_audio = mx.array(ref_audio)  # the same array every time: its encoding is cached
 
+    # Calmer sampling than the model's own (temperature 0.9, no top-p): at its defaults some takes
+    # came out flat and robotic; the user preferred these by ear. voice.json's "options" override.
+    options = {"temperature": 0.7, "top_p": 0.8, **voice.get("options", {})}
+
     def speak(text):
         if locked:
             results = model.generate(text=text, ref_audio=ref_audio, ref_text=voice["reference_text"],
                                      lang_code=voice.get("lang_code", "auto"), split_pattern="\n\n\n",
-                                     **voice.get("options", {}))
+                                     **options)
         else:
             results = model.generate(text=text, instruct=voice.get("instruct", ""), lang_code=voice.get("lang_code", "auto"),
-                                     split_pattern="\n\n\n", **voice.get("options", {}))
+                                     split_pattern="\n\n\n", **options)
         chunks = [np.asarray(r.audio, dtype=np.float32) for r in results]
         return np.concatenate(chunks) if chunks else np.zeros(1, dtype=np.float32)
 

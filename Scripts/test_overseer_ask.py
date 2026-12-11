@@ -253,6 +253,8 @@ def sources() -> None:
         "the Welcome back greeting never cuts off a reply being spoken"
     assert "guard end >= Self.lead || index + 1 >= count else { continue }" in voice, \
         "a streamed reply starts once 3 s of speech are made, so a short first sentence leaves no pause"
+    assert '{"temperature": 0.7, "top_p": 0.8, **voice.get("options", {})}' in mlx, \
+        "the designed voice samples calmly (temperature 0.7, top-p 0.8): fewer robotic takes"
     assert "OverseerVoice.shared.preparingReply {" in (APP / "Overseer/OverseerStage.swift").read_text() \
         and "say(text(b), greeting: true)" in (APP / "Overseer/Ask/OverseerWidgets.swift").read_text(), \
         "loading the voice for the greeting on entering the Starchart doesn't show the thinking heartbeat"

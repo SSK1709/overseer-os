@@ -236,7 +236,8 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   Locked voice: if `base/` exists and `voice.json` names `reference` (default `reference.wav`) and
   `reference_text`, the Base model is loaded instead and every sentence is generated with
   `ref_audio` (resampled to the model's rate once, one `mx.array` so its encoding is cached) and
-  `ref_text`. The ready line reports `"locked": true`.
+  `ref_text`. The ready line reports `"locked": true`. Sampling defaults to
+  `{"temperature": 0.7, "top_p": 0.8}`, merged under `voice.json`'s `options`.
   Streaming: the app sends `"stream": true`; the helper writes `<out>-<i>.wav` per sentence (gain
   fixed from the first sentence, 0.32 s pause appended to all but the last) and prints
   `{"part", "of", "out", "seconds", "words"}` (words from the part's start), then the usual answer
