@@ -82,7 +82,11 @@ SHORT = 40            # a part this short joins the next sentence (short ones co
 LONG = 90             # past this many characters, a sentence also breaks at its next , ; : —
 
 
-FIRST = 16     # the first part ends at its first clause or sentence mark past this many characters
+FIRST = 16     # the first part ends at its first sentence end past this many characters
+FIRST_CLAUSE = 40   # ...or, in a sentence longer than LONG, at a clause mark past this many
+TAIL = 25      # ...leaving at least this much of the sentence, not opening on a joining word
+JOINERS = {"and", "but", "or", "so", "nor", "yet", "which", "who", "that", "because", "while",
+           "then", "with", "to", "for", "of"}
 
 
 def split_parts(text):
@@ -91,25 +95,44 @@ def split_parts(text):
     short ones flat and robotic), and in a long sentence at the next clause mark, so no part takes
     long to make (a bullet list with no full stops was one part, and the next one arrived 8 s late).
 
-    Only the first part is short: it ends at the first comma, semicolon, colon, dash or full stop
-    past FIRST characters, so it's made quickly and he starts talking soon. Every later part keeps
-    the rules above. (Short parts throughout, cut before words like "and" or "who", sounded flatter
-    and about 14% slower: each part is read as a whole sentence, falling at its end.) The app
-    finds where each part starts from the word counts the parts carry, so this split needn't be
-    mirrored there."""
+    The first part ends at its first sentence end past FIRST characters, so it's made quickly and
+    he starts talking soon. It ends at a clause mark only in a sentence longer than LONG, past
+    FIRST_CLAUSE characters, and only where the rest of the sentence is at least TAIL long and
+    doesn't open on a joining word ("and", "which"…). Each part is made on its own and read as a
+    whole utterance, so a fragment like "and 3 things changed while you were gone." came out
+    robotic and pitched down 4-5 semitones (the greeting, cut at its first comma). Short parts
+    throughout sounded flatter and about 14% slower. The app finds where each part starts from
+    the word counts the parts carry, so this split needn't be mirrored there."""
+    def core(w):
+        return w.rstrip(CLOSERS)
+
+    def ends(w):
+        return core(w).endswith((".", "!", "?"))
+
     out = []
     for line in text.split("\n"):
+        ws = line.split()
         words, n = [], 0
-        for w in line.split():
+        for k, w in enumerate(ws):
             words.append(w)
             n += len(w) + 1
-            core = w.rstrip(CLOSERS)
-            end = core.endswith((".", "!", "?"))
-            clause = core.endswith((",", ";", ":", "—"))
-            first = not out
-            if first and n >= FIRST and (end or clause):
-                out.append((" ".join(words), end))
-                words, n = [], 0
+            end = ends(w)
+            clause = core(w).endswith((",", ";", ":", "—"))
+            if not out:
+                if end and n >= FIRST:
+                    out.append((" ".join(words), True))
+                    words, n = [], 0
+                elif clause and n >= FIRST_CLAUSE:
+                    rest = []
+                    for r in ws[k + 1:]:
+                        rest.append(r)
+                        if ends(r):
+                            break
+                    tail = sum(len(r) + 1 for r in rest)
+                    joiner = bool(rest) and core(rest[0]).lower().strip(",;:—") in JOINERS
+                    if n + tail > LONG and tail >= TAIL and not joiner:
+                        out.append((" ".join(words), False))
+                        words, n = [], 0
                 continue
             if end and n < SHORT:
                 continue

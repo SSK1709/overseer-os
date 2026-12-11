@@ -323,6 +323,22 @@ def sources() -> None:
     assert "LONG = 90" in mlx and "SHORT = 40" in mlx and "FIRST = 16" in mlx and "PHRASE_STARTS" not in mlx \
         and "static let longPart" not in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text(), \
         "only the helper's first part is short (later ones keep the old limits); the app needn't mirror its split"
+    # The split itself, run here without the helper's audio libraries.
+    import ast
+    tree = ast.parse(mlx)
+    keep = [n for n in tree.body if (isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+            and n.targets[0].id in {"CLOSERS", "SHORT", "LONG", "FIRST", "FIRST_CLAUSE", "TAIL", "JOINERS"})
+            or (isinstance(n, ast.FunctionDef) and n.name == "split_parts")]
+    ns = {}
+    exec(compile(ast.Module(body=keep, type_ignores=[]), "voice_mlx", "exec"), ns)
+    greeting = ns["split_parts"]("Welcome back. You were away 15 hours, and 3 things changed while you were gone. "
+                                 "You were last in writingstyle.")
+    assert [p for p, _ in greeting] == ["Welcome back. You were away 15 hours, and 3 things changed while you were gone.",
+                                        "You were last in writingstyle."], \
+        "the greeting isn't cut at its first comma (a fragment opening on 'and' came out robotic and pitched down)"
+    long = [p for p, _ in ns["split_parts"]("Shay, you're a 19-year-old computer science student at UMass Amherst, "
+                                            "an F-1 international student who describes yourself as Pakistani-South African.")]
+    assert len(long) == 2 and long[1].startswith("an F-1"), "a long first sentence still breaks early, at a clause mark"
     assert "static let lead: Double = 1.0" in voice and "func hush()" in voice and "OverseerSpeech.shared.finishNow()" in voice, \
         "he starts after about a second of speech, and can be told to stop"
     assert "NSEvent.addLocalMonitorForEvents(matching: .keyDown)" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text(), \
