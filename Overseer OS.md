@@ -1060,6 +1060,12 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **The Knowledge screen is now "Cosmos".** It's the intended home screen and holds both the
+    Starchart and your notes (Reader View), so it's named for the whole of it: the header, the Home
+    navigation button (now a moon-and-stars icon), the Settings transition's label, and the
+    palette's place for notes at the top of the knowledge base. "Knowledge Sources", "Reset
+    Knowledge" and the like still say Knowledge: they're about the knowledge base, not the screen.
+    Code names (`KnowledgeView`, `.knowledge`) are unchanged, to keep upstream merges clean.
   - **A quieter, quicker start.** Loading the voice model reads 2.9 GB from disk; with the Mac
     short of memory, the Starchart's music (streamed from disk) starved and ticked like a Geiger
     counter while the greeting waited, and the sky froze for half a second twice. Now the helper's
