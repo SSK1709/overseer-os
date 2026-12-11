@@ -1060,6 +1060,13 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **A quieter, quicker start.** Loading the voice model reads 2.9 GB from disk; with the Mac
+    short of memory, the Starchart's music (streamed from disk) starved and ticked like a Geiger
+    counter while the greeting waited, and the sky froze for half a second twice. Now the helper's
+    disk reads give way to everything else's (utility I/O priority), the music plays from memory,
+    and the helper skips its warm-up sentence (it only starts when a reply is waiting, and that
+    reply warms it just as well). The launch greeting started in 7.7 s instead of 9.2 s, with no
+    freezes.
   - **Three volumes.** Hovering the Starchart's speaker cascades three sliders down out of it,
     one after another: **Music**, **Effects** and **Overseer** (his voice), each remembered. The
     speaker button mutes or unmutes all three; moving a slider while muted turns sound back on.
