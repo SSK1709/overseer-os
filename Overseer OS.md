@@ -1060,6 +1060,15 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **Three volumes.** Hovering the Starchart's speaker cascades three sliders down out of it,
+    one after another: **Music**, **Effects** and **Overseer** (his voice), each remembered. The
+    speaker button mutes or unmutes all three; moving a slider while muted turns sound back on.
+    The single volume from before carries over to all three. The Overseer slider at 0 silences
+    him and unloads his voice model, like muting.
+  - **One bubble motion.** The volume sliders, Quick Notes and Insights open the same way, like
+    iOS: the panel swells out of its button on a lively spring, a touch past full size, coming
+    into focus as it grows, and shrinks back in, quicker, on the way out. The buttons swell
+    slightly under the pointer and squeeze when pressed. (`StarchartBubble.swift`.)
   - **Abbreviations said in full.** He said "Dec" as "deck". Before speaking, the reply's spoken
     copy expands months and weekdays next to a date ("Thu Dec 17" → "Thursday December 17";
     "Sat" and "Mar" alone are left, being words too), "am"/"pm" after a time (as letters, not
