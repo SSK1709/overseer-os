@@ -82,12 +82,12 @@ the glow is off or under Reduce Motion.
 
 | | |
 |---|---|
-| Text | Inline Markdown dropped; emoji dropped (`isEmojiPresentation`, or `isEmoji` at U+2190 and up, plus ZWJ, VS16 and keycaps; ©, ™, digits and # stay); whitespace folded; cut at a word near 600 characters with "…" |
+| Text | Inline Markdown dropped; emoji dropped (`isEmojiPresentation`, or `isEmoji` at U+2190 and up, plus ZWJ, VS16 and keycaps; ©, ™, digits and # stay); whitespace folded; cut at a word near 3,000 characters with "…" (a safety cap; at 600, two-paragraph replies stopped partway) |
 | Word onset | previous + 0.07 s + 0.017 s × characters, + 0.1 s after `,;:—`, + 0.2 s after `.!?…`, + 0.18 s per new line |
 | Letters | a word's characters (with the gap before it) spread evenly from its onset over `0.07 + 0.017 × n` s; `letters` has one onset per character |
 | Typed | the number of letter onsets passed (binary search) |
 | Hold, fade | 7 s after the last letter, then 0.8 s linear |
-| Flash | per word `weight × e^(−9x)(1 − e^(−55x)) × 1.2`, summed, capped at 1; weight 0.35 + 0.05 per letter, at most 0.8 |
+| Flash | per syllable (`beats`) `weight × e^(−13x)(1 − e^(−60x)) × 1.25`, summed, capped at 1; weight 0.62 on a word's first syllable, 0.48 on the rest. Syllables (`syllableStarts`): one per vowel group (y counts), a silent final "e" (not "-le" after a consonant) and "-ed" (not after t or d) dropped, one per digit, one per letter in a 2–5-letter all-caps abbreviation. A word's first syllable is at its onset; later ones at the onset of their letter in `letters`, so they follow the voice. `OverseerSpeech` works the beats out once per script (`didSet`), not per frame |
 
 `NightSkyModel.reactToPresence` sets `holeBeat = max(waitBeat, work heartbeat, 0.9 × talk)`, so the
 flash brightens and swells the Overseer through the channel the heartbeat already uses (no shader

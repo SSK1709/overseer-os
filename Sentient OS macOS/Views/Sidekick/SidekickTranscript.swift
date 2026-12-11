@@ -59,6 +59,11 @@ struct SidekickTranscript: View {
                 } else { await presentation.load(.latest, conversation: conversation, animated: active && !reduced) }
                 if !Task.isCancelled && conversation.navigationRequest == request { conversation.consumeDestination() }
             } else if presentation.rows.isEmpty { await presentation.load(.latest, conversation: conversation) }
+            else if presentation.loadedRevision != conversation.revision {
+                // Messages arrived while this wasn't on screen (the chat box closed): fetch them, or
+                // offer "New response" if the user was reading further up.
+                presentation.newMessages = true
+            }
         }
         .onChange(of: conversation.revision) { _, _ in
             presentation.newMessages = true

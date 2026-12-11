@@ -48,9 +48,18 @@ import Foundation
         check(T.talk(s, at: s.words[1].onset + 0.04) > 0.3, "the Overseer flashes on a word")
         check(T.talk(s, at: s.words[1].onset - 0.001) < T.talk(s, at: s.words[1].onset + 0.04), "the flash rises with the word")
         check(T.talk(s, at: s.duration + 1) == 0 && T.talk(s, at: -0.5) == 0, "no flashes before or after")
-        let short = T.script("Hi"), long = T.script("Unbelievably")
-        check(long.words[0].weight > short.words[0].weight && long.words[0].weight <= 0.8, "longer words flash stronger, capped")
-        let essay = T.script(String(repeating: "word ", count: 200))
+        check(T.syllableStarts(Array("Unbelievably")).count == 5 && T.syllableStarts(Array("make")).count == 1
+              && T.syllableStarts(Array("table")).count == 2 && T.syllableStarts(Array("wanted")).count == 2
+              && T.syllableStarts(Array("loved")).count == 1 && T.syllableStarts(Array("CICS")).count == 4
+              && T.syllableStarts(Array("rhythm")).count == 1 && T.syllableStarts(Array("2027")).count == 4,
+              "syllables are counted: vowel groups, silent endings, abbreviations letter by letter, digits")
+        let three = T.script("Unbelievably calm"), b3 = T.beats(three)
+        check(b3.count == 6 && zip(b3, b3.dropFirst()).allSatisfy { $0.at < $1.at }, "the Overseer flashes once per syllable, in order")
+        let mid = (b3[1].at + b3[2].at) / 2, onBeat = b3[2].at + 0.03
+        check(T.talk(three, at: onBeat) > T.talk(three, at: mid) + 0.05, "the light rises on each syllable within a word, not just each word")
+        let reply = String(repeating: "A sentence about the week ahead. ", count: 30)
+        check(!T.script(reply).text.hasSuffix("…"), "a long two-paragraph reply is spoken and typed whole (1,000 characters)")
+        let essay = T.script(String(repeating: "word ", count: 800))
         check(essay.text.count <= T.maxChars + 1 && essay.text.hasSuffix("…"), "a long reply is cut at a word with an ellipsis")
         check(T.script("   ").words.isEmpty, "nothing to say, nothing typed")
         // Spoken sentence by sentence: words not spoken yet wait; the last spoken word isn't stretched.
@@ -289,6 +298,9 @@ def sources() -> None:
     assert "let data = try? Data(contentsOf: url), let player = try? AVAudioPlayer(data: data)" in sound \
         and "def gentle_disk():" in mlx and "    gentle_disk()\n" in mlx and 'speak("Ready.")' not in mlx, \
         "the music plays from memory and the voice loads with low disk priority and no warm-up"
+    transcript = (APP / "Views/Sidekick/SidekickTranscript.swift").read_text()
+    assert "presentation.loadedRevision != conversation.revision" in transcript, \
+        "opening the conversation shows messages that arrived while it was closed"
     assert ".buttonStyle(SkyDoorStyle())" in sky and "in: Capsule(style: .continuous))" in sky, \
         "the Starchart / Reader View door is a capsule, with no rectangular frame around its rim"
     assert "static let longPart = 90" in (APP / "Overseer/Ask/OverseerSpeech.swift").read_text() \

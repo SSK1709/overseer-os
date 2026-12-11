@@ -16,8 +16,9 @@ import Observation
 
 /// Pure timing: which words, when each starts, how strongly the light answers it.
 nonisolated enum OverseerSpeechTiming {
-    /// The most of a reply typed under the Overseer; the rest is in the conversation.
-    static let maxChars = 600
+    /// The most of a reply typed and spoken under the Overseer (a safety cap well past any normal
+    /// reply: at 600 a two-paragraph answer stopped partway through).
+    static let maxChars = 3000
     /// How long the line stays after its last word, then how long it takes to fade.
     static let hold: Double = 7, fade: Double = 0.8
     /// A word's pace: a base plus a little per letter, and pauses after punctuation.
@@ -374,13 +375,77 @@ nonisolated enum OverseerSpeechTiming {
 
     /// The Overseer's flash `elapsed` seconds in: a quick rise and a ~0.12 s fall on every word.
     static func talk(_ s: Script, at elapsed: Double) -> Double {
-        guard elapsed >= 0, elapsed <= s.duration + 0.6 else { return 0 }
+        talk(beats(s), duration: s.duration, at: elapsed)
+    }
+
+    /// One flash per syllable: a quick rise and a short fall, so syllables a fifth of a second
+    /// apart stay separate flashes.
+    static func talk(_ beats: [Beat], duration: Double, at elapsed: Double) -> Double {
+        guard elapsed >= 0, elapsed <= duration + 0.5 else { return 0 }
         var level = 0.0
-        for w in s.words where w.onset <= elapsed && elapsed - w.onset < 0.6 {
-            let x = elapsed - w.onset
-            level += w.weight * exp(-x * 9) * (1 - exp(-x * 55)) * 1.2
+        for b in beats where b.at <= elapsed && elapsed - b.at < 0.45 {
+            let x = elapsed - b.at
+            level += b.weight * exp(-x * 13) * (1 - exp(-x * 60)) * 1.25
         }
         return min(1, level)
+    }
+
+    /// A syllable's flash: when it's said (on the typed line's clock) and how strong.
+    struct Beat: Sendable, Equatable {
+        let at: Double
+        let weight: Double
+    }
+
+    /// Every syllable of the line, placed where its letters are typed (the typing follows the
+    /// voice, so the flashes do too). A word's first syllable is a little stronger.
+    static func beats(_ s: Script) -> [Beat] {
+        let chars = Array(s.text)
+        var beats: [Beat] = []
+        var start = 0
+        for w in s.words {
+            let end = min(w.end, chars.count)
+            while start < end, chars[start] == " " || chars[start] == "\n" { start += 1 }
+            guard start < end else { continue }
+            let starts = syllableStarts(Array(chars[start..<end]))
+            for (k, i) in starts.enumerated() {
+                let at = k == 0 ? w.onset : s.letters[min(start + i, s.letters.count - 1)]
+                beats.append(Beat(at: max(w.onset, at), weight: k == 0 ? 0.62 : 0.48))
+            }
+            start = end
+        }
+        return beats
+    }
+
+    /// Where a word's syllables start (offsets into it): one per vowel group, a silent final "e"
+    /// (and "-ed" after anything but t or d) left out; one per digit, and per letter in a short
+    /// all-caps abbreviation ("CICS" is said letter by letter). Always at least one.
+    static func syllableStarts(_ word: [Character]) -> [Int] {
+        let letters = word.filter(\.isLetter)
+        if (2...5).contains(letters.count), letters.allSatisfy(\.isUppercase),
+           word.allSatisfy({ $0.isLetter || $0.isNumber || "-.'’".contains($0) }) {
+            return word.indices.filter { word[$0].isLetter || word[$0].isNumber }
+        }
+        let low = word.map { Character($0.lowercased()) }
+        var starts: [Int] = []
+        var inVowel = false
+        for (i, c) in low.enumerated() {
+            if c.isNumber { starts.append(i); inVowel = false; continue }
+            guard c.isLetter else { inVowel = false; continue }
+            let vowel = "aeiouy".contains(c)
+            if vowel && !inVowel { starts.append(i) }
+            inVowel = vowel
+        }
+        // Silent endings: "make", "loved" (but "table", "wanted", "the").
+        let tail = low.lastIndex(where: \.isLetter)
+        if starts.count > 1, let e = tail, let last = starts.last {
+            if last == e, low[e] == "e", e >= 2, !(low[e - 1] == "l" && !"aeiouy".contains(low[e - 2])) {
+                starts.removeLast()
+            } else if last == e - 1, low[e - 1] == "e", low[e] == "d", e >= 2, !"td".contains(low[e - 2]) {
+                starts.removeLast()
+            }
+        }
+        if starts.isEmpty { starts = [word.firstIndex(where: { $0.isLetter || $0.isNumber }) ?? 0] }
+        return starts
     }
 }
 
@@ -389,7 +454,11 @@ nonisolated enum OverseerSpeechTiming {
 final class OverseerSpeech {
     static let shared = OverseerSpeech()
 
-    private(set) var script: OverseerSpeechTiming.Script?
+    private(set) var script: OverseerSpeechTiming.Script? {
+        didSet { beats = script.map(OverseerSpeechTiming.beats) ?? [] }
+    }
+    /// The script's syllables, worked out once per line (the sky asks for the flash every frame).
+    @ObservationIgnored private var beats: [OverseerSpeechTiming.Beat] = []
     /// When the current line started, on the sky's clock (Date.timeIntervalSinceReferenceDate).
     private(set) var startedAt: TimeInterval = 0
     /// The conversation panel is open, so the line isn't typed over the sky (the Overseer still flashes).
@@ -439,7 +508,7 @@ final class OverseerSpeech {
     /// For NightSkyModel's tick: 0…1, the Overseer's talking flash now.
     func talkLevel(at t: TimeInterval) -> Double {
         guard let script, !still else { return 0 }
-        return held ? 0 : OverseerSpeechTiming.talk(script, at: at(t))
+        return held ? 0 : OverseerSpeechTiming.talk(beats, duration: script.duration, at: at(t))
     }
 
     /// Still typing (or just finished): the Overseer's heartbeat rests, so thinking never beats

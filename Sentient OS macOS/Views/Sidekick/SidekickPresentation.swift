@@ -47,6 +47,10 @@ final class SidekickPresentation {
     var scrollRequest = 0
     var scrollIsAutomatic = false
     var newMessages = false
+    /// The conversation's revision the latest page was read at. The transcript isn't mounted while
+    /// the Starchart's conversation is closed, so it can't see messages arrive; on opening, a newer
+    /// revision means there are some.
+    @ObservationIgnored var loadedRevision: UInt64?
     var canFollowLatest: Bool {
         followsLatest && !textSelected && !isScrolling && !hasLater && !searchShown
             && !(activeWorkTaskID.map { browsingWorkTasks.contains($0) } ?? false)
@@ -223,6 +227,7 @@ final class SidekickPresentation {
                 // A commit during the read may be newer than this SQLite snapshot.
                 // Keep it pending so reaching the bottom triggers another refresh.
                 newMessages = conversation.revision != requestedRevision
+                loadedRevision = requestedRevision
             }
             error = nil
             }
