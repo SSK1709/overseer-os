@@ -872,9 +872,10 @@ lighter on battery.
   to its panel; press it again (or its chip) to close the panel.
 - **Widgets:** click **Welcome back** for where you left off and what changed, with the same
   Open, Review and Reopen buttons as Home (change 15). Click a card to read it, including the draft
-  it would send, then do it, **Edit in classic view**, or **Not now**. The **×** dismisses a card.
-  When there are more widgets than fit, a small arrow appears at that edge; click it to scroll.
-  Dismissing here dismisses it on Home too.
+  it would send, then do it, **Edit in classic view**, or **Dismiss**. **Dismiss** in a panel only
+  closes it: the Welcome back circle and the card stay. The **×** on a card's chip removes the
+  card, on Home too. When there are more widgets than fit, a small arrow appears at that edge;
+  click it to scroll.
 - **The voice:** set it up once with your model:
   `Scripts/overseer_voice/setup.sh path/to/your-model.zip [name]` (a zip or a folder; about 700 MB
   of downloads, kept in Application Support). Run it again with another model to add it, then pick
@@ -1031,6 +1032,20 @@ lighter on battery.
     Measured live: a 22 s reply started 4.5 s after the text arrived, including loading the voice
     (warm, the wait is roughly the time to make the first sentence, 1–3 s), against about 10 s
     before. A new question or the speaker button stops the rest of the reply being made.
+  - **Asked while you're elsewhere.** A reply that arrives while the Starchart's window isn't in
+    front is spoken but not typed; switch to the window mid-reply and the line appears caught up
+    with the voice, then types along with it. The Welcome back greeting never cuts off a reply
+    being spoken (it's said next time instead).
+  - **Smooth zooms while he talks.** Making speech uses the GPU, which the Starchart needs too:
+    zooming while a reply was being made dropped frames (29 hitches up to 800 ms in the zoom
+    benchmark, against 4 small ones otherwise). The first sentence is made at full speed; the rest,
+    already ahead of the voice, are made at background priority while the window is in front
+    (hitches roughly halved). The model's 3 GB is let go after 3 minutes without speaking, even if
+    it was only loaded (a 16 GB Mac was swapping heavily with it held for 15 minutes).
+  - **No clicks.** Each sentence is played from memory (a file read during playback can stall when
+    the Mac is short of memory, and stutter), and a sentence louder than the first is turned down
+    to fit rather than clipped. A sentence that arrives after the one before has finished is
+    logged ("arrived late, a … ms pause").
 - **Three kinds of voice model.** **Kokoro** (Kokoro-82M, Apache-2.0) is the most natural: one
   folder with several voices (British and American, each listed on its own in Settings), word
   starts reported directly, about 0.7 s to speak a 7 s reply. A **Piper** voice (`.onnx` + `.onnx.json`) speaks the text itself:
