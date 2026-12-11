@@ -4,6 +4,7 @@
 # then prints how much of the main thread went to the sky's drawing and to CPU-painted layers.
 # Open Knowledge on the Starchart first. For honest numbers keep the window in front: a window on
 # another Space is throttled. Usage: Scripts/profile_starchart_zooms.sh [output.trace]
+# BENCH_LINE=1: with the Overseer's reply line typing throughout.
 set -euo pipefail
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 OUT=${1:-/tmp/starchart-zooms.trace}
@@ -12,13 +13,14 @@ PID=$(pgrep -f "Sentient OS.app/Contents/MacOS/Sentient OS" | head -1)
 [ -n "$PID" ] || { echo "Overseer OS isn't running"; exit 1; }
 cat > "$WORK/post.swift" <<'SWIFT'
 import Foundation
-DistributedNotificationCenter.default().postNotificationName(Notification.Name("com.overseeros.debug.starchartZoomBench"), object: nil, userInfo: nil, deliverImmediately: true)
+let name = CommandLine.arguments.count > 1 ? "com.overseeros.debug.starchartZoomBenchLine" : "com.overseeros.debug.starchartZoomBench"
+DistributedNotificationCenter.default().postNotificationName(Notification.Name(name), object: nil, userInfo: nil, deliverImmediately: true)
 SWIFT
 xcrun swiftc "$WORK/post.swift" -o "$WORK/post"
 rm -rf "$OUT"
 xcrun xctrace record --template 'Time Profiler' --attach "$PID" --time-limit 35s --output "$OUT" > "$WORK/record.log" 2>&1 &
 sleep 4
-"$WORK/post"
+"$WORK/post" ${BENCH_LINE:+line}
 wait
 xcrun xctrace export --input "$OUT" --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > "$WORK/tp.xml"
 python3 - "$WORK/tp.xml" <<'PY'

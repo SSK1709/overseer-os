@@ -45,6 +45,9 @@ struct WelcomeBackCapsule: View {
 
 struct WelcomeBackPanel: View {
     let briefing: SessionMemory.Briefing
+    /// In the Starchart, Dismiss only closes the panel: the Welcome back circle stays (it goes once
+    /// dismissed on Home, or when you're next away).
+    var keepsOnDismiss = false
     let close: () -> Void
     @AppStorage(SessionRecorder.appsKey) private var remembersApps = false
 
@@ -75,9 +78,12 @@ struct WelcomeBackPanel: View {
                         .help("Turn on Remember apps and documents in Settings → Sidekick")
                 }
                 Spacer()
-                Button("Dismiss") { SessionRecorder.shared.dismiss(); close() }
+                Button("Dismiss") {
+                    if !keepsOnDismiss { SessionRecorder.shared.dismiss() }
+                    close()
+                }
                     .buttonStyle(.borderless).font(.system(size: 12))
-                    .help("Hide this until you're next away")
+                    .help(keepsOnDismiss ? "Close this; Welcome back stays until you dismiss it on Home" : "Hide this until you're next away")
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
         }

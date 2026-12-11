@@ -19,7 +19,9 @@ Answer:   {"ok": true, "ms": 2100, "seconds": 7.4, "sentences": [[0.21, 0.55, ..
 Streamed ("stream": true): each sentence is written as soon as it's made, so the Overseer starts
 talking after the first one instead of the whole reply:
     {"part": 0, "of": 3, "out": "/path/voice-0.wav", "seconds": 2.1, "words": [0.02, 0.4, ...]}
-(seconds includes the pause after it; words are from the part's own start), then the answer as
+(seconds includes the pause after it; words are from the part's own start; with "yield": true,
+the sentences after the first are made at background priority, so the Starchart keeps the GPU),
+then the answer as
 above (without a whole-reply file). A new line arriving mid-reply (another reply, or
 {"cancel": true}) stops the current one: it answers {"ok": false, "cancelled": true}; a cancel
 line gets no answer of its own.
@@ -40,7 +42,19 @@ import time
 import numpy as np
 import soundfile as sf
 
+import mlx.core as mx
 from mlx_audio.tts.utils import load_model
+
+# macOS: a process can put itself in the background band (lower CPU, I/O and GPU priority).
+PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG = 4, 0x1000
+
+
+def background(on):
+    try:
+        os.setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG if on else 0)
+    except OSError:
+        pass
+
 
 PAUSE = 0.32          # seconds between sentences
 PEAK = 0.9
@@ -123,7 +137,6 @@ def main(model_dir):
             from scipy.signal import resample_poly
             g = np.gcd(int(ref_sr), int(sr))
             ref_audio = resample_poly(ref_audio, int(sr) // g, int(ref_sr) // g).astype(np.float32)
-        import mlx.core as mx
         ref_audio = mx.array(ref_audio)  # the same array every time: its encoding is cached
 
     def speak(text):
@@ -138,6 +151,7 @@ def main(model_dir):
         return np.concatenate(chunks) if chunks else np.zeros(1, dtype=np.float32)
 
     speak("Ready.")  # warm up
+    mx.clear_cache()
     print(json.dumps({"ready": True, "engine": "mlx", "locked": bool(locked), "sr": sr}), flush=True)
     lines = Lines()
     while (line := lines.next()) is not None:
@@ -159,7 +173,9 @@ def main(model_dir):
                     if gain is None:
                         peak = float(np.abs(a).max())
                         gain = PEAK / peak if peak > 1e-4 else 1.0
-                    part = np.clip(a * gain, -0.98, 0.98)
+                    # A later, louder sentence is turned down to fit, never clipped (a clip clicks).
+                    peak = float(np.abs(a).max()) * gain
+                    part = a * gain * (0.95 / peak if peak > 0.95 else 1.0)
                     last = i == len(sentences) - 1
                     if not last:
                         part = np.concatenate([part, np.zeros(int(PAUSE * sr), dtype=np.float32)])
@@ -171,6 +187,10 @@ def main(model_dir):
                     seconds = len(part) / sr
                     print(json.dumps({"part": i, "of": len(sentences), "out": path, "seconds": round(seconds, 3),
                                       "words": words}), flush=True)
+                    # The first sentence is made at full speed; the rest, already ahead of the voice,
+                    # yield the GPU to the Starchart while it's on screen ("yield").
+                    if i == 0 and req.get("yield"):
+                        background(True)
                     offset += seconds
                     continue
                 if audio:
@@ -179,6 +199,9 @@ def main(model_dir):
                 starts.append(word_starts(sentence, a, sr, offset))
                 audio.append(a)
                 offset += len(a) / sr
+            background(False)
+            # The model's working buffers go back to the Mac between replies (only its weights stay).
+            mx.clear_cache()
             if cancelled:
                 print(json.dumps({"ok": False, "cancelled": True}), flush=True)
                 continue

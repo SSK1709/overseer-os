@@ -125,6 +125,7 @@ struct OverseerChatBox: View {
         // A zero-size probe: an AppKit view as big as the box would take clicks meant for the sky.
         .background(SidekickWindowPresence(requiresKeyWindow: true) { active in
             presentation.windowActive = active
+            OverseerVoice.shared.windowActive = active
             updateFocus()
         }.frame(width: 0, height: 0))
         .onChange(of: wantsBar, initial: true) { _, want in setBar(want) }
@@ -397,7 +398,7 @@ struct OverseerChatBox: View {
         switch panel {
         case .welcome:
             if let briefing = recorder.briefing {
-                WelcomeBackPanel(briefing: briefing) { closePanel() }.fixedSize(horizontal: false, vertical: true)
+                WelcomeBackPanel(briefing: briefing, keepsOnDismiss: true) { closePanel() }.fixedSize(horizontal: false, vertical: true)
             }
         case .cards(let id):
             OverseerCardsPanel(cards: cards, coordinator: coordinator,

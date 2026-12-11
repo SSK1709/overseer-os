@@ -48,6 +48,8 @@ final class OverseerVoice {
     static let timeout: Duration = .seconds(15)
     /// The helper is stopped after this long without speaking (Piper holds about 200 MB, RVC 500 MB).
     static let idleStop: Duration = .seconds(15 * 60)
+    /// A large MLX voice holds about 3 GB, so it's let go sooner (it reloads in about 3 s).
+    static let idleStopLarge: Duration = .seconds(3 * 60)
     /// Silence after an empty buffer that means the speech engine has really finished.
     static let chunkGap: TimeInterval = 0.8
     /// Semitones an RVC model sings above the speech engine (higher is brighter).
@@ -68,6 +70,30 @@ final class OverseerVoice {
     /// Where the latest question was asked. The Starchart's box speaks and types replies as
     /// always; an answer to a question from the notch is only spoken, from the notch.
     private(set) var askedFromNotch = false
+    /// Speaking (or about to): a greeting waits rather than cutting a reply off.
+    var busy: Bool { preparing || Date() < speakingUntil }
+    private var speakingUntil = Date.distantPast
+    /// The Starchart's window is in front. A reply that arrives while it isn't is spoken but not
+    /// typed; switching to the window mid-reply shows the line caught up with the voice.
+    var windowActive = true {
+        didSet { if windowActive && !oldValue { showPendingLine() } }
+    }
+    private var line: (script: OverseerSpeechTiming.Script, start: Date)?
+    private var lineShown = false
+
+    /// The reply's line, in time with its voice from `start`: typed now if the window is in front,
+    /// otherwise kept until it is.
+    private func setLine(_ script: OverseerSpeechTiming.Script, start: Date, first: Bool) {
+        line = (script, start)
+        if first { lineShown = false }
+        if lineShown { OverseerSpeech.shared.retime(script: script) } else { showPendingLine() }
+    }
+
+    private func showPendingLine() {
+        guard let line, !lineShown, windowActive, Date() < speakingUntil else { return }
+        lineShown = true
+        OverseerSpeech.shared.say(script: line.script, now: line.start)
+    }
 
     /// A question was accepted (CommandCoordinator.submit). From the notch: whatever the Overseer
     /// is saying or typing stops.
@@ -80,6 +106,8 @@ final class OverseerVoice {
     func stopAudio() {
         token &+= 1
         preparing = false
+        speakingUntil = .distantPast
+        line = nil
         player?.stop()
         stopStream()
     }
@@ -174,6 +202,8 @@ final class OverseerVoice {
         let current = token
         player?.stop()
         streamNode?.stop()
+        line = nil
+        speakingUntil = .distantPast
         let script = OverseerSpeechTiming.script(markdown)
         guard !script.words.isEmpty else { return }
         guard enabled, installed, StarchartSound.storedVolume() > 0 else {
@@ -210,8 +240,9 @@ final class OverseerVoice {
             audio.volume = Float(StarchartSound.storedVolume())
             audio.prepareToPlay()
             player = audio
-            if typed { OverseerSpeech.shared.say(script: timed) }
             let playing = audio.play()
+            speakingUntil = Date().addingTimeInterval(audio.duration)
+            if typed { setLine(timed, start: Date(), first: true) }
             Log("🗣️ voice: \(playing ? "speaking" : "couldn't play") \(String(format: "%.1f", audio.duration)) s, ready in \(Int(Date().timeIntervalSince(began) * 1000)) ms, last word at \(String(format: "%.1f", timed.words.last?.onset ?? 0)) s")
             scheduleIdleStop()
         }
@@ -242,7 +273,10 @@ final class OverseerVoice {
             // Only a real timeout ends the stream (cancelling the sleep, on the first part, must not).
             let timeout = Task { if (try? await Task.sleep(for: Self.timeout)) != nil { feed.finish() } }
             Task { @MainActor in
-                _ = await self.request(["text": spoken.text, "out": stem + ".wav", "stream": true])
+                // The Starchart in front: after the first sentence the helper yields the GPU to it
+                // (otherwise its zooms drop frames while the voice is being made).
+                _ = await self.request(["text": spoken.text, "out": stem + ".wav", "stream": true,
+                                        "yield": self.windowActive])
                 feed.finish()
             }
             defer {
@@ -250,12 +284,14 @@ final class OverseerVoice {
                 timeout.cancel()
             }
             var known: [Int: [Double]] = [:]
-            var count = 0, end = 0.0, playing = false
+            var count = 0, end = 0.0, playing = false, playStart = Date()
             for await part in parts {
                 timeout.cancel()
                 guard token == current else { break }
                 guard let index = part["part"] as? Int, let path = part["out"] as? String,
-                      let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { continue }
+                      let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)),
+                      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+                      (try? file.read(into: buffer)) != nil else { continue }
                 count = max(count, part["of"] as? Int ?? 0)
                 guard let node = playing ? streamNode : streamNode(for: file.processingFormat) else { break }
                 let rate = file.processingFormat.sampleRate
@@ -269,8 +305,14 @@ final class OverseerVoice {
                 var start = end
                 if playing, let now = node.lastRenderTime.flatMap({ node.playerTime(forNodeTime: $0) }) {
                     start = max(end, Double(now.sampleTime) / now.sampleRate + 0.05)
+                    if start > end + 0.01 {
+                        Log("🗣️ voice: sentence \(index + 1) arrived late, a \(Int((start - end) * 1000)) ms pause")
+                    }
                 }
-                node.scheduleFile(file, at: playing ? AVAudioTime(sampleTime: AVAudioFramePosition(start * rate), atRate: rate) : nil, completionHandler: nil)
+                // Played from memory: a file read on the audio thread can stall (and click) when
+                // the Mac is short of memory.
+                node.scheduleBuffer(buffer, at: playing ? AVAudioTime(sampleTime: AVAudioFramePosition(start * rate), atRate: rate) : nil,
+                                    options: [], completionHandler: nil)
                 end = start + Double(file.length) / rate
                 known[index] = ((part["words"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.map { $0 + start }
                 let sentences = (0..<max(count, index + 1)).map { known[$0] ?? [OverseerSpeechTiming.pending] }
@@ -284,10 +326,13 @@ final class OverseerVoice {
                     node.volume = Float(StarchartSound.storedVolume())
                     node.play()
                     playing = true
-                    if typed { OverseerSpeech.shared.say(script: timed) }
+                    playStart = Date()
+                    speakingUntil = playStart.addingTimeInterval(end)
+                    if typed { setLine(timed, start: playStart, first: true) }
                     Log("🗣️ voice: speaking (sentence by sentence), first ready in \(Int(Date().timeIntervalSince(began) * 1000)) ms")
-                } else if typed {
-                    OverseerSpeech.shared.retime(script: timed)
+                } else {
+                    speakingUntil = playStart.addingTimeInterval(end)
+                    if typed { setLine(timed, start: playStart, first: false) }
                 }
             }
             guard token == current else { return }
@@ -327,6 +372,8 @@ final class OverseerVoice {
     func stop() {
         token &+= 1
         preparing = false
+        speakingUntil = .distantPast
+        line = nil
         player?.stop()
         stopStream()
         OverseerSpeech.shared.clear()
@@ -335,7 +382,8 @@ final class OverseerVoice {
     /// The Starchart is on screen: load the models now, so the first reply isn't slowed.
     func warm() {
         guard enabled, installed else { return }
-        Task { _ = await ensureHelper() }
+        // Loaded but never used, a large voice still holds its memory: it's let go when idle too.
+        Task { if await ensureHelper() { scheduleIdleStop() } }
     }
 
     // MARK: Speech engine → voice model
@@ -547,7 +595,7 @@ final class OverseerVoice {
     private func scheduleIdleStop() {
         idleTask?.cancel()
         idleTask = Task { @MainActor in
-            try? await Task.sleep(for: Self.idleStop)
+            try? await Task.sleep(for: Self.model?.engine == .mlx ? Self.idleStopLarge : Self.idleStop)
             guard !Task.isCancelled else { return }
             helperInput?.closeFile()   // the helper ends when its input closes
         }

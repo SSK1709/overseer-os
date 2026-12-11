@@ -247,7 +247,16 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   50 ms if late), and rebuilds the line: unknown sentences get `OverseerSpeechTiming.pending`, and
   `voiced(_:onsets:duration:pendingFrom:)` holds those words while the last spoken word is typed at
   its own pace. `OverseerSpeech.retime(script:)` swaps the script without restarting its clock.
-  The 15 s timeout applies to the first part only.
+  The 15 s timeout applies to the first part only. Parts are read into an `AVAudioPCMBuffer` and
+  scheduled with `scheduleBuffer` (no file reads on the audio thread). The request carries
+  `"yield": windowActive`: after the first part the helper calls
+  `setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)` and restores it after the reply, so the
+  Starchart keeps the GPU. Each part's gain is the first part's, turned down to a 0.95 peak if
+  louder (no clipping). `OverseerVoice.windowActive` (from the chat box's window probe) holds the
+  line: `setLine` types it only while the window is key, else `showPendingLine()` shows it, started
+  at the audio's start, when the window becomes key while still speaking. `busy` (preparing, or
+  before `speakingUntil`) stops `OverseerGreeting.greetIfNew` from cutting off a reply. A large
+  MLX voice stops after `idleStopLarge` (3 min), scheduled after `warm()` too.
 - **Kokoro.** `voice_kokoro.py`: `KModel` (local `config.json` + `kokoro*.pth`, weights-only),
   `KPipeline` "b" (British) or "a" (American voices), voice style files loaded on first use. Word
   starts are the tokens' `start_ts` (plus earlier chunks' length), split at `.!?` tokens; 6 ms
@@ -310,7 +319,9 @@ A row inside the box's glass, between the conversation and the field, shown whil
   (`action.preparedContent`): rendered with `MarkdownView` when it looks like Markdown, monospaced
   for plans, plain otherwise. Its buttons are the card's `offer` (`cards.run`, which submits
   through Sidekick exactly as Home does, disabled while a run is going), Edit in classic view
-  (`MainNavigation.show(.home)`) and Not now.
+  (`MainNavigation.show(.home)`) and Dismiss, which only closes the panel (the card stays; the ×
+  on its chip removes it). The Welcome back panel is `WelcomeBackPanel(keepsOnDismiss: true)`:
+  Dismiss closes it without `SessionRecorder.dismiss()`, so its circle stays.
 - **Arrows.** `onScrollGeometryChange` tracks the offset, content and visible widths. A chevron
   overlays an edge only while there's more that way, over a short dark fade. A click scrolls
   `ScrollPosition` by 80 % of the visible width (clamped), with a 0.38 s spring.
@@ -331,6 +342,6 @@ A row inside the box's glass, between the conversation and the field, shown whil
 - With the voice set up, send something short: the 🗣️ log line shows "speaking N s, ready in M ms"
   and the typing follows the voice; "last word at" should sit just under the audio's length.
 - Come back after 30 minutes away: the Welcome back chip and greeting appear. Open a card: its
-  draft shows before anything is sent; × or Not now removes it on Home too.
+  draft shows before anything is sent; × removes it on Home too, Dismiss only closes the panel.
 - Send something short from the box: the conversation stays closed, the reply types out under the
   Overseer letter by letter as it flashes, emoji left out, and it fades 7 s after the last word.

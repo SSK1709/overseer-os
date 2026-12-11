@@ -240,10 +240,27 @@ def sources() -> None:
         "a large MLX voice speaks sentence by sentence and times each sentence's words"
     assert 'ref_audio=ref_audio, ref_text=voice["reference_text"]' in mlx and '"base" if locked else "model"' in mlx, \
         "a designed voice is locked to one reference clip, cloned by the Base model, so every sentence is the same man"
-    assert '"stream": true' in voice and "func sayStreamed" in voice and "OverseerSpeech.shared.retime(script: timed)" in voice, \
+    assert '"stream": true' in voice and "func sayStreamed" in voice and "OverseerSpeech.shared.retime(script: script)" in voice, \
         "a large MLX voice starts talking after its first sentence, and the line is retimed as each arrives"
     assert "if (try? await Task.sleep(for: Self.timeout)) != nil { feed.finish() }" in voice, \
         "a streamed reply isn't cut off after its first sentence when the first-part timeout is cancelled"
+    assert "node.scheduleBuffer(buffer" in voice and "scheduleFile(" not in voice, \
+        "streamed sentences play from memory (a file read on the audio thread can stall and click)"
+    assert '"yield": self.windowActive' in voice and "background(True)" in mlx and "background(False)" in mlx, \
+        "after the first sentence the voice yields the GPU to the Starchart while it's in front"
+    assert "0.95 / peak if peak > 0.95" in mlx and "np.clip" not in mlx, "a loud sentence is turned down, never clipped"
+    assert "!OverseerVoice.shared.busy" in (ROOT / "Sentient OS macOS/Overseer/Ask/OverseerWidgets.swift").read_text(), \
+        "the Welcome back greeting never cuts off a reply being spoken"
+    assert "OverseerVoice.shared.windowActive = active" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text() and "func showPendingLine()" in voice, \
+        "a reply arriving while the window isn't in front is spoken, and typed only once it is (caught up)"
+    assert "idleStopLarge" in voice and "if await ensureHelper() { scheduleIdleStop() }" in voice, \
+        "the large voice lets its 3 GB go after 3 idle minutes, even if it was only warmed"
+    welcome = (ROOT / "Sentient OS macOS/Views/Sessions/WelcomeBackView.swift").read_text()
+    widgets = (ROOT / "Sentient OS macOS/Overseer/Ask/OverseerWidgets.swift").read_text()
+    assert "keepsOnDismiss: true" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text() and "if !keepsOnDismiss { SessionRecorder.shared.dismiss() }" in welcome, \
+        "Dismiss in the Starchart's Welcome back panel closes it; the circle stays"
+    assert 'Button("Dismiss") { close() }' in widgets and 'Button("Not now")' not in widgets, \
+        "Dismiss in a card's panel closes it; the card and its circle stay"
     assert 'if stream and lines.pending():' in mlx and '"cancelled": True' in mlx and '["cancel": true]' in voice, \
         "a streamed reply stops when another line arrives, so the next reply isn't queued behind it"
     assert "case kokoro, mlx, piper, rvc" in voice and '"env-mlx/bin/python"' in voice, \
@@ -254,7 +271,7 @@ def sources() -> None:
         "each Kokoro voice is its own choice; the helper runs per folder and is told the voice"
     assert "func noteAsk(fromNotch: Bool)" in voice and "if fromNotch { stop() }" in voice, \
         "a question from the notch stops the Overseer's speaking and typing"
-    assert "if typed { OverseerSpeech.shared.say(script: timed) }" in voice and "if !typed && !notchSpeaks { return }" in voice, \
+    assert "if typed { setLine(timed, start: Date(), first: true) }" in voice and "if !typed && !notchSpeaks { return }" in voice, \
         "an answer to the notch is spoken without typing, and not at all with the notch's speaker off"
     coordinator = (APP / "Notch Magic/CommandCoordinator.swift").read_text()
     assert "OverseerVoice.shared.noteAsk(fromNotch: source == .voice || source == .notchTyped)" in coordinator \

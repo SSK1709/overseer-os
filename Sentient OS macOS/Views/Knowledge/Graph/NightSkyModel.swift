@@ -804,18 +804,27 @@ final class NightSkyModel: ObservableObject {
     /// `com.overseeros.debug.starchartZoomBench` (Scripts/profile_starchart_zooms.sh does, while it
     /// records a Time Profiler trace).
     private var zoomBench: NSObjectProtocol?
+    private var zoomBenchLine: NSObjectProtocol?
     func installZoomBench() {
         guard zoomBench == nil else { return }
         zoomBench = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.overseeros.debug.starchartZoomBench"), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.runZoomBench() }
+            MainActor.assumeIsolated { self?.runZoomBench(line: false) }
+        }
+        // The same, with the Overseer's line typing throughout (BENCH_LINE=1).
+        zoomBenchLine = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.overseeros.debug.starchartZoomBenchLine"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runZoomBench(line: true) }
         }
     }
-    private func runZoomBench() {
+    private func runZoomBench(line: Bool) {
         Task { @MainActor [weak self] in
             guard let count = self?.orbits?.systems.count else { return }
-            Log("Starchart bench: start (\(count) systems)")
+            Log("Starchart bench: start (\(count) systems\(line ? ", with the line" : ""))")
             for s in 0..<count {
+                if line {
+                    OverseerSpeech.shared.say("Stars twinkle because the air above you is never still. Layers of warm and cool air bend their light, so it reaches you in flickers. Planets twinkle less, since they show as tiny discs rather than points, and their light averages out.")
+                }
                 self?.enterSystem(s)
                 try? await Task.sleep(for: .seconds(2.5))
                 self?.leaveSystem()

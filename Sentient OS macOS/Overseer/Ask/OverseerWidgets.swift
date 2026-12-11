@@ -7,7 +7,7 @@
 //  Home (SessionRecorder.briefing, and Home's own ForYouModel), so the two always agree: dismissing
 //  a card in one dismisses it in both. Each opens its panel, which bubbles up out of the box
 //  (OverseerDockPanels): Welcome back opens Home's own Welcome back panel; a card shows its draft
-//  before anything is sent, with the card's action, "Edit in classic view" and "Not now". Several scroll side by side; when they don't all fit, a
+//  before anything is sent, with the card's action, "Edit in classic view" and "Dismiss" (closes the panel; the card stays). Several scroll side by side; when they don't all fit, a
 //  small arrow at either edge (shown only when there's more that way) scrolls by a page. They fold
 //  away while you type.
 //  Doc: Overseer/Ask/Documentation - Ask the Overseer.md
@@ -221,10 +221,11 @@ struct CardPanel: View {
                 Spacer()
                 Button("Edit in classic view") { MainNavigation.shared.show(.home); close() }
                     .buttonStyle(.borderless).font(.system(size: 12))
-                if entry.phase == .offer {
-                    Button("Not now") { cards.dismiss(entry.id, toward: CGSize(width: 0, height: -1)); close() }
-                        .buttonStyle(.borderless).font(.system(size: 12))
-                }
+                // Closes the panel only: the card (and its circle) stays. The × on its chip in the
+                // box removes it, on Home too.
+                Button("Dismiss") { close() }
+                    .buttonStyle(.borderless).font(.system(size: 12))
+                    .help("Close this; the card stays")
             }
             .padding(.top, 2)
         }
@@ -259,7 +260,8 @@ enum OverseerGreeting {
     }
 
     @MainActor static func greetIfNew(_ b: SessionMemory.Briefing?) {
-        guard let b, greeted != b.away.from else { return }
+        // Never over a reply being spoken: it's said next time the window comes forward.
+        guard let b, greeted != b.away.from, !OverseerVoice.shared.busy else { return }
         greeted = b.away.from
         OverseerVoice.shared.say(text(b))
     }
