@@ -1049,6 +1049,15 @@ lighter on battery.
   - **No pause after a short first sentence.** He starts once 3 s of speech is made (or all of
     it): "Welcome back." alone (1.6 s) used to play out before the next sentence was ready, leaving
     a 2.4 s pause.
+  - **His character is a note you write.** `Overseer.md` at the top of your knowledge base is his
+    character sheet: who he is, how he talks, what he cares about, what he never does, and a few
+    example exchanges (examples shape tone more than adjectives do). Quick replies follow it for
+    tone and manner; the reply rules (short, spoken, no tools, hand actions to Sidekick) stay in
+    the app and the note can't change them. Without the note he uses a short built-in character:
+    a warm, straight-talking friend who cares about your work and your wellbeing, never corny,
+    pushy or falsely reassuring. Knowledge-base rebuilds keep your copy, as they do
+    writingstyle.md, and Insights don't treat it as a note; in the Starchart it drifts near the
+    Overseer, like any loose note. Replies that go to Sidekick's full path don't use it yet.
   - **The last word doesn't crawl.** A voiced word is typed no slower than unhurried speech
     (0.1 s + 0.06 s a letter); the pause after a sentence and the silence at the end of a reply
     were being typed into its last word.
