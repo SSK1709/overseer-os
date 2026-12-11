@@ -250,6 +250,8 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   its own pace. `OverseerSpeech.retime(script:)` swaps the script without restarting its clock.
   The 15 s timeout applies to the first part only. Parts are read into an `AVAudioPCMBuffer` and
   scheduled with `scheduleBuffer` (no file reads on the audio thread). The request carries
+  `OverseerSpeechTiming.voiced` caps each word's typing span at `slowest + slowestPerChar × letters`
+  (0.1 s + 0.06 s), so a sentence's last word isn't spread over the gap after it.
   `"yield": windowActive`: before each sentence the helper calls
   `setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)` if more than `AHEAD` (4 s) of speech is
   made but not yet played (playback counted from the first part), else back to normal, and

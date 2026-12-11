@@ -125,6 +125,8 @@ nonisolated enum OverseerSpeechTiming {
     /// aren't spoken yet, so they wait (typed only once a later retime gives them their times);
     /// the word before them is typed at its own pace, not stretched over the wait.
     static let pending: Double = 1_000_000
+    /// The slowest a voiced word is typed: about the pace of unhurried speech.
+    static let slowest = 0.1, slowestPerChar = 0.06
 
     static func voiced(_ s: Script, onsets: [Double?], duration: Double, pendingFrom: Int? = nil) -> Script {
         guard onsets.count == s.words.count, !s.words.isEmpty else { return s }
@@ -169,9 +171,12 @@ nonisolated enum OverseerSpeechTiming {
         for (i, w) in s.words.enumerated() {
             words.append(Word(end: w.end, onset: times[i], weight: w.weight))
             let next = i + 1 < times.count ? times[i + 1] : end
-            // Typed over most of the word's spoken time (a touch ahead of the next word).
-            let span = max(0.04, (next - times[i]) * 0.85)
+            // Typed over most of the word's spoken time (a touch ahead of the next word), but no
+            // slower than speech: the gap after a sentence's last word (the pause, the trailing
+            // silence at the end of the reply) isn't typed into it. That gap made the last word
+            // crawl.
             let count = max(1, w.end - start)
+            let span = max(0.04, min((next - times[i]) * 0.85, slowest + slowestPerChar * Double(count)))
             while letters.count < start { letters.append(times[i]) }
             for k in 0..<count { letters.append(times[i] + span * Double(k) / Double(count)) }
             start = w.end
