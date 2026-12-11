@@ -1060,6 +1060,14 @@ lighter on battery.
     Overseer, like any loose note. Sidekick's full path uses it too, for its reply to you only (not
     for what it does, what it may do, or its STATUS line): plain and specific, a list only when the
     content needs one, and no closing offer just to keep going.
+  - **Click the reply to see it in the conversation.** A click on the line under the Overseer
+    (not on a star in front of it, and not a drag) opens the conversation at its latest message.
+  - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
+    and typing; it's greyed out while he's talking.
+  - **System names don't crowd.** Names are placed most important first (the hovered system,
+    then the larger ones): under their system if there's room, otherwise above it, otherwise a
+    little lower; a name with no room fades back. A change of place eases in over a few frames,
+    so names never jump while you zoom.
   - **Esc in Reader View goes back to the Starchart.** Reader View had no Esc of its own (except
     while editing), so Esc fell through to the window, which takes a full-screen window out of
     full screen. Now it returns to the Starchart. It still cancels an edit while editing, clears
