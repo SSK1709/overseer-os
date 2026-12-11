@@ -1064,6 +1064,9 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **Prompt-cache logging.** Every Claude run now logs a "claude usage:" line in the dev log:
+    how much of its prompt came from the cache, how much was written to it, and how long it took.
+    Use it to check whether a prompt change actually gets cached.
   - **His voice starts sooner.** The voice model now starts loading the moment you send a
     question, while the AI is still thinking, instead of when the answer arrives. Answers started
     speaking about 7.7 s after they arrived (median); about 2 s of that was loading the model,
