@@ -551,6 +551,8 @@ final class OverseerKeys {
     static let shared = OverseerKeys()
     /// Bumped by "/": the box opens and its field takes the keyboard.
     var focusRequest = 0
+    /// Bumped by a click on the reply line: the conversation opens, at its latest message.
+    var conversationRequest = 0
     /// Each closes its panel and says whether one was open.
     @ObservationIgnored var closers: [String: () -> Bool] = [:]
 

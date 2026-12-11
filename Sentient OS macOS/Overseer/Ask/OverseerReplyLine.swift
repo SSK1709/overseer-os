@@ -113,12 +113,29 @@ struct OverseerReplyLine: View {
     }
 
     private var focused: Int? { model.focusedSystem ?? model.shownSystem }
-    private var boxWidth: CGFloat { focused != nil ? Self.sideWidth : Self.width }
+    private var boxWidth: CGFloat { Self.boxWidth(model) }
+    private static func boxWidth(_ model: NightSkyModel) -> CGFloat {
+        (model.focusedSystem ?? model.shownSystem) != nil ? sideWidth : width
+    }
+
+    /// Where the line's box is in the sky (the same space as the sky's own clicks), while a line
+    /// shows: a click there opens the conversation (NightSkyView's SkyEventCatcher).
+    @MainActor static func frame(model: NightSkyModel, size: CGSize) -> CGRect? {
+        let speech = OverseerSpeech.shared
+        guard speech.script != nil, !speech.lineHidden,
+              speech.showing(at: Date().timeIntervalSinceReferenceDate) else { return nil }
+        let w = boxWidth(model), c = anchor(model: model, size: size)
+        return CGRect(x: c.x - w / 2, y: c.y - height / 2, width: w, height: height)
+    }
 
     /// The centre of the box. Out in the galaxy: its top just under the Overseer's glow, or above
     /// the chat box when the Overseer is off screen. Zoomed into a system: toward the Overseer,
     /// blended in with the zoom so it glides there.
-    private func anchor() -> CGPoint {
+    private func anchor() -> CGPoint { Self.anchor(model: model, size: size) }
+
+    private static func anchor(model: NightSkyModel, size: CGSize) -> CGPoint {
+        let focused = model.focusedSystem ?? model.shownSystem
+        let w = Self.boxWidth(model)
         let hole = model.singularity(size: size)
         let top = hole.center.y + max(24, hole.radius * 0.95) + 6
         let onScreen = hole.center.x > 80 && hole.center.x < size.width - 80
@@ -126,7 +143,7 @@ struct OverseerReplyLine: View {
         let galaxy = onScreen ? CGPoint(x: hole.center.x, y: top + Self.height / 2)
             : CGPoint(x: size.width / 2, y: size.height - 220 - Self.height / 2)
         guard let s = focused, let system = model.systemOnScreen(s, size: size) else { return galaxy }
-        let side = OverseerReplyPlacement.toward(hole.center, from: system, size: size, box: CGSize(width: boxWidth, height: Self.height))
+        let side = OverseerReplyPlacement.toward(hole.center, from: system, size: size, box: CGSize(width: w, height: Self.height))
         let b = CGFloat(min(1, max(0, model.systemBlend)))
         return CGPoint(x: galaxy.x + (side.x - galaxy.x) * b, y: galaxy.y + (side.y - galaxy.y) * b)
     }

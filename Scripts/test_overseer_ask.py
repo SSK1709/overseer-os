@@ -306,7 +306,8 @@ def sources() -> None:
     assert 'Button("Dismiss", action: close)' in (APP / "Views/Workspaces/WorkspacesView.swift").read_text(), \
         "the Workspaces panel has a Dismiss button"
     renderer = (APP / "Views/Knowledge/Graph/SkyRenderer.swift").read_text()
-    assert "flareY + text / 2 + 6" in renderer and ".padding(labelHalo))" in renderer and "model.pointer.map" in renderer, \
+    sky_src_all = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
+    assert "flareY + h / 2 + 6" in renderer and ".padding(labelHalo))" in renderer and "model.pointer.map" in renderer, \
         "system names have a halo, keep off the Overseer's flare and brighten as the cursor nears"
     hudsrc = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
     assert hudsrc.count("MonoCaps(countsLine(graph)") == 1 and 'Text("Your life, from above.")\n                        .font(.system(size: 17, design: .serif))' in hudsrc, \
@@ -326,6 +327,11 @@ def sources() -> None:
         "he starts after about a second of speech, and can be told to stop"
     assert "NSEvent.addLocalMonitorForEvents(matching: .keyDown)" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text(), \
         "Esc stops him even when the keyboard is in the Ask box"
+    assert "items.sort { $0.rank > $1.rank }" in renderer and "labelPlacement[it.s] = now" in renderer, \
+        "system names are placed most important first, move above or lower when crowded, fade if no room, and ease"
+    assert "OverseerReplyLine.frame(model: model, size: bounds.size)" in sky_src_all and "func replay()" in voice \
+        and "replayButton" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text(), \
+        "a click on the reply line opens the conversation; the last reply can be replayed"
     kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
     assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
         "Esc in Reader View goes back to the Starchart instead of leaving full screen"

@@ -231,6 +231,7 @@ final class OverseerVoice {
     /// notch) is only spoken: nothing under the Overseer, and nothing at all if it can't be.
     func say(_ markdown: String, typed: Bool = true, greeting: Bool = false) {
         self.greeting = greeting
+        if typed { lastSaid = markdown }
         if !typed && !notchSpeaks { return }
         token &+= 1
         let current = token
@@ -416,6 +417,16 @@ final class OverseerVoice {
         streaming = false
         line.append(0x0A)
         try? input.write(contentsOf: line)
+    }
+
+    /// The last line said under the Overseer, for the replay button by the conversation tab.
+    private(set) var lastSaid: String?
+
+    /// Say the last line again (voice and typing).
+    func replay() {
+        guard let lastSaid else { return }
+        noteAsk(fromNotch: false)
+        say(lastSaid)
     }
 
     /// The reply being said, so hush can show all of it (it may not be typed yet).

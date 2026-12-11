@@ -1455,26 +1455,56 @@ struct SkyRenderer {
         let labelA = max(0, min(1, (2.4 - Double(zoom)) / 0.9)) * reveal * dim * (1 - model.systemBlend) * model.arrivalLabels
         guard labelA > 0.02 else { return }
         // The Overseer's horizontal flare runs the width of the sky through its centre: a name that
-        // would sit on it moves just below it.
+        // would sit on it moves just off it.
         let flareY = model.singularity(size: size).center.y
+        struct Item { let s: Int; let c: CGPoint; let reach: CGFloat; let label: (image: Image, size: CGSize); let hovered: Double; let rank: Double }
+        var items: [Item] = []
         for (s, sys) in sim.systems.enumerated() where graph.domains.indices.contains(sys.domain) {
-            let hovered = s == model.hoveredSystemShown ? model.hoveredSystemBlend : 0
-            let c = model.toScreen(sim.pos[sys.star], size: size)
-            let below = sys.extent * StarchartGeometry.squash * zoom + 14
             guard let label = systemLabel(graph.domains[sys.domain]) else { continue }
-            var at = CGPoint(x: c.x, y: c.y + below)
-            let text = label.size.height - 2 * labelHalo      // the letters, without the halo's margin
-            if abs(at.y - flareY) < text / 2 + 5 { at.y = flareY + text / 2 + 6 }
+            let hovered = s == model.hoveredSystemShown ? model.hoveredSystemBlend : 0
+            items.append(Item(s: s, c: model.toScreen(sim.pos[sys.star], size: size),
+                              reach: sys.extent * StarchartGeometry.squash * zoom + 14, label: label,
+                              hovered: hovered, rank: hovered * 1e6 + Double(sys.extent)))
+        }
+        // Names don't crowd: placed most important first (the hovered system, then the larger
+        // ones), each under its system if there's room, else above it, else a little lower; a name
+        // with no room fades back. Changes of place ease in, so nothing jumps while zooming.
+        items.sort { $0.rank > $1.rank }
+        var placed: [CGRect] = []
+        var seen = Set<Int>()
+        for it in items {
+            let w = it.label.size.width - 2 * labelHalo, h = it.label.size.height - 2 * labelHalo
+            func offFlare(_ y: CGFloat) -> CGFloat {
+                guard abs(y - flareY) < h / 2 + 5 else { return y }
+                return y >= flareY - 1 ? flareY + h / 2 + 6 : flareY - h / 2 - 6
+            }
+            func box(_ y: CGFloat) -> CGRect { CGRect(x: it.c.x - w / 2 - 8, y: y - h / 2 - 3, width: w + 16, height: h + 6) }
+            let below = offFlare(it.c.y + it.reach)
+            let spots = [below, offFlare(it.c.y - it.reach), offFlare(below + h + 6)]
+            let free = spots.first { y in !placed.contains { $0.intersects(box(y)) } }
+            let y = free ?? below
+            placed.append(box(y))
+            let target = (dy: y - (it.c.y + it.reach), fade: free == nil ? 0.22 : 1.0)
+            var now = labelPlacement[it.s] ?? target
+            now.dy += (target.dy - now.dy) * 0.22
+            now.fade += (target.fade - now.fade) * 0.15
+            labelPlacement[it.s] = now
+            seen.insert(it.s)
+            let at = CGPoint(x: it.c.x, y: it.c.y + it.reach + now.dy)
             // Brighter as the cursor nears (within about 240 pt), brightest on hover.
             let near = model.pointer.map { p in
                 max(0, 1 - Double(hypot(p.x - at.x, p.y - at.y)) / 240)
             } ?? 0
             var l = ctx
-            l.opacity = min(1, 0.55 + 0.18 * near * near + 0.4 * hovered) * labelA
-            l.draw(label.image, in: CGRect(x: at.x - label.size.width / 2, y: at.y - label.size.height / 2,
-                                           width: label.size.width, height: label.size.height))
+            l.opacity = min(1, 0.55 + 0.18 * near * near + 0.4 * it.hovered) * labelA * now.fade
+            l.draw(it.label.image, in: CGRect(x: at.x - it.label.size.width / 2, y: at.y - it.label.size.height / 2,
+                                              width: it.label.size.width, height: it.label.size.height))
         }
+        labelPlacement = labelPlacement.filter { seen.contains($0.key) }
     }
+
+    /// Each system name's eased place (offset from under its system) and fade.
+    private static var labelPlacement: [Int: (dy: CGFloat, fade: Double)] = [:]
 
     /// A system's name, set once into an image and reused every frame: laying out tracked text per
     /// label per frame cost more than drawing every star (the zoom's frame drops).

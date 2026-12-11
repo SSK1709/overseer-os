@@ -902,6 +902,11 @@ private final class SkyEventNSView: NSView {
             if let pair = model?.endLinkDrag() { commands?.link([pair.from], pair.to) }
         case .pan:
             guard !moved, !toggleOnClick, let model else { break }
+            // A click on the Overseer's reply line opens the conversation it came from.
+            if let line = OverseerReplyLine.frame(model: model, size: bounds.size), line.contains(downPoint) {
+                OverseerKeys.shared.conversationRequest &+= 1
+                break
+            }
             if model.focusedSystem != nil { model.leaveSystem() }       // a click on empty space zooms out
             else { model.clearSelection() }                             // …or deselects
         case .none:

@@ -393,3 +393,9 @@ no modifier bumps `focusRequest` (the box opens via `engaged`, or focuses via `l
 calls `closePanel()`, which tries the registered `closers` ("box": the box's panel; "sky": Quick
 Notes and Insights) before the sky's own Esc (obelisk, selection, system, reader).
 
+`OverseerReplyLine.frame(model:size:)` is the line's box in sky coordinates while a line shows
+(the anchor is a static function shared with the view). `SkyEventCatcher.mouseUp` in `.pan` (a
+still click on empty sky, so stars in front of the line still win) bumps
+`OverseerKeys.conversationRequest`, and the box calls `setChat(true)`. `OverseerVoice.lastSaid` is
+the last typed line passed to `say`; `replay()` says it again. The ↻ button sits beside the tab.
+

@@ -113,7 +113,7 @@ struct OverseerChatBox: View {
             SidekickGlassGroup(spacing: Dock.blend) {
                 VStack(spacing: 0) {
                     if barMounted {
-                        HStack { Spacer(); tab; Spacer() }
+                        HStack(spacing: 6) { Spacer(); tab; replayButton; Spacer() }
                             .opacity(barShown ? 1 : 0)
                             .allowsHitTesting(barShown)
                     }
@@ -175,6 +175,11 @@ struct OverseerChatBox: View {
             updateFocus()
         }
         .onChange(of: isPresented) { _, _ in updateFocus(); greet() }
+        // A click on the reply line under the Overseer: the conversation opens.
+        .onChange(of: OverseerKeys.shared.conversationRequest) { _, _ in
+            guard isPresented else { return }
+            setChat(true)
+        }
         // "/" in the sky: the bar opens (if it was a circle) and its field takes the keyboard.
         .onChange(of: OverseerKeys.shared.focusRequest) { _, _ in
             guard isPresented else { return }
@@ -571,6 +576,27 @@ struct OverseerChatBox: View {
         .accessibilityLabel(chatOpen ? "Hide conversation" : "Show conversation")
         .disabled(conversation.messages.isEmpty && !chatOpen && !coordinator.run.isRunning)
         .opacity(conversation.messages.isEmpty && !chatOpen && !coordinator.run.isRunning ? 0.5 : 1)
+    }
+
+    /// Beside the tab: hear the last thing the Overseer said again (it's typed again too).
+    @ViewBuilder private var replayButton: some View {
+        if OverseerVoice.shared.lastSaid != nil {
+            Button { OverseerVoice.shared.replay() } label: {
+                Image(systemName: "arrow.counterclockwise").font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.Ink.body)
+                    .frame(width: 26, height: 24)
+                    .background(UnevenRoundedRectangle(topLeadingRadius: 10, topTrailingRadius: 10, style: .continuous)
+                        .fill(Theme.Ink.cardBG.opacity(0.85)))
+                    .overlay(UnevenRoundedRectangle(topLeadingRadius: 10, topTrailingRadius: 10, style: .continuous)
+                        .strokeBorder(Theme.stroke, lineWidth: 1))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(OverseerVoice.shared.isTalking)
+            .opacity(OverseerVoice.shared.isTalking ? 0.5 : 1)
+            .help("Hear the Overseer's last reply again")
+            .accessibilityLabel("Replay the last reply")
+        }
     }
 
     private func updateFocus() {
