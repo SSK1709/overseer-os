@@ -71,6 +71,9 @@ struct KnowledgeView: View {
     @State private var mirrorEnabled = false
     @State private var pendingNav: PendingNav?
     @State private var showDiscardPrompt = false
+    /// Esc in Reader View: back to the Starchart (without it, Esc fell through to the window,
+    /// which takes a full-screen window out of full screen).
+    @State private var readerEscMonitor: Any?
     @FocusState private var editorFocused: Bool
     @FocusState private var searchFocused: Bool
     @FocusState private var createFieldFocused: Bool
@@ -128,6 +131,10 @@ struct KnowledgeView: View {
         .onChange(of: ProcessingCoordinator.shared.knowledgeRevision) { _, _ in
             if isPresented && !editing { Task { await loadVault() } }
         }
+        .onChange(of: isPresented && mode == .reader, initial: true) { _, reading in
+            if reading { watchReaderEsc() } else { stopWatchingReaderEsc() }
+        }
+        .onDisappear { stopWatchingReaderEsc() }
         .onChange(of: OverseerStage.shared.vaultRevision) { _, _ in       // an Overseer action changed a note
             if isPresented && !editing { Task { await loadVault() } }
         }
@@ -378,6 +385,31 @@ struct KnowledgeView: View {
         } else {
             withAnimation(.easeInOut(duration: 0.3)) { mode = .reader }
         }
+    }
+
+    /// Esc in Reader View goes back to the Starchart. Left alone: while editing (Esc cancels the
+    /// edit), in a text field (Esc clears it), and in a sheet or popover (Esc closes it).
+    private func watchReaderEsc() {
+        guard readerEscMonitor == nil else { return }
+        readerEscMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53,
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+                  let window = event.window, window.isKeyWindow, window.attachedSheet == nil,
+                  window.sheetParent == nil, !(window is NSPanel),
+                  !String(describing: type(of: window)).contains("Popover")
+            else { return event }
+            if let text = window.firstResponder as? NSTextView, text.isEditable { return event }
+            return MainActor.assumeIsolated {
+                guard mode == .reader, !editing, !showDiscardPrompt, !showCreatePrompt else { return event }
+                requestMode(.sky)
+                return nil
+            }
+        }
+    }
+
+    private func stopWatchingReaderEsc() {
+        if let readerEscMonitor { NSEvent.removeMonitor(readerEscMonitor) }
+        readerEscMonitor = nil
     }
 
     private func enterSky() {

@@ -326,6 +326,9 @@ def sources() -> None:
         "he starts after about a second of speech, and can be told to stop"
     assert "NSEvent.addLocalMonitorForEvents(matching: .keyDown)" in (APP / "Overseer/Ask/OverseerChatBox.swift").read_text(), \
         "Esc stops him even when the keyboard is in the Ask box"
+    kv = (APP / "Views/Knowledge/KnowledgeView.swift").read_text()
+    assert "private func watchReaderEsc()" in kv and "requestMode(.sky)\n                return nil" in kv, \
+        "Esc in Reader View goes back to the Starchart instead of leaving full screen"
     sky_src = (APP / "Views/Knowledge/Graph/NightSkyView.swift").read_text()
     assert "OverseerVoice.shared.hush()" in sky_src and "OverseerKeys.shared.closePanel()" in sky_src \
         and "OverseerKeys.shared.focusRequest" in sky_src, \
