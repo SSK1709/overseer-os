@@ -1064,6 +1064,13 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **Message tasks get short spoken lines.** When you ask him to send someone a message
+    ("tell Adnan…", "text mom that…", "send Danish a message saying…", "email my professor…"),
+    he says "Sending message." when Sentient takes its first action, and "Message sent. Let me
+    know if I should send others." when the run succeeds, instead of reading Sentient's account
+    of what it did. The conversation still keeps Sentient's full answer. If the send fails or is
+    stopped, he reads Sentient's explanation as before. "Tell me…" and "send the file…" aren't
+    treated as messages.
   - **Faster quick answers.** The quick path now asks the model for its JSON answer in the
     prompt instead of through `--json-schema`, which made Claude take a second turn. Replays:
     median 4.0 s before, 1.7 s after. Anything that isn't valid JSON still hands off to the full run.

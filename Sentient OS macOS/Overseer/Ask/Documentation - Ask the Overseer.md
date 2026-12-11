@@ -206,6 +206,13 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   voice speaks it untyped; a hand-off re-submits with `quick: false`. `quickReplyFinished` clears
   the status and closes a notch left in `.running` with nothing running after 1.5 s. The box's
   quick path marks its question `noteAsk(fromNotch: false)`.
+- **Message tasks.** `CommandCoordinator.submit` passes full-run requests to
+  `OverseerVoice.noteRequest`; `OverseerQuickReply.messageRequest` decides. `routeAttention` calls
+  `noteActing` once the running task has an activity ("Sending message.", spoken where the answer
+  would be: the notch with its speaker on, or the Starchart in front). The box and the notch speak
+  answers through `sayAnswer`, which holds a message task's answer; `runFinished` calls
+  `noteRunFinished`, and whichever comes second speaks: `sentLine` on success, the held answer
+  otherwise.
 - **Loading ahead.** `prepareForReply()` (from `noteAsk`, and from `OverseerChatBox` when the draft
   stops being empty) starts the helper and, for MLX, sends `{"warm": true}`: the helper makes a
   throwaway phrase whole and in pieces once per lifetime (each path is slow the first time),
