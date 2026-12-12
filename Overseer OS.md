@@ -1064,6 +1064,8 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **The greeting says when nothing changed.** "Welcome back. You were away 3 hours, and
+    nothing changed while you were gone." It used to stop at how long you were away.
   - **No more freezes while he thinks.** The Ask box's turning glow (a rainbow gradient with a
     blur, redrawn 30 times a second while he thinks) was painted by the CPU on the main thread:
     77–101 ms stalls that froze the sky. It's now drawn by the GPU, the same fix as the toolbar
