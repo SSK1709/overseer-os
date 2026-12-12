@@ -22,6 +22,7 @@
 
 import AVFoundation
 import Foundation
+import os
 
 @MainActor @Observable
 final class OverseerVoice {
@@ -139,6 +140,8 @@ final class OverseerVoice {
         var succeeded: Bool?
     }
     private var messageTask: MessageTask?
+    /// The running helper was asked to warm up.
+    private var helperWarmed = false
 
     /// A request went to Sidekick's full run (CommandCoordinator.submit).
     func noteRequest(_ text: String) {
@@ -198,7 +201,11 @@ final class OverseerVoice {
             if !isTalking { scheduleIdleStop() }
             // Warm both ways of making speech while there's time (the helper does it once, and
             // stops early if the real reply arrives).
-            if Self.model?.engine == .mlx, let reply = await request(["warm": true]), let ms = reply["ms"] as? Int, ms > 0 {
+            // Once per helper: a second request (keystroke, then send) cut the first short and
+            // finished it while the reply was on its way.
+            guard Self.model?.engine == .mlx, !helperWarmed else { return }
+            helperWarmed = true
+            if let reply = await request(["warm": true]), let ms = reply["ms"] as? Int, ms > 0 {
                 Log("🗣️ voice: warmed up in \(ms) ms")
             }
         }
@@ -258,9 +265,21 @@ final class OverseerVoice {
         return "\(who) (\(accent.isEmpty ? "" : accent + ", ")\(folder.capitalized))"
     }
 
+    /// The installed models, remembered for a few seconds: `models` walks every file in
+    /// Voice/models (thousands, for a large model), and `model` is asked several times per reply,
+    /// on the main thread (profiled in the stalls while he thought). The choice itself is read fresh;
+    /// a newly installed model shows up within 10 s. Settings' list reads `models`.
+    private static let modelCache = OSAllocatedUnfairLock<(at: Date, all: [(name: String, engine: Engine)])?>(initialState: nil)
+    private static var cachedModels: [(name: String, engine: Engine)] {
+        if let hit = modelCache.withLock({ $0 }), Date().timeIntervalSince(hit.at) < 10 { return hit.all }
+        let all = models
+        modelCache.withLock { $0 = (Date(), all) }
+        return all
+    }
+
     /// The chosen model, or the preferred one, or the first.
     static var model: (name: String, engine: Engine)? {
-        let all = models
+        let all = cachedModels
         let chosen = UserDefaults.standard.string(forKey: modelKey)
         return all.first { $0.name == chosen }
             ?? preferredModels.lazy.compactMap { p in all.first { $0.name == p } }.first
@@ -781,6 +800,7 @@ final class OverseerVoice {
         helperModel = nil
         helperInput = nil
         helperReady = false
+        helperWarmed = false
         let ready = readyWaiters; readyWaiters = []
         ready.forEach { $0.resume(returning: false) }
         let replies = replyWaiters; replyWaiters = []

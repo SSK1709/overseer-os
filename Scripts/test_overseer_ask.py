@@ -203,6 +203,11 @@ import Foundation
 
 def sources() -> None:
     box = (APP / "Overseer/Ask/OverseerChatBox.swift").read_text()
+    glow = box[box.index("private struct OverseerReplyGlow"):]
+    assert ".padding(24).drawingGroup().padding(-24)" in glow[:glow.index("\n}\n")], \
+        "the box's turning glow is drawn by the GPU (painted on the main thread it froze the sky while he thought)"
+    assert "let all = cachedModels" in (APP / "Overseer/Ask/OverseerVoice.swift").read_text(), \
+        "the installed voices aren't re-listed from disk on every lookup"
     assert "SidekickWindowPresence(requiresKeyWindow: true)" in box and ".frame(width: 0, height: 0))" in box, \
         "the window probe must be zero-size: an AppKit view as big as the box takes the sky's clicks"
     assert "if mounted { conversationArea }" in box and "mounted = false" in box, \
@@ -366,7 +371,7 @@ def sources() -> None:
     exec(compile(ast.Module(body=keep, type_ignores=[]), "voice_mlx", "exec"), ns2)
     may = ns2["may_start"]
     # The stars reply: a 6.5 s first sentence, an 8.5 s second, made at 0.5 s per second of speech.
-    assert 'if req.get("warm"):' in mlx and 'request(["warm": true])' in voice and "PIECES_FROM = 45" in mlx, \
+    assert 'if req.get("warm"):' in mlx and 'request(["warm": true])' in voice and "PIECES_FROM = 45" in mlx and "(True in warmed or len(sentence) >= PIECES_FROM)" in mlx, \
         "the voice warms both ways of speaking ahead of a reply; short first sentences are made whole"
     assert not may(1.0, 6.5, 0.32, 8.5, 0.5) and may(2.0, 6.5, 0.32, 8.5, 0.5), \
         "a long first sentence starts partway through being made, once the rest and the next will be ready in time"

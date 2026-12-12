@@ -226,6 +226,23 @@ struct SidekickComposer: View {
             focusComposer()
         }
         .onChange(of: recovery.content?.id) { _, _ in voice.cancel() }
+        #if DEBUG
+        // DEBUG: Scripts/profile_overseer_ask.sh types a question into the Overseer's box (its
+        // composer has an intercept) a character at a time, then sends it, for profiling.
+        .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.overseeros.debug.ask"))) { note in
+            guard intercept != nil, isPresented, let text = note.userInfo?["text"] as? String else { return }
+            Task { @MainActor in
+                conversation.draft = ""
+                for c in text {
+                    conversation.draft.append(c)
+                    try? await Task.sleep(for: .milliseconds(90))
+                }
+                try? await Task.sleep(for: .milliseconds(400))
+                Log("Overseer ask bench: send")
+                send()
+            }
+        }
+        #endif
         .onChange(of: coordinator.run.isRunning) { _, running in if running && !answering { voice.cancel() } }
         .onDisappear { voice.cancel(); presentation.composerFocused = false }
     }

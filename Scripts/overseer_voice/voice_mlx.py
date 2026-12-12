@@ -75,8 +75,10 @@ CLAUSE_PAUSE = 0.12   # between the parts of a long sentence split at a comma
 PEAK = 0.9
 CHUNK = 1.0          # seconds of speech per piece while the first sentence is streamed
 CHAR_SECONDS = 0.065  # about how long a character takes to say
-PIECES_FROM = 45     # characters: a shorter first sentence is made whole (it's quick, and pieces cost
-                     # more than they save cold: "Welcome back, Shay." took 7.0 s in pieces, 3.7 s whole)
+PIECES_FROM = 45     # characters: unwarmed, a shorter first sentence is made whole (pieces cost more
+                     # than they save cold: "Welcome back, Shay." took 7.0 s in pieces, 3.7 s whole).
+                     # Once warmed, every first part goes in pieces: a short first clause made whole
+                     # waited for the next part too ("Saturn is…": 7.8 s before a word).
 GO_MARGIN = 0.3      # seconds of speech to spare when deciding the voice can start on a piece
 QUIET_DB = -38        # below this (relative to the sentence's peak) is silence
 GAP = 0.09            # a silence this long inside a sentence is a pause (a comma)
@@ -295,10 +297,16 @@ def main(model_dir):
                 for pieces in (True, False):
                     if pieces in warmed or lines.pending():
                         continue
-                    out = speak("Hm, all right then.", pieces=pieces)
+                    # Short, and the piece run stops if the real reply comes in: the warm-up
+                    # mustn't hold up the answer it's for.
+                    out = speak("Hm, right.", pieces=pieces)
+                    stopped = False
                     for _ in (out if pieces else [out]):
-                        pass
-                    warmed.add(pieces)
+                        if lines.pending():
+                            stopped = True
+                            break
+                    if not stopped:
+                        warmed.add(pieces)
                 mx.clear_cache()
                 print(json.dumps({"ok": True, "warm": len(warmed) == 2, "ms": int((time.time() - t0) * 1000)}), flush=True)
                 continue
@@ -323,7 +331,7 @@ def main(model_dir):
                     bg = ahead - len(sentence) * 0.065 * slow[True] > MARGIN
                     background(bg)
                 began_at = time.time()
-                if stream and i == 0 and len(sentence) >= PIECES_FROM:
+                if stream and i == 0 and (True in warmed or len(sentence) >= PIECES_FROM):
                     # The first sentence goes out in ~1 s pieces as it's made: a whole long sentence
                     # took 3.6-5 s before any sound; the first piece is ready in about 0.6 s.
                     stem, ext = os.path.splitext(req["out"])

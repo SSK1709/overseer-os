@@ -175,6 +175,12 @@ struct OverseerChatBox: View {
             updateFocus()
         }
         .onChange(of: isPresented) { _, _ in updateFocus(); greet() }
+        #if DEBUG
+        // DEBUG (Scripts/profile_overseer_ask.sh): open the box so its composer can take the question.
+        .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.overseeros.debug.openBox"))) { _ in
+            if isPresented { OverseerKeys.shared.focusRequest &+= 1 }
+        }
+        #endif
         // The first keystroke of a question: start loading the voice while it's typed (no AI call;
         // it unloads again after 3 idle minutes if nothing is sent).
         .onChange(of: conversation.draft.isEmpty) { _, empty in
@@ -628,6 +634,10 @@ private struct OverseerReplyGlow: View {
                 shape.strokeBorder(gradient, lineWidth: 6).blur(radius: 9).opacity(0.55)
                 shape.strokeBorder(gradient, lineWidth: 1.25)
             }
+            // Drawn by the GPU. Otherwise SwiftUI paints the conic gradient and its blur on the CPU,
+            // on the main thread, 30 times a second while he thinks: profiled at 77-101 ms stalls
+            // (rgba64_shade_conic_RGB), which froze the sky. The padding keeps the blur inside the group.
+            .padding(24).drawingGroup().padding(-24)
         }
         .opacity(strength)
         .allowsHitTesting(false)
