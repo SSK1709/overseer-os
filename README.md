@@ -23,7 +23,45 @@ All timings were measured on one Apple silicon Mac in Debug builds, so treat the
 ## What's not included
 
 - **Starchart sound effects.** The original sound files aren't in this repository for licensing reasons: they aren't mine to redistribute. The app runs silently without them. To add your own, put audio files with the names listed in [`StarchartSound.swift`](Sentient%20OS%20macOS/Views/Knowledge/Graph/StarchartSound.swift) in `Sentient OS macOS/Views/Knowledge/Graph/Sounds/` (`.wav` files, plus `.m4a` for the loop).
-- **Voice models.** No voice model is included. `Scripts/overseer_voice/setup.sh` downloads the speech software and models once (about 700 MB); see change 19 in [Overseer OS.md](Overseer%20OS.md).
+- **Voice models.** No voice model is included. See *Voice setup* below.
+
+## Voice setup (Qwen3-TTS)
+
+The Overseer speaks through Qwen3-TTS 1.7B (Apache 2.0), an 8-bit MLX build that runs on your Mac's GPU, offline. You need Python 3.12 (`brew install python@3.12`), about 6 GB of disk for the two models, and an Apple silicon Mac (16 GB of RAM recommended).
+
+1. Make a folder for the voice, for example `~/qwen3`, and download the voice-design model into `model/`:
+
+   ```bash
+   pip3 install -U huggingface_hub
+   ```
+
+   ```bash
+   hf download mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit --local-dir ~/qwen3/model
+   ```
+
+2. Describe the voice in `~/qwen3/voice.json`:
+
+   ```json
+   {
+     "instruct": "A calm, articulate British man in his forties with a warm, rich baritone, speaking at an unhurried, measured pace.",
+     "lang_code": "auto",
+     "options": { "temperature": 0.7, "top_p": 0.8 }
+   }
+   ```
+
+3. Optional, but recommended. On its own, the design model invents a slightly different speaker for every sentence. To keep one voice, generate a short clip with the design model, save the one you like as `~/qwen3/reference.wav`, and add its exact words to `voice.json` as `"reference": "reference.wav"` and `"reference_text": "..."`. Then download the Base model, which clones that clip for every sentence:
+
+   ```bash
+   hf download mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit --local-dir ~/qwen3/base
+   ```
+
+4. Install it, then choose it in Settings → Sidekick → Ask the Overseer → **Voice**:
+
+   ```bash
+   Scripts/overseer_voice/setup.sh ~/qwen3 qwen3
+   ```
+
+The setup script builds a private Python environment for the model in `~/Library/Application Support/SentientOS/Voice`. For how the voice is streamed, timed and unloaded, see change 19 in [Overseer OS.md](Overseer%20OS.md).
 
 ## Branches
 
