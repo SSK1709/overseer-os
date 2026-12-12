@@ -1,3 +1,36 @@
+# Overseer OS
+
+**A fork of [Sentient OS](https://github.com/Sentient-OS-Labs/sentient-os), the open-source macOS AI assistant, by Shayaan Khan.**
+
+Overseer OS keeps everything Sentient OS does and adds 19 changes on top: a voiced AI agent you can talk to, the Starchart (your knowledge base drawn as a galaxy), version history for every note, scheduled agents, and more. It installs as its own app (`com.overseeros.app`), so it runs beside the official Sentient OS.
+
+- **Every change, explained:** [Overseer OS.md](Overseer%20OS.md) covers what each change does, how it works and where its code is.
+- **Build it yourself:** [Installing Overseer OS.md](Installing%20Overseer%20OS.md).
+- **License:** AGPL-3.0, the same as Sentient OS (see [LICENSE](LICENSE)). The original Sentient OS README follows below.
+
+## Highlights
+
+- **Ask the Overseer.** A chat box in the Starchart, with replies spoken aloud. Each request goes either to a fast model that answers directly or to Sidekick's full computer-use agent, which works through 14 typed tools served over MCP.
+- **Fast spoken replies.** The time from a question to the first spoken word dropped from about 10 s to about 3.6 s. This came from removing a redundant model round trip, routing requests locally, and streaming speech as it's generated.
+- **On-device voice.** A local text-to-speech model (Qwen3-TTS 1.7B, 8-bit, on Apple MLX) runs in a Python helper that talks to the app over a JSON-lines streaming protocol. The model unloads when it isn't needed (about 3.4 GB down to 158 MB).
+- **The Starchart.** Your knowledge base drawn with SwiftUI and Metal shaders: folders become solar systems and notes become planets. The backdrop shader was cut from 9.7 ms to 1.65 ms per frame, and idle CPU from 13% to under 1%.
+- **The Chronicle.** Every version of every note is stored in content-addressed SQLite storage, with diff and restore, plus a review queue where you keep or undo each AI change.
+- **Agents.** Markdown files that run on a schedule. Each is approved by its hash and limited to the tools you allow.
+- **Tested.** Fork-specific test suites cover every change, and a deploy script checks code signing, the launchd helper and the login item on each install.
+
+All timings were measured on one Apple silicon Mac in Debug builds, so treat them as rough figures.
+
+## What's not included
+
+- **Starchart sound effects.** The original sound files aren't in this repository for licensing reasons: they aren't mine to redistribute. The app runs silently without them. To add your own, put audio files with the names listed in [`StarchartSound.swift`](Sentient%20OS%20macOS/Views/Knowledge/Graph/StarchartSound.swift) in `Sentient OS macOS/Views/Knowledge/Graph/Sounds/` (`.wav` files, plus `.m4a` for the loop).
+- **Voice models.** No voice model is included. `Scripts/overseer_voice/setup.sh` downloads the speech software and models once (about 700 MB); see change 19 in [Overseer OS.md](Overseer%20OS.md).
+
+## Branches
+
+`main` and `custom` hold the same code: the fork. The install guide refers to `custom`.
+
+---
+
 <p align="center">
   <a href="https://sentient-os.ai/">
     <img src=".github/readme/hero.jpg" width="1200" alt="Sentient OS: hand off the work you're already doing. On-device understanding, computer use with its own cursor, and replies in your voice in two taps. Privacy at the core. Backed by Y Combinator." />
