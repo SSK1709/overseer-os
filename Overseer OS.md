@@ -1064,6 +1064,16 @@ lighter on battery.
     (not on a star in front of it, and not a drag) opens the conversation at its latest message.
   - **Replay.** A small ↻ button beside the "Conversation" tab says the last reply again, voice
     and typing; it's greyed out while he's talking.
+  - **No more freezes while he thinks.** The Ask box's turning glow (a rainbow gradient with a
+    blur, redrawn 30 times a second while he thinks) was painted by the CPU on the main thread:
+    77–101 ms stalls that froze the sky. It's now drawn by the GPU, the same fix as the toolbar
+    rim. The voice's model lookup, which re-listed thousands of files several times per reply on
+    the main thread, is now remembered for 10 s. The voice warms up once per load (not twice),
+    with a shorter phrase that gives way when the answer arrives. Once warm, every first part is
+    spoken in pieces: a short opening clause ("Saturn is the sixth planet from the Sun,") used
+    to wait for the next part too, 4.5–7.8 s before a word; now about 1 s.
+    `Scripts/profile_overseer_ask.sh "question"` profiles the main thread during a real ask
+    (DEBUG build; it uses one AI request).
   - **Message tasks get short spoken lines.** When you ask him to send someone a message
     ("tell Adnan…", "text mom that…", "send Danish a message saying…", "email my professor…"),
     he says "Sending message." when Sentient takes its first action, and "Message sent. Let me

@@ -206,6 +206,13 @@ lighter and without its tint; the layer keeps the box its usual dark shade.
   voice speaks it untyped; a hand-off re-submits with `quick: false`. `quickReplyFinished` clears
   the status and closes a notch left in `.running` with nothing running after 1.5 s. The box's
   quick path marks its question `noteAsk(fromNotch: false)`.
+- **Smooth thinking.** `OverseerReplyGlow` is drawn in a `drawingGroup()` (padding 24 for its
+  blur): painted by SwiftUI on the CPU, its conic gradient stalled the main thread 77–101 ms at a
+  time while thinking. `OverseerVoice.model` reads `cachedModels` (10 s), not the folder walk.
+  `prepareForReply` warms each helper once (`helperWarmed`); the helper's warm phrase is short and
+  its piece run stops on a pending request. Once warmed (`True in warmed`), every first part goes
+  in pieces. DEBUG: `com.overseeros.debug.openBox` and `com.overseeros.debug.ask` (text in
+  `userInfo`) let `Scripts/profile_overseer_ask.sh` type and send a question.
 - **Message tasks.** `CommandCoordinator.submit` passes full-run requests to
   `OverseerVoice.noteRequest`; `OverseerQuickReply.messageRequest` decides. `routeAttention` calls
   `noteActing` once the running task has an activity ("Sending message.", spoken where the answer
