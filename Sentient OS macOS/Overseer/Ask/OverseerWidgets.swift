@@ -242,7 +242,9 @@ enum OverseerGreeting {
 
     static func text(_ b: SessionMemory.Briefing) -> String {
         var s = "Welcome back. You were away \(spokenDuration(b.away.away))"
-        s += b.count > 0 ? ", and \(b.count) \(b.count == 1 ? "thing" : "things") changed while you were gone." : "."
+        // Nothing changed is worth saying too: otherwise the greeting just stops at how long.
+        s += b.count > 0 ? ", and \(b.count) \(b.count == 1 ? "thing" : "things") changed while you were gone."
+            : ", and nothing changed while you were gone."
         if let note = b.notes.first {
             s += " You were last in \(((note as NSString).lastPathComponent as NSString).deletingPathExtension)."
         }

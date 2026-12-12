@@ -202,6 +202,8 @@ import Foundation
 
 
 def sources() -> None:
+    assert '", and nothing changed while you were gone."' in (APP / "Overseer/Ask/OverseerWidgets.swift").read_text(), \
+        "the greeting says so when nothing changed while you were away"
     box = (APP / "Overseer/Ask/OverseerChatBox.swift").read_text()
     glow = box[box.index("private struct OverseerReplyGlow"):]
     assert ".padding(24).drawingGroup().padding(-24)" in glow[:glow.index("\n}\n")], \
